@@ -20,10 +20,10 @@ import {
   AgentTimelineEvent,
   FullAnalysisReport,
   VerifiedBullet,
-} from '../types/internpilot';
-import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT, SAMPLE_LABEL } from '../data/sampleData';
-import { validateAnalysisInputs } from '../utils/validation';
-import { formatReportAsTxt, triggerTxtDownload } from '../utils/exportTxt';
+} from '../types/internpilot.ts';
+import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT, SAMPLE_LABEL } from '../data/sampleData.ts';
+import { validateAnalysisInputs } from '../utils/validation.ts';
+import { formatReportAsTxt, triggerTxtDownload } from '../utils/exportTxt.ts';
 
 interface AnalyzeViewProps {
   cvText: string;
@@ -64,7 +64,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
     v_bullet_1: true,
     rev_bullet_1: true,
   });
-  const [showPassComparison, setShowPassComparison] = useState(false);
+  const [showPassComparison, setShowPassComparison] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [checkedRecommendations, setCheckedRecommendations] = useState<Record<string, boolean>>({});
   const [localValidationErrors, setLocalValidationErrors] = useState<{
@@ -104,7 +104,6 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
         setCopiedId((prev) => (prev === id ? null : prev));
       }, 2000);
     } catch {
-      // Fallback if clipboard blocked in iframe
       const textarea = document.createElement('textarea');
       textarea.value = text;
       document.body.appendChild(textarea);
@@ -141,7 +140,9 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-            <span>Your CV stays in your browser and is sent only to Gemini for analysis.</span>
+            <span>
+              Your CV stays in your browser and is sent only to Gemini for analysis (via our stateless Express verification server, with zero server database or disk storage).
+            </span>
           </p>
         </div>
 
@@ -311,7 +312,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                 Eight-Agent Live Execution Timeline
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Real-time structured JSON verification workflow with post-critic re-verification
+                Real-time structured JSON verification workflow with post-critic Pass 2 re-verification
               </p>
             </div>
             <div className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
@@ -383,7 +384,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               Ready to Audit & Tailor Your Application
             </h3>
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              Paste your CV and target internship description above, or load the fictional judge sample to inspect explainable Fit Scores, verbatim CV evidence badges, Critic before/after scores, and post-critic verification.
+              Paste your CV and target internship description above, or load the fictional judge sample to inspect deterministic Fit Scores, verbatim CV evidence badges, Critic before/after scores, and post-critic Pass 2 verification.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -413,7 +414,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               <div className="text-xs text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
-                  Dual-Pass Independent Verification Complete ({report.finalVerification.verifiedClaimsCount} verified items, {report.finalVerification.rewrittenOrRemovedCount} auto-corrected/sanitized)
+                  Pass 2 Post-Critic Fail-Closed Verification Complete ({report.finalVerification.verifiedClaimsCount} verified items, {report.finalVerification.rewrittenOrRemovedCount} auto-rewritten/removed)
                 </span>
               </div>
             </div>
@@ -481,7 +482,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
-              Tailored Bullets ({report.finalVerification.bullets.filter((b) => b.status !== 'REMOVED').length} Verified)
+              Tailored Bullets ({report.finalVerification.bullets.filter((b) => b.status !== 'REMOVED').length} Active)
             </button>
             <button
               type="button"
@@ -520,7 +521,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                   <div className="flex items-baseline justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
                     <div>
                       <div className="text-xs text-slate-500 dark:text-slate-400">
-                        Explainable Requirement Alignment
+                        Deterministic Code-Calculated Rubric
                       </div>
                       <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
                         Transparent Rubric Score
@@ -607,6 +608,19 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                     {report.fitScore.scoreExplanation}
                   </p>
 
+                  {report.fitScore.deductionExplanations && report.fitScore.deductionExplanations.length > 0 && (
+                    <div className="space-y-1.5 pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
+                      <div className="font-semibold text-slate-800 dark:text-slate-200">
+                        Transparent Rubric Deduction Log:
+                      </div>
+                      <ul className="list-disc list-inside space-y-1 text-slate-600 dark:text-slate-400 text-[11px]">
+                        {report.fitScore.deductionExplanations.map((ded, idx) => (
+                          <li key={idx}>{ded}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
                   <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
                     <strong>Methodology Notice:</strong> {report.fitScore.disclaimer}
                   </div>
@@ -645,7 +659,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                   {/* Skill Evidence Matrix */}
                   <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
                     <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      Skill-by-Skill Evidence Audit (Keywords vs. Demonstrated Experience)
+                      Skill-by-Skill Evidence Audit (Keywords vs. Demonstrated Project/Employment Proof)
                     </h3>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
@@ -660,7 +674,14 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                           <ul className="space-y-2">
                             {report.fitScore.matchedSkills.map((item, i) => (
                               <li key={i} className="space-y-0.5 border-b border-slate-200/70 dark:border-slate-800 pb-2 last:border-0">
-                                <div className="font-semibold text-slate-900 dark:text-slate-100">{item.skill}</div>
+                                <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                  {item.skill}
+                                  {item.evidenceSource && (
+                                    <span className="ml-1.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
+                                      [{item.evidenceSource}]
+                                    </span>
+                                  )}
+                                </div>
                                 <div className="text-slate-600 dark:text-slate-400 text-[11px]">{item.rationale}</div>
                               </li>
                             ))}
@@ -679,7 +700,14 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                           <ul className="space-y-2">
                             {report.fitScore.partiallyMatchedSkills.map((item, i) => (
                               <li key={i} className="space-y-0.5 border-b border-slate-200/70 dark:border-slate-800 pb-2 last:border-0">
-                                <div className="font-semibold text-slate-900 dark:text-slate-100">{item.skill}</div>
+                                <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                  {item.skill}
+                                  {item.evidenceSource && (
+                                    <span className="ml-1.5 font-mono text-[10px] text-amber-700 dark:text-amber-400">
+                                      [{item.evidenceSource}]
+                                    </span>
+                                  )}
+                                </div>
                                 <div className="text-slate-600 dark:text-slate-400 text-[11px]">{item.rationale}</div>
                               </li>
                             ))}
@@ -712,7 +740,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             </div>
           )}
 
-          {/* TAB 2: TAILORED BULLETS (With VERIFIED badges, Expandable Evidence, Critic Scores, Copy) */}
+          {/* TAB 2: TAILORED BULLETS (With VERIFIED badges, Claim-Level Breakdown, Expandable Evidence, Critic Scores, Copy) */}
           {activeTab === 'tailored_bullets' && (
             <div className="space-y-6">
               {/* Critic Before/After Impact Banner */}
@@ -720,10 +748,10 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
                   <div>
                     <div className="text-xs text-blue-600 dark:text-blue-400 font-medium">
-                      Agent H (Critic) + Agent G (Pass 2 Post-Critic Re-Verification)
+                      Agent H (Critic) + Agent G (Pass 2 Post-Critic Fail-Closed Re-Verification)
                     </div>
                     <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-                      Evidence-Verified CV Bullets & Critic Quality Audit
+                      Claim-Level Verified CV Bullets & Critic Quality Audit
                     </h3>
                   </div>
 
@@ -787,7 +815,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                   </div>
                   <div>
                     <span className="font-semibold text-slate-800 dark:text-slate-200 block mb-1">
-                      Single-Pass Revision & Final Verification Summary:
+                      Single-Pass Revision & Pass 2 Re-Verification Summary:
                     </span>
                     <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                       {report.criticEvaluation.revisionSummary}
@@ -824,13 +852,13 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                           {bullet.status === 'VERIFIED' && (
                             <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
                               <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>VERIFIED AGAINST CV</span>
+                              <span>VERIFIED AGAINST CV (PASS 2)</span>
                             </span>
                           )}
                           {bullet.status === 'REWRITTEN' && (
                             <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-400">
                               <ShieldCheck className="w-3.5 h-3.5" />
-                              <span>AUTO-REWRITTEN TO CV EVIDENCE & VERIFIED</span>
+                              <span>REWRITTEN TO SUPPORTED CV FACTS (UNSUPPORTED DETAILS REMOVED)</span>
                             </span>
                           )}
                           {bullet.status === 'REMOVED' && (
@@ -887,11 +915,18 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                         </p>
                       )}
 
-                      {/* Expandable Verbatim CV Evidence Panel */}
+                      {/* Expandable Verbatim CV Evidence & Claim Breakdown Panel */}
                       {isExpanded && (
-                        <div className="mt-3 p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
-                          <div className="font-semibold text-slate-800 dark:text-slate-200">
-                            Exact Supporting Line(s) from Original CV:
+                        <div className="mt-3 p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              Exact Supporting Line(s) from Original CV:
+                            </span>
+                            {bullet.verificationMethod && (
+                              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                                Method: {bullet.verificationMethod}
+                              </span>
+                            )}
                           </div>
                           {bullet.supportingCvLines.length > 0 ? (
                             <ul className="space-y-1.5 font-mono text-slate-700 dark:text-slate-300">
@@ -910,9 +945,47 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                             </p>
                           )}
 
+                          {/* Atomic Claim-Level Decomposition Breakdown */}
+                          {bullet.claimBreakdown && bullet.claimBreakdown.length > 0 && (
+                            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+                              <div className="font-semibold text-slate-800 dark:text-slate-200">
+                                Claim-Level Verification Breakdown ({bullet.claimBreakdown.length} clause{bullet.claimBreakdown.length === 1 ? '' : 's'}):
+                              </div>
+                              <ul className="space-y-1.5">
+                                {bullet.claimBreakdown.map((cb, cIdx) => (
+                                  <li
+                                    key={cIdx}
+                                    className="p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col gap-1"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="font-mono text-[11px] text-slate-500">
+                                        Clause {cIdx + 1} [{cb.category || 'CLAIM'}]
+                                      </span>
+                                      <span
+                                        className={`font-mono font-semibold text-[11px] ${
+                                          cb.verificationStatus === 'VERIFIED'
+                                            ? 'text-emerald-700 dark:text-emerald-400'
+                                            : 'text-amber-700 dark:text-amber-400'
+                                        }`}
+                                      >
+                                        {cb.verificationStatus}
+                                      </span>
+                                    </div>
+                                    <div className="text-slate-800 dark:text-slate-200">{cb.claimText}</div>
+                                    {cb.reasonForRejection && (
+                                      <div className="text-red-600 dark:text-red-400 text-[11px]">
+                                        Reason: {cb.reasonForRejection}
+                                      </div>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+
                           {bullet.unsupportedClaimsFound.length > 0 && (
                             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-amber-800 dark:text-amber-300">
-                              <strong>Unsupported Claims Auto-Corrected:</strong>{' '}
+                              <strong>Unsupported Portions Stripped:</strong>{' '}
                               {bullet.unsupportedClaimsFound.join('; ')}
                             </div>
                           )}
@@ -924,10 +997,10 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                           {showPassComparison && pass1Match && (
                             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 space-y-1">
                               <div>
-                                <strong>Pass 1 (Pre-Critic Verified Draft):</strong> {pass1Match.finalBulletText}
+                                <strong>Pass 1 (Pre-Critic Verified Draft [{pass1Match.status}]):</strong> {pass1Match.finalBulletText}
                               </div>
                               <div>
-                                <strong>Pass 2 (Post-Critic Final Verified):</strong> {bullet.finalBulletText}
+                                <strong>Pass 2 (Post-Critic Final Verified [{bullet.status}]):</strong> {bullet.finalBulletText}
                               </div>
                             </div>
                           )}
@@ -951,8 +1024,8 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>
                         {report.finalVerification.communication.status === 'VERIFIED'
-                          ? 'VERIFIED APPLICATION EMAIL'
-                          : 'AUTO-SANITIZED & VERIFIED APPLICATION EMAIL'}
+                          ? 'SENTENCE-LEVEL VERIFIED APPLICATION EMAIL (PASS 2)'
+                          : 'AUTO-SANITIZED & REWRITTEN APPLICATION EMAIL (PASS 2)'}
                       </span>
                     </div>
                     <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
@@ -997,6 +1070,44 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                     {report.finalVerification.communication.finalEmailBody}
                   </div>
                 </div>
+
+                {/* Sentence-Level Audit Log for Email */}
+                {report.finalVerification.communication.emailSentenceAudits && (
+                  <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+                    <div className="font-semibold text-slate-800 dark:text-slate-200">
+                      Sentence-by-Sentence Email Verification Log ({report.finalVerification.communication.emailSentenceAudits.length} sentences):
+                    </div>
+                    <div className="space-y-1.5">
+                      {report.finalVerification.communication.emailSentenceAudits.map((sa, idx) => (
+                        <div
+                          key={idx}
+                          className="p-2.5 rounded bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                            <span>Sentence {idx + 1}</span>
+                            <span
+                              className={
+                                sa.status === 'VERIFIED'
+                                  ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                                  : sa.status === 'NON_FACTUAL'
+                                  ? 'text-slate-500'
+                                  : 'text-amber-700 dark:text-amber-400 font-semibold'
+                              }
+                            >
+                              {sa.status}
+                            </span>
+                          </div>
+                          <div className="text-slate-700 dark:text-slate-300">{sa.finalSentenceText || sa.sentenceText}</div>
+                          {sa.reasonForRejection && (
+                            <div className="text-red-600 dark:text-red-400 text-[11px]">
+                              Sanitized: {sa.reasonForRejection}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* LinkedIn Message & Supporting Evidence */}
@@ -1005,7 +1116,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                   <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
                     <div>
                       <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                        VERIFIED LINKEDIN NOTE
+                        SENTENCE-VERIFIED LINKEDIN NOTE
                       </div>
                       <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                         Concise Recruiter / Engineering Outreach
@@ -1048,6 +1159,12 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                   <p className="text-slate-600 dark:text-slate-400">
                     {report.finalVerification.communication.verificationNote}
                   </p>
+                  {report.finalVerification.communication.unsupportedClaimsRemoved.length > 0 && (
+                    <div className="p-2.5 rounded bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300">
+                      <strong>Unsupported Outreach Claims Stripped:</strong>{' '}
+                      {report.finalVerification.communication.unsupportedClaimsRemoved.join('; ')}
+                    </div>
+                  )}
                   <div className="space-y-1.5 pt-2">
                     <div className="font-semibold text-slate-700 dark:text-slate-300">
                       Supporting Verbatim CV Lines:

@@ -42,6 +42,7 @@ export interface StructuredLLMGenerator {
     prompt: string;
     schema: Schema;
     validator: (raw: unknown) => T;
+    abortSignal?: AbortSignal;
   }): Promise<T>;
 }
 
@@ -49,12 +50,22 @@ export interface StructuredLLMGenerator {
  * Exponential backoff with non-zero floor jitter for resilient Gemini calls
  * (learned from PriyamKeshri/Resume-ATS-Tracking llm_retry.py).
  */
-async function withBoundedRetry<T>(fn: () => Promise<T>, maxAttempts = 2): Promise<T> {
+async function withBoundedRetry<T>(
+  fn: () => Promise<T>,
+  maxAttempts = 2,
+  abortSignal?: AbortSignal
+): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (abortSignal?.aborted) {
+      throw new Error('Request cancelled by client.');
+    }
     try {
       return await fn();
     } catch (err) {
+      if (abortSignal?.aborted) {
+        throw new Error('Request cancelled by client.');
+      }
       lastError = err;
       const msg = String((err as Error)?.message || err);
       const isRetryable =
@@ -97,6 +108,7 @@ export function createGeminiStructuredGenerator(apiKey?: string): StructuredLLMG
       prompt,
       schema,
       validator,
+      abortSignal,
     }: {
       agentId: AgentId;
       agentName: string;
@@ -104,23 +116,28 @@ export function createGeminiStructuredGenerator(apiKey?: string): StructuredLLMG
       prompt: string;
       schema: Schema;
       validator: (raw: unknown) => T;
+      abortSignal?: AbortSignal;
     }): Promise<T> {
-      return withBoundedRetry(async () => {
-        const response = await ai.models.generateContent({
-          model: MODEL_NAME,
-          contents: prompt,
-          config: {
-            systemInstruction,
-            responseMimeType: 'application/json',
-            responseSchema: schema,
-            thinkingConfig: {
-              thinkingLevel: ThinkingLevel.LOW,
+      return withBoundedRetry(
+        async () => {
+          const response = await ai.models.generateContent({
+            model: MODEL_NAME,
+            contents: prompt,
+            config: {
+              systemInstruction,
+              responseMimeType: 'application/json',
+              responseSchema: schema,
+              thinkingConfig: {
+                thinkingLevel: ThinkingLevel.LOW,
+              },
             },
-          },
-        });
-        const parsed = parseAndValidateJson<unknown>(response.text, agentName);
-        return validator(parsed);
-      });
+          });
+          const parsed = parseAndValidateJson<unknown>(response.text, agentName);
+          return validator(parsed);
+        },
+        2,
+        abortSignal
+      );
     },
   };
 }
@@ -151,15 +168,23 @@ export const INITIAL_TIMELINE_STEPS: AgentTimelineEvent[] = [
 
 /**
  * Executes the complete 8-Agent (9-step including Post-Critic Verification) InternPilot AI pipeline.
+ * All pipeline state is isolated per invocation so concurrent requests never interfere.
  */
 export async function runInternPilotPipeline(params: {
   cvText: string;
   jobDescriptionText: string;
   generator: StructuredLLMGenerator;
   onTimelineUpdate?: TimelineUpdateCallback;
+  abortSignal?: AbortSignal;
 }): Promise<FullAnalysisReport> {
-  const { cvText, jobDescriptionText, generator, onTimelineUpdate } = params;
+  const { cvText, jobDescriptionText, generator, onTimelineUpdate, abortSignal } = params;
   const timeline: AgentTimelineEvent[] = INITIAL_TIMELINE_STEPS.map((s) => ({ ...s }));
+
+  const checkAborted = () => {
+    if (abortSignal?.aborted) {
+      throw new Error('Request cancelled by client.');
+    }
+  };
 
   const updateStep = (
     agentId: AgentId,
@@ -175,8 +200,8 @@ export async function runInternPilotPipeline(params: {
         summary: summary ?? timeline[idx].summary,
         durationMs: durationMs ?? timeline[idx].durationMs,
       };
-      if (onTimelineUpdate) {
-        onTimelineUpdate(timeline[idx], [...timeline]);
+      if (onTimelineUpdate && !abortSignal?.aborted) {
+        onTimelineUpdate(timeline[idx], timeline.map((t) => ({ ...t })));
       }
     }
   };
@@ -185,10 +210,12 @@ export async function runInternPilotPipeline(params: {
     agentId: AgentId,
     runner: () => Promise<{ result: T; summary: string }>
   ): Promise<T> {
+    checkAborted();
     const start = Date.now();
     updateStep(agentId, 'running', 'Executing structured analysis...');
     try {
       const { result, summary } = await runner();
+      checkAborted();
       updateStep(agentId, 'completed', summary, Date.now() - start);
       return result;
     } catch (err) {
@@ -208,6 +235,7 @@ export async function runInternPilotPipeline(params: {
         prompt: `Extract structured CV evidence from the following CV text:\n\n--- ORIGINAL CV START ---\n${cvText}\n--- ORIGINAL CV END ---`,
         schema: cvExtractorSchema,
         validator: validateCVExtractionRuntime,
+        abortSignal,
       });
       return {
         result,
@@ -223,6 +251,7 @@ export async function runInternPilotPipeline(params: {
         prompt: `Analyze the following internship job description:\n\n--- JOB DESCRIPTION START ---\n${jobDescriptionText}\n--- JOB DESCRIPTION END ---`,
         schema: jobAnalystSchema,
         validator: validateJobAnalysisRuntime,
+        abortSignal,
       });
       return {
         result,
@@ -231,28 +260,32 @@ export async function runInternPilotPipeline(params: {
     }),
   ]);
 
-  // PHASE 2: Agent C (Fit Scorer)
+  // PHASE 2: Agent C (Fit Scorer — Deterministic Rubric Calculated in Code)
   const fitScore = await runStep<FitScoreResult>('fit_scorer', async () => {
     const result = await generator.generateJson({
       agentId: 'fit_scorer',
       agentName: 'Agent C: Fit Scorer',
       systemInstruction: `You are Agent C (Fit Scorer) of InternPilot AI.
-Calculate an explainable, transparent 0-100 rubric score comparing the extracted CV evidence against the job requirements:
+Analyze the candidate's CV evidence against the job requirements across four dimensions:
 - Required Skills Alignment: 0 to 45 points
 - Preferred Skills Alignment: 0 to 15 points
 - Projects & Practical Experience Depth: 0 to 25 points
 - Education & Technical Foundations: 0 to 15 points
-RULES:
-1. Do NOT treat a bare keyword in a skills list as full proof of deep experience; if a skill is only listed as a keyword without project/experience usage, classify it as PARTIAL or note the nuance.
-2. Never present the score as hiring probability.
-3. Attach exact supporting CV lines for matched and partially matched skills.`,
+Note: Application code calculates the final deterministic numerical score from verified CV lines. Provide qualitative strengths, genuine gaps, and evidence-backed skill rationales. Never present the score as hiring probability.`,
       prompt: `Extracted CV Evidence:\n${JSON.stringify(cvExtraction, null, 2)}\n\nExtracted Job Requirements:\n${JSON.stringify(jobAnalysis, null, 2)}\n\nOriginal CV Text:\n${cvText}`,
       schema: fitScorerSchema,
-      validator: validateFitScoreRuntime,
+      validator: (raw) =>
+        validateFitScoreRuntime(raw, {
+          originalCvText: cvText,
+          jobDescriptionText,
+          cvExtraction,
+          jobAnalysis,
+        }),
+      abortSignal,
     });
     return {
       result,
-      summary: `Calculated ${result.overallScore}/100 rubric alignment (${result.matchedSkills.length} matched, ${result.partiallyMatchedSkills.length} partial, ${result.missingSkills.length} missing).`,
+      summary: `Deterministic rubric score: ${result.overallScore}/100 (${result.matchedSkills.length} matched, ${result.partiallyMatchedSkills.length} partial, ${result.missingSkills.length} missing).`,
     };
   });
 
@@ -271,6 +304,7 @@ STRICT ANTI-HALLUCINATION RULES:
         prompt: `Original CV:\n${cvText}\n\nExtracted CV Evidence:\n${JSON.stringify(cvExtraction, null, 2)}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}`,
         schema: resumeWriterSchema,
         validator: validateResumeBulletsRuntime,
+        abortSignal,
       });
       return {
         result,
@@ -291,6 +325,7 @@ STRICT RULES:
         prompt: `Original CV:\n${cvText}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}\n\nFit Strengths:\n${JSON.stringify(fitScore.strengths)}`,
         schema: communicationWriterSchema,
         validator: validateCommunicationRuntime,
+        abortSignal,
       });
       return {
         result,
@@ -307,6 +342,7 @@ Each recommendation must name the specific gap addressed and prescribe a concret
         prompt: `Fit Score & Gaps:\n${JSON.stringify({ missingSkills: fitScore.missingSkills, partiallyMatchedSkills: fitScore.partiallyMatchedSkills, gaps: fitScore.gaps }, null, 2)}\n\nCV Summary:\n${JSON.stringify(cvExtraction, null, 2)}\n\nJob Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}`,
         schema: improvementAdvisorSchema,
         validator: validateImprovementsRuntime,
+        abortSignal,
       });
       return {
         result,
@@ -329,7 +365,12 @@ RULES:
 4. If every claim in the bullet is 100% supported by the original CV, mark status as "VERIFIED".`,
       prompt: `--- ORIGINAL CV (GROUND TRUTH) ---\n${cvText}\n\n--- GENERATED BULLETS TO AUDIT ---\n${JSON.stringify(initialBullets, null, 2)}\n\n--- GENERATED COMMUNICATION TO AUDIT ---\n${JSON.stringify(initialCommunication, null, 2)}`,
       schema: independentVerifierSchema,
-      validator: (raw) => enforceDeterministicVerificationGate(raw, cvText, 1),
+      validator: (raw) =>
+        enforceDeterministicVerificationGate(raw, cvText, 1, {
+          companyName: jobAnalysis.companyName,
+          roleTitle: jobAnalysis.roleTitle,
+        }),
+      abortSignal,
     });
     return {
       result,
@@ -366,6 +407,7 @@ CRITICAL CONSTRAINT: You are STRICTLY FORBIDDEN from introducing any new facts, 
       prompt: `--- ORIGINAL CV (STRICT FACT BOUNDARY) ---\n${cvText}\n\n--- TARGET JOB REQUIREMENTS ---\n${JSON.stringify(jobAnalysis, null, 2)}\n\n--- PASS-1 VERIFIED BULLETS ---\n${JSON.stringify(activeBullets, null, 2)}\n\n--- PASS-1 VERIFIED COMMUNICATION ---\n${JSON.stringify(verifiedComm, null, 2)}`,
       schema: criticSchema,
       validator: validateCriticRuntime,
+      abortSignal,
     });
     return {
       result,
@@ -374,6 +416,9 @@ CRITICAL CONSTRAINT: You are STRICTLY FORBIDDEN from introducing any new facts, 
   });
 
   // PHASE 6: Agent G — Pass 2 (Post-Critic Final Verification)
+  // Deterministically overlays Critic's revisedBullets and revisedCommunication into Pass 2 verification
+  // so that even if the LLM Verifier tries to wave through an unsupported Critic edit, our fail-closed
+  // deterministic gate inspects the actual Critic text against the original CV!
   const finalVerification = await runStep<VerificationPassResult>('independent_verifier_final', async () => {
     const result = await generator.generateJson({
       agentId: 'independent_verifier_final',
@@ -383,7 +428,68 @@ Audit the Critic-revised CV bullets and outreach messages against the ORIGINAL C
 Return exact verbatim supporting CV lines for every item. Automatically rewrite or remove any claim that drifted from the original CV.`,
       prompt: `--- ORIGINAL CV (GROUND TRUTH) ---\n${cvText}\n\n--- CRITIC-REVISED BULLETS TO AUDIT ---\n${JSON.stringify(criticEvaluation.revisedBullets, null, 2)}\n\n--- CRITIC-REVISED COMMUNICATION TO AUDIT ---\n${JSON.stringify(criticEvaluation.revisedCommunication, null, 2)}`,
       schema: independentVerifierSchema,
-      validator: (raw) => enforceDeterministicVerificationGate(raw, cvText, 2),
+      validator: (raw) => {
+        const rawObj = (raw || {}) as Partial<VerificationPassResult>;
+        // Bind Critic's actual revisedBullets & revisedCommunication into the audit input
+        // so the fail-closed deterministic gate ALWAYS audits what the Critic actually produced.
+        const mergedBullets = criticEvaluation.revisedBullets.map((criticBullet, idx) => {
+          const modelBullet = Array.isArray(rawObj.bullets)
+            ? rawObj.bullets.find((b) => b.id === criticBullet.id) || rawObj.bullets[idx]
+            : undefined;
+          const pass1Bullet = initialVerification.bullets.find((b) => b.id === criticBullet.id) || initialVerification.bullets[idx];
+
+          const candidateLines = [
+            ...(criticBullet.claimedEvidenceLine ? [criticBullet.claimedEvidenceLine] : []),
+            ...(modelBullet && Array.isArray(modelBullet.supportingCvLines) ? modelBullet.supportingCvLines : []),
+            ...(pass1Bullet ? pass1Bullet.supportingCvLines : []),
+          ];
+
+          return {
+            id: criticBullet.id || `rev_bullet_${idx + 1}`,
+            originalBulletText: criticBullet.bulletText,
+            finalBulletText: criticBullet.bulletText,
+            targetRequirement: criticBullet.targetRequirement || modelBullet?.targetRequirement || 'Role Requirement',
+            status: modelBullet?.status || 'VERIFIED',
+            supportingCvLines: candidateLines,
+            unsupportedClaimsFound: modelBullet?.unsupportedClaimsFound || [],
+            verificationNote: modelBullet?.verificationNote || 'Audited after Critic revision.',
+          };
+        });
+
+        const mergedComm = {
+          emailSubject:
+            criticEvaluation.revisedCommunication.emailSubject ||
+            rawObj.communication?.emailSubject ||
+            initialVerification.communication.emailSubject,
+          originalEmailBody: criticEvaluation.revisedCommunication.emailBody,
+          finalEmailBody: criticEvaluation.revisedCommunication.emailBody,
+          originalLinkedinMessage: criticEvaluation.revisedCommunication.linkedinMessage,
+          finalLinkedinMessage: criticEvaluation.revisedCommunication.linkedinMessage,
+          status: rawObj.communication?.status || 'VERIFIED',
+          supportingCvLines: [
+            ...(criticEvaluation.revisedCommunication.claimedEvidenceLines || []),
+            ...(rawObj.communication?.supportingCvLines || []),
+            ...(initialVerification.communication.supportingCvLines || []),
+          ],
+          unsupportedClaimsRemoved: rawObj.communication?.unsupportedClaimsRemoved || [],
+          verificationNote: rawObj.communication?.verificationNote || 'Post-Critic communication audit.',
+        };
+
+        return enforceDeterministicVerificationGate(
+          {
+            ...rawObj,
+            bullets: mergedBullets,
+            communication: mergedComm,
+          },
+          cvText,
+          2,
+          {
+            companyName: jobAnalysis.companyName,
+            roleTitle: jobAnalysis.roleTitle,
+          }
+        );
+      },
+      abortSignal,
     });
     return {
       result,

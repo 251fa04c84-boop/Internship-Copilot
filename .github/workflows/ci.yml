@@ -1,0 +1,42 @@
+name: InternPilot AI — Continuous Integration
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+      - "fix/**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Type-Check, Adversarial Tests & Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run TypeScript type-check (lint)
+        run: npm run lint
+
+      - name: Run deterministic & adversarial test suite
+        run: npm test
+        env:
+          GEMINI_API_KEY: "MY_GEMINI_API_KEY"
+
+      - name: Build production frontend bundle
+        run: npm run build

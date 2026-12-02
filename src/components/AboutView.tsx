@@ -21,9 +21,9 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
     },
     {
       code: 'Agent C · Fit Scorer',
-      role: 'Transparent 0–100 Rubric Evaluation',
+      role: 'Deterministic 0–100 Rubric Evaluation',
       details:
-        'Computes an explainable score across Required Skills (45 pts), Projects & Experience Depth (25 pts), Preferred Skills (15 pts), and Education Foundations (15 pts). Distinguishes bare keyword listing from demonstrated project proof.',
+        'Application code deterministically computes the 0–100 score across Required Skills (45 pts), Projects & Experience Depth (25 pts), Preferred Skills (15 pts), and Education Foundations (15 pts). Distinguishes bare skills-list keywords (55% partial credit) from demonstrated project/employment proof (100% credit).',
     },
     {
       code: 'Agent D · Resume Writer',
@@ -45,15 +45,15 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
     },
     {
       code: 'Agent G · Independent Verifier (Pass 1 & Pass 2)',
-      role: 'Dual-Pass Hallucination & Verbatim Quote Gate',
+      role: 'Fail-Closed Claim, Sentence & Context-Aware Numeric Gate',
       details:
-        'Audits every generated claim against original CV lines and runs a deterministic 0-token verbatim and numeric check. Unsupported claims or invented numbers are automatically rewritten strictly to CV facts or removed.',
+        'Decomposes every bullet into atomic factual claims, checks every factual email and LinkedIn sentence, and verifies numbers with unit/subject context against original CV lines. Any unsupported addition is stripped and rewritten to verbatim CV evidence or removed.',
     },
     {
       code: 'Agent H · Critic',
       role: 'Before/After Scoring & Single-Pass Revision',
       details:
-        'Scores Relevance (0–100) and Clarity (0–100) before and after revision, identifies stylistic or structural weaknesses, revises once without adding new facts, and sends all revised outputs back to Agent G (Pass 2).',
+        'Scores Relevance (0–100) and Clarity (0–100) before and after revision, identifies stylistic or structural weaknesses, revises once without adding new facts, and sends all revised outputs back through Agent G (Pass 2).',
     },
   ];
 
@@ -62,13 +62,13 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
       {/* Header */}
       <div className="border-b border-slate-200 dark:border-slate-800 pb-6 space-y-2">
         <div className="text-xs font-medium text-blue-600 dark:text-blue-400">
-          Architecture, Verification Methodology & Privacy Specification
+          Architecture, Fail-Closed Verification Methodology & Transparent Data Flow
         </div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100">
           About InternPilot AI
         </h1>
         <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 max-w-3xl leading-relaxed">
-          Built for the BuildWithBold India 2026 National Hackathon (Track: Agentic AI + Full-Stack Product Engineering), InternPilot AI replaces black-box resume keyword stuffing with an evidence-first, dual-verified multi-agent pipeline.
+          Built for the BuildWithBold India 2026 National Hackathon (Track: Agentic AI + Full-Stack Product Engineering), InternPilot AI replaces black-box resume keyword stuffing with an evidence-first, fail-closed multi-agent verification pipeline.
         </p>
       </div>
 
@@ -101,38 +101,38 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
           <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
-            2. Dual-Pass Independent Verification Process
+            2. Fail-Closed Dual-Pass Verification Process
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            Most generative resume tools fail because a single LLM call is asked to align with a job description and subtly fabricates technologies or metrics to please the prompt. InternPilot AI enforces a strict three-barrier defense:
+            InternPilot AI never trusts an AI model&apos;s self-reported <code>VERIFIED</code> label, reverse-substring overlaps, or fuzzy token matches:
           </p>
           <ol className="list-decimal list-inside space-y-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
             <li>
-              <strong>Initial Independent Audit (Agent G Pass 1):</strong> Checks every bullet and outreach draft against the original CV text, returning exact verbatim supporting lines.
+              <strong>Claim-Level Bullet Decomposition:</strong> Each resume bullet is split into atomic clauses. Every technology, metric, action, and outcome must trace to an authentic project or employment line in the CV (bare skills-list keywords are rejected as experience proof).
             </li>
             <li>
-              <strong>Deterministic Verbatim & Numeric Gate:</strong> A zero-token server-side validator checks that cited CV lines and numeric metrics (e.g., latency figures, percentages, user counts) actually exist in the raw CV string.
+              <strong>Context-Aware Numeric Verification:</strong> Numbers are verified alongside their unit category (percentage, latency, currency, duration, team size, year, CGPA), direction (from/to), and subject noun—so <code>420ms latency</code> can never approve <code>420% revenue</code>.
             </li>
             <li>
-              <strong>Post-Critic Final Audit (Agent G Pass 2):</strong> After Agent H (Critic) improves clarity and relevance, the revised content is audited a second time by Agent G so stylistic edits never introduce factual drift.
+              <strong>Sentence-Level Outreach Audit & Critic Pass 2:</strong> Every factual sentence in the application email and LinkedIn message is checked independently, and all Critic revisions are re-audited in Pass 2 before display.
             </li>
           </ol>
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
           <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
-            3. Explainable Scoring Methodology (0–100)
+            3. Deterministic Fit Scoring Methodology (0–100)
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            InternPilot AI never presents its Fit Score as a hiring probability or automated ATS pass prediction. Instead, it evaluates verifiable evidence across four transparent weights:
+            Application code computes the final numerical 0–100 score deterministically so identical inputs always yield identical scores. It is never presented as a hiring probability:
           </p>
           <ul className="space-y-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300 font-mono">
             <li className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-1.5">
-              <span>Required Technical Skills (with project proof)</span>
+              <span>Required Technical Skills (100% project/work, 55% list-only)</span>
               <span className="font-semibold tabular-nums">45 points</span>
             </li>
             <li className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-1.5">
-              <span>Project & Internship Complexity / Outcomes</span>
+              <span>Project & Internship Depth + Quantified Outcomes</span>
               <span className="font-semibold tabular-nums">25 points</span>
             </li>
             <li className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-1.5">
@@ -145,16 +145,16 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
             </li>
           </ul>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Keywords listed in a skills section without supporting project or internship evidence are flagged as Partial Matches rather than full competency.
+            Evidence lines are deduplicated by line number so the same CV line cannot be double-counted for depth points.
           </p>
         </div>
       </section>
 
-      {/* Section 3: Privacy & Security Architecture */}
+      {/* Section 3: Transparent Privacy & Data Flow Architecture */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
         <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 text-xs font-semibold">
           <ShieldCheck className="w-4 h-4" />
-          <span>PRIVACY & DATA MINIMIZATION</span>
+          <span>TRANSPARENT PRIVACY & DATA FLOW SPECIFICATION</span>
         </div>
         <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
           &ldquo;Your CV stays in your browser and is sent only to Gemini for analysis.&rdquo;
@@ -162,26 +162,26 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
           <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
             <div className="font-semibold text-slate-900 dark:text-slate-100">
-              No External CV Database
+              1. Browser → Stateless Express Proxy → Gemini
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              The backend server operates as a stateless proxy to the Gemini API. Raw CVs and job descriptions are never logged or written to disk.
+              When you run an analysis, your browser submits the CV and job description over HTTP POST to the application&apos;s Express backend (<code>/api/analyze/stream</code>), which holds the server-side <code>GEMINI_API_KEY</code> and forwards the text to the Google Gemini API for structured inference.
             </p>
           </div>
           <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
             <div className="font-semibold text-slate-900 dark:text-slate-100">
-              Minimized Tracker Storage
+              2. Zero Server Database or CV Logging
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              When you save an application to the Tracker, only company name, role title, numeric score, status, and timestamps are stored in browser localStorage.
+              The Express server holds request payloads only in transient memory for the duration of the request. It never writes CVs or job descriptions to disk, databases, or console logs.
             </p>
           </div>
           <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
             <div className="font-semibold text-slate-900 dark:text-slate-100">
-              Zero Third-Party Analytics
+              3. Minimized Browser localStorage Tracker
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              No ad trackers, session recorders, or external telemetry scripts are loaded. API credentials remain strictly server-side via environment variables.
+              The Application Tracker persists only six metadata fields in your browser&apos;s <code>localStorage</code>: <code>id</code>, <code>company</code>, <code>role</code>, <code>score</code>, <code>status</code>, and timestamps (<code>createdAt</code>, <code>updatedAt</code>). Raw CVs and job descriptions are stripped and never persisted.
             </p>
           </div>
         </div>

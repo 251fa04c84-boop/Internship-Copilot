@@ -1,44 +1,34 @@
 # InternPilot AI — Evidence-First Internship Application Intelligence Platform
 
-**Track:** Agentic AI + Full-Stack Product Engineering (BuildWithBold India 2026 National Hackathon)
+**Track:** Agentic AI + Full-Stack Product Engineering (BuildWithBold India 2026 National Hackathon)  
+**Repository:** `https://github.com/251fa04c84-boop/Internship-Copilot`
 
-InternPilot AI is an evidence-first internship application intelligence platform powered by an eight-agent orchestration and dual-pass independent verification pipeline. Unlike ordinary AI resume matchers that hallucinate technologies, invent metrics, or copy keywords from job descriptions into a candidate's resume, InternPilot AI audits every generated claim against verbatim supporting lines from the original CV—both before and after Critic revision.
+InternPilot AI is an evidence-first internship application intelligence platform powered by an eight-agent orchestration and a fail-closed, dual-pass independent verification engine. Unlike ordinary AI resume matchers that hallucinate technologies, invent metrics, or trust an LLM's self-reported "verified" flag, InternPilot AI decomposes every generated resume bullet into atomic factual claims, verifies every factual outreach sentence independently, checks numeric values with unit and subject context, and computes the final 0–100 Fit Score deterministically in application code.
 
 ---
 
 ## 1. Problem Statement
 
-Students and early-career engineers applying for internships face two broken extremes:
-1. **Generic Keyword Stuffers:** Traditional ATS resume tools encourage pasting unverified keywords from the job description, leading to immediate rejection during technical interviews when candidates cannot defend fabricated claims.
-2. **Single-Pass LLM Hallucinations:** Single-prompt resume generators routinely invent latency percentages, team sizes, or cloud tools (e.g., Kubernetes, Kafka) just to satisfy the prompt's instruction to "align with the job description."
-3. **Opaque Match Percentages:** Black-box percentage scores are frequently mispresented as "hiring probabilities" without separating bare keyword mentions from hands-on project proof.
+Students and early-career engineers applying for internships face three critical failure modes in existing AI resume tools:
+1. **Unverified Keyword Stuffing:** Traditional ATS tools copy missing keywords from job descriptions into resumes, causing candidates to fail technical interviews when questioned on tools they never used.
+2. **Single-Pass & Post-Revision LLM Hallucinations:** Generative resume tools routinely fabricate latency percentages, inflate team sizes, or slip in technologies from the job description (e.g., Kubernetes, Kafka) during stylistic rewriting.
+3. **Unsafe Fuzzy Verification & Opaque Scores:** Naive substring or token-overlap matchers falsely mark claims as "verified" when a real CV line is embedded inside a longer fabricated claim, or when the number `420` from `420ms latency` is reused in `420% revenue`. Furthermore, LLM-invented percentage scores are frequently mispresented as "hiring probabilities."
 
 ---
 
 ## 2. Solution & Competitive Differentiation
 
-InternPilot AI solves this through **evidence-backed resume and outreach generation with dual-pass independent verification**:
-- **Verbatim CV Line Grounding:** Every extracted skill, project, and generated resume bullet must cite exact supporting lines from the candidate's original CV.
-- **Independent Verifier (Agent G) + Deterministic Verbatim & Numeric Gate:** A dedicated verification agent combined with a zero-token server-side verifier inspects every generated bullet and message. Any unverified numeric metric or fabricated claim is automatically rewritten strictly to verbatim CV facts or removed.
-- **Single-Pass Critic (Agent H) + Post-Critic Final Verification (Agent G Pass 2):** After the Critic scores Relevance and Clarity (Before vs. After) and sharpens the language once, all revised content is sent back through the Independent Verifier a second time to guarantee stylistic edits never introduce factual drift.
-- **Explainable 0–100 Fit Rubric:** Separates Required Skills (45 pts), Projects & Experience Depth (25 pts), Preferred Skills (15 pts), and Education Foundations (15 pts), explicitly distinguishing bare skills-list keywords from project proof.
+InternPilot AI solves these challenges with **fail-closed deterministic engineering paired with eight structured AI agents**:
+- **Fail-Closed Evidence Verification Engine (`src/utils/validation.ts`):** Rejects reverse-substring matches (`claimedLine.includes(cvLine)`), rejects fuzzy token-overlap approvals, rejects short/ambiguous quotes, and requires authentic verbatim or contiguous CV line evidence before considering any claim.
+- **Claim-Level Resume Bullet Decomposition:** Every tailored bullet is split into atomic clauses (`ACTION`, `TECHNOLOGY`, `NUMERIC_RESULT`, etc.). A bullet with three supported facts and one unsupported fact **never** receives a `VERIFIED` badge—unsupported details are stripped and the bullet is rewritten strictly to verbatim CV facts (or marked `REMOVED` if grounded only in a bare skills list).
+- **Context-Aware Numeric Verification:** Numbers are verified together with their unit category (`PERCENTAGE`, `LATENCY_TIME`, `CURRENCY`, `CGPA_SCORE`, `YEAR_DATE`, `DURATION`, `TEAM_SIZE`, `RANKING`, `COUNT_METRIC`), transition direction (`from` vs. `to`), and domain subject noun.
+- **Sentence-Level Email & LinkedIn Verification:** Every factual sentence in the application email and LinkedIn note is verified against the CV for degree, academic year, institution, employer, technology, and metrics.
+- **Post-Critic Pass 2 Integrity (`server/agents/orchestrator.ts`):** After Agent H (Critic) revises bullets and outreach once for clarity and relevance, Pass 2 binds the Critic's actual revised text directly into the fail-closed deterministic verifier so the Critic can never introduce unverified facts.
+- **Deterministic Code-Calculated Fit Score (`server/agents/schemas.ts`):** Application code calculates the final 0–100 score using a transparent 45 / 25 / 15 / 15 rubric with deduplicated evidence lines.
 
 ---
 
-## 3. Key Features
-
-- **Eight-Agent Live Execution Timeline:** Real-time streaming status and execution telemetry across all 8 specialized agents (9 pipeline stages including Pass 2 Post-Critic verification).
-- **Four Comprehensive Analysis Tabs:**
-  - **Fit Score:** 0–100 rubric breakdown, strengths, genuine gaps, and matched/partial/missing skills with CV evidence.
-  - **Tailored Bullets:** 4–6 tailored bullets with `VERIFIED AGAINST CV` / `AUTO-REWRITTEN` statuses, expandable verbatim CV quotes, Critic before/after Relevance and Clarity scores, Pass 1 vs. Pass 2 diff inspection, and one-click copy.
-  - **Email / Message:** Personalized internship application email and LinkedIn outreach note verified against CV evidence without invented recruiter names.
-  - **Checklist:** Exactly five prioritized, actionable recommendations addressing genuine skill and project gaps.
-- **Privacy-First Local Application Tracker:** Uses browser `localStorage` to track company, role, score, status (`Saved`, `Applied`, `Interview`, `Rejected`, `Offer`), created date, and updated date—with status filtering, search, deletion, and corruption recovery. Never persists raw CVs or job descriptions.
-- **Judge Sample Data & One-Click `.TXT` Dossier Export:** Includes clearly labeled fictional `SAMPLE` candidate and internship data for immediate end-to-end evaluation.
-
----
-
-## 4. Architecture & Eight AI Agents
+## 3. Architecture & Eight-Agent Workflow
 
 ```
 [Candidate CV Text] + [Internship Job Description Text]
@@ -47,7 +37,7 @@ InternPilot AI solves this through **evidence-backed resume and outreach generat
          └──► Agent B: Job Analyst (Required/Preferred Skills, Responsibilities, Keywords)
                    │
                    ▼
-         Agent C: Fit Scorer (Explainable 0-100 Rubric: 45 / 25 / 15 / 15 + Keyword vs. Proof Audit)
+         Agent C: Fit Scorer (Deterministic Code Rubric: 45 / 25 / 15 / 15 + Deduction Log)
                    │
          ┌─────────┼─────────────────────────┐
          ▼         ▼                         ▼
@@ -57,92 +47,133 @@ Resume Writer  Communication Writer   Improvement Advisor
          │         │
          └────┬────┘
               ▼
-   Agent G (Pass 1): Independent Verifier + Deterministic Verbatim/Numeric Gate
-   (Audits every claim against original CV; auto-rewrites or removes unsupported claims)
+   Agent G (Pass 1): Independent Verifier + Fail-Closed Claim/Sentence/Numeric Gate
+   (Decomposes claims, checks numeric context & sentences; rewrites or removes unsupported claims)
               │
               ▼
    Agent H: Critic (Scores Relevance & Clarity 0-100 Before/After; revises once without new facts)
               │
               ▼
    Agent G (Pass 2): Independent Verifier — Post-Critic Final Audit
-   (Re-verifies all Critic revisions against the original CV)
+   (Re-verifies every Critic bullet, email sentence, LinkedIn sentence, and metric against raw CV)
 ```
+
+---
+
+## 4. Evidence Verification & Deterministic Fit Scoring Methodology
+
+### A. Fail-Closed Evidence & Claim Verification (`src/utils/validation.ts`)
+1. **Verbatim Line Authentication (`verifySupportingLineAgainstCV`):** Normalizes whitespace and punctuation consistently while preserving technical tokens (`c++`, `node.js`, `%`, `+`). Rejects empty/short strings (`< 12` chars) and checks strictly whether the quote is an exact CV line or an authentic contiguous substring of a CV line.
+2. **Skills-List vs. Experience Separation:** Lines from the `SKILLS` section of a CV cannot be used as sole evidence to validate a project or internship accomplishment bullet.
+3. **Context-Aware Numeric Gate (`findUnverifiedNumbersInText`):** Extracts numeric values with their unit category, `from`/`to` transition direction, and local subject nouns. Rejects:
+   - Same number with a different unit (`420ms` in CV vs. `420%` in generated text).
+   - Same number in an unrelated context (`420ms latency` in CV vs. `420ms revenue` or `14 components` vs. `14 team members`).
+   - Reversed before/after metrics (`from 420ms to 145ms` swapped to `from 145ms to 420ms`).
+   - Invented percentages, team sizes, durations, years, or CGPAs.
+4. **Sentence-Level Communication Gate (`verifyCommunicationSentencesAgainstCV`):** Splits the email body and LinkedIn message into sentences. Greetings and polite closings are classified as `NON_FACTUAL` only after verifying they contain zero numbers or technical claims. Every factual sentence is checked for academic year (`3rd-year` vs. `final-year`), degree (`B.Tech` vs. `M.Tech`/`Ph.D`), employers, technologies, and metrics.
+
+### B. Deterministic Fit Scoring Rubric (`computeDeterministicFitScore`)
+Application code calculates the final 0–100 score across four transparent categories:
+- **Required Skills (45 points):** Full credit (`100%`) when a required skill is demonstrated in an `EXPERIENCE` or `PROJECTS` line; partial credit (`55%`) when listed only in the `SKILLS` section; `0%` when absent.
+- **Projects & Practical Experience Depth (25 points):** Up to `10` points for unique verified project evidence lines, up to `10` points for unique verified employment/internship lines, and up to `5` points for quantified technical outcomes. Evidence lines are deduplicated by line number to prevent double credit.
+- **Preferred Skills (15 points):** Scored using the same `100%` demonstrated / `55%` skills-list-only / `0%` absent hierarchy.
+- **Education & Foundations (15 points):** `7` points for documented university degree entry, `5` points for CS/Engineering field alignment, and `3` points for core CS coursework/algorithmic foundations.
+- **Non-Probability Disclaimer:** Always includes an explicit notice that the Fit Score measures requirement alignment and is **not** a hiring probability.
 
 ---
 
 ## 5. Technology Stack
 
-- **Frontend:** React 19, TypeScript, Tailwind CSS v4 (Dark & Light Mode with `@custom-variant dark`), Lucide Icons.
-- **Backend:** Node.js, Express (`server.ts`), NDJSON streaming pipeline (`/api/analyze/stream`) and REST JSON endpoint (`/api/analyze`).
-- **AI Integration:** `@google/genai` SDK (`gemini-4-hydrogen`) with strict `responseSchema` structured JSON output and runtime validators for every agent.
-- **Storage:** Browser `localStorage` (minimized metadata only for Application Tracker).
+- **Frontend:** React 19, TypeScript, Tailwind CSS v4 (Dark & Light Mode via `@custom-variant dark`), Lucide Icons.
+- **Backend:** Node.js `>=22.6.0` (native TypeScript execution for `node server.ts` in production and `tsx server.ts` in development), Express 4.
+- **AI Integration:** `@google/genai` SDK (`gemini-4-hydrogen`) with strict `responseSchema` structured JSON output and server-side deterministic validators.
+- **CI & Testing:** GitHub Actions (`.github/workflows/ci.yml`) and deterministic + adversarial test runner (`tests/runTests.ts`).
 
 ---
 
-## 6. Setup & Environment Variables
+## 6. Environment Setup & Local Execution
 
 ### Prerequisites
-- Node.js 20+ and npm
+- **Node.js `>=22.6.0`** (tested on Node.js `v22.23.5`, which natively supports `node server.ts` type-stripping in production).
+- `npm`
 
 ### Environment Variables (`.env.example`)
-Create a `.env` file locally (or configure via the AI Studio **Settings > Secrets** panel):
+Create a `.env` file locally (or configure `GEMINI_API_KEY` in Google AI Studio **Settings > Secrets**):
 ```env
 GEMINI_API_KEY="your_gemini_api_key_here"
 APP_URL="http://localhost:3000"
 ```
-*Security Note:* `GEMINI_API_KEY` is accessed strictly on the Express backend (`server.ts`) and is never exposed in client-side bundles or source code.
 
-### Installation & Local Development
+### Local Development
 ```bash
 npm install
 npm run dev
 ```
-The full-stack Express + Vite server starts on `http://localhost:3000`.
+Starts the full-stack Express + Vite middleware server on `http://localhost:3000`.
 
 ---
 
-## 7. Testing
+## 7. Testing & Production Deployment
 
-Run the automated test suite covering all 8 agents, runtime JSON schemas, rubric scoring, initial verification, hallucination auto-rewriting/removal, post-critic verification, tracker CRUD, filtering, deletion, `localStorage` corruption recovery, and sample data validation:
-
+### Run Automated & Adversarial Tests
+The core test suite uses deterministic mocks and **does not require a live Gemini API key**:
 ```bash
 npm test
 ```
 
-Type-check and build verification:
+### Type-Check & Production Build
 ```bash
 npm run lint
 npm run build
 ```
 
----
-
-## 8. Deployment
-
-1. Build the production frontend bundle:
-   ```bash
-   npm run build
-   ```
-2. Start the production Express server in `NODE_ENV=production`:
-   ```bash
-   NODE_ENV=production npm start
-   ```
+### Production Startup
+```bash
+npm run build
+NODE_ENV=production npm start
+```
+In production (`NODE_ENV=production`), `node server.ts` serves the compiled static frontend bundle from `dist/` and mounts `/api/health`, `/api/analyze`, and `/api/analyze/stream` on port `3000`.
 
 ---
 
-## 9. Privacy & Limitations
+## 8. Privacy, Security & Data Handling Specification
 
-### Privacy Guarantee
-> **"Your CV stays in your browser and is sent only to Gemini for analysis."**
-
-- Zero third-party analytics or tracking scripts.
-- No server-side database or disk persistence of CVs or job descriptions.
-- The local Application Tracker stores only `company`, `role`, `score`, `status`, `createdAt`, and `updatedAt`.
+We document the actual frontend-to-backend-to-Gemini data flow transparently:
+1. **Browser → Express Backend → Gemini API:** When a user clicks **Run 8-Agent Analysis**, the browser sends `cvText` and `jobDescriptionText` over HTTP POST to the application's Express backend (`/api/analyze/stream` or `/api/analyze`). The Express server holds the server-side `GEMINI_API_KEY` and forwards the text to Google's Gemini API (`gemini-4-hydrogen`) to run the eight structured agents.
+2. **Stateless Server Processing (Zero Server Persistence or CV Logging):** The Express server processes request payloads in transient memory only for the duration of the HTTP request. It does **not** use a server database, does **not** write CVs or job descriptions to disk, and never logs raw CV or job description content to the console.
+3. **Minimized Browser `localStorage` Application Tracker:** The Tracker stores only six fields in browser `localStorage` (`id`, `company`, `role`, `score`, `status`, `createdAt`, `updatedAt`). Any extraneous fields (such as raw CV or job description text) are actively stripped by `loadTrackedApplications` and `saveTrackedApplications`.
+4. **API Hardening:** Both `/api/analyze` and `/api/analyze/stream` enforce a strict `150KB` JSON body limit, per-IP rate limiting using `req.socket.remoteAddress` (ignoring spoofed `X-Forwarded-For` headers), credential redaction on error messages, and `AbortController` cancellation on client disconnect.
 
 ### Known Limitations
-- Accepts plain text CV and job description inputs (users paste text directly from their resume or job posting).
-- Requires an active `GEMINI_API_KEY` in the server environment to execute live LLM inference.
-- Multi-agent orchestration performs sequential verification passes (Pass 1 Verifier → Critic → Pass 2 Verifier), which prioritizes factual accuracy over single-call speed (~12–25 seconds end-to-end).
+- Accepts plain text CV and job description inputs pasted by the user.
+- Live AI inference requires a valid `GEMINI_API_KEY` configured on the server.
+- Sequential multi-agent verification passes prioritize factual accuracy over single-call latency (~12–25 seconds end-to-end on live Gemini calls).
+
+---
+
+## 9. Judge Demonstration Guide
+
+Judges can evaluate InternPilot AI in under 3 minutes using both the live UI and the deterministic adversarial test suite:
+
+1. **Instant Sample Workflow (Live UI):**
+   - Open the application and click **Try Judge Sample Demo** on the Home screen (or navigate to **Analyze** where the clearly labeled `SAMPLE` data for *Aarav Sharma, IIIT Pune* and *Veridian Cloud Systems India* is preloaded).
+   - Click **Run 8-Agent Analysis** to watch the **Eight-Agent Live Execution Timeline** progress through Agents A–H and Pass 2 Post-Critic verification.
+2. **Inspect Deterministic Fit Score & Deduction Log (Tab 1 — Fit Score):**
+   - View the `0–100` score breakdown across Required Skills (`/45`), Projects & Experience (`/25`), Preferred Skills (`/15`), and Education (`/15`).
+   - Observe the **Transparent Rubric Deduction Log** and **Skill-by-Skill Evidence Audit**, which labels skills demonstrated in projects/employment (`[PROJECT]`, `[EMPLOYMENT]`) as `MATCHED` (`100%` credit), while skills listed only in the skills section (`Docker` -> `[SKILLS_LIST_ONLY]`) receive `PARTIAL` (`55%` credit), and absent skills (`Kubernetes`, `GraphQL`, `Apache Kafka`) receive `MISSING` (`0%` credit).
+3. **Inspect Claim-Level Bullet Verification & Critic Pass 1 vs. Pass 2 (Tab 2 — Tailored Bullets):**
+   - Click **Inspect CV Evidence** on any bullet to view the exact verbatim supporting line(s) from the CV, the **Claim-Level Verification Breakdown** per clause, and the **Pass 1 (Pre-Critic) vs. Pass 2 (Post-Critic)** comparison.
+   - Verify the Critic's Before/After Relevance and Clarity scores at the top of the tab.
+4. **Inspect Sentence-by-Sentence Email & LinkedIn Verification (Tab 3 — Email / Message):**
+   - Review the personalized email and LinkedIn message alongside the **Sentence-by-Sentence Email Verification Log**, showing how greetings/closings are tagged `NON_FACTUAL` and factual sentences are mapped to exact CV lines.
+5. **Inspect Gap-Grounded Checklist & Privacy-First Tracker (Tab 4 & Tracker Screen):**
+   - Check off items in the **Checklist** tab (5 concrete recommendations).
+   - Click **Save to Application Tracker**, navigate to **Tracker**, filter by status (`Saved`, `Applied`, `Interview`, `Rejected`, `Offer`), update a status, or export the `.TXT` dossier.
+6. **Verify Adversarial Hallucination & Numeric Rejection (CLI):**
+   - Run `npm test` to observe deterministic adversarial proofs for:
+     - Fabricated CV lines, reverse-substring attacks, and token-overlap false positives rejected.
+     - Same number with different unit (`420ms` vs `420%`) or unrelated context (`420ms latency` vs `420 revenue`) rejected.
+     - Critic attempting to sneak in Kubernetes, inflated metrics, or changed employers caught and stripped in Pass 2.
 
 ---
 

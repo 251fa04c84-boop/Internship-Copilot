@@ -1,10 +1,11 @@
 import 'dotenv/config';
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { validateAnalysisInputs } from './src/utils/validation.ts';
 import {
+  type StructuredLLMGenerator,
   createGeminiStructuredGenerator,
   runInternPilotPipeline,
   MODEL_NAME,
@@ -13,17 +14,130 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export function createApp() {
-  const app = express();
-  app.use(express.json({ limit: '1mb' }));
+export interface AppConfigOptions {
+  maxRequestsPerWindow?: number;
+  rateWindowMs?: number;
+  customGeneratorFactory?: () => StructuredLLMGenerator;
+}
 
-  // Simple in-memory rate limiter per IP (30 analyze requests per 5 minutes)
+/**
+ * Sanitizes outgoing error messages so API keys, tokens, or stack traces
+ * are never leaked to clients or logs.
+ */
+export function sanitizeErrorMessage(rawMessage: string): { userMessage: string; code: string; status: number } {
+  const raw = rawMessage || 'Internal analysis error.';
+  if (raw.includes('GEMINI_API_KEY is not configured')) {
+    return {
+      userMessage: 'GEMINI_API_KEY is not configured. Please check or select your API key in the Settings > Secrets panel.',
+      code: 'API_KEY_MISSING',
+      status: 503,
+    };
+  }
+
+  const scrubbed = raw
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]')
+    .replace(/(?:api[_-]?key|token|secret)[=:\s]+[^\s&"']+/gi, '[REDACTED_CREDENTIAL]');
+
+  if (scrubbed.includes('PERMISSION_DENIED') || scrubbed.includes('API_KEY_INVALID') || scrubbed.includes('403')) {
+    return {
+      userMessage:
+        'Gemini API authentication failed. Please verify or select a valid API key in the Settings > Secrets panel.',
+      code: 'AUTH_ERROR',
+      status: 503,
+    };
+  }
+  if (scrubbed.includes('RESOURCE_EXHAUSTED') || scrubbed.includes('429')) {
+    return {
+      userMessage:
+        'Gemini API rate limit or quota reached (429). Please wait a moment and retry, or upgrade your API key quota in Settings > Secrets.',
+      code: 'QUOTA_EXCEEDED',
+      status: 429,
+    };
+  }
+  if (scrubbed.includes('cancelled by client')) {
+    return {
+      userMessage: 'Analysis request was cancelled.',
+      code: 'REQUEST_CANCELLED',
+      status: 499,
+    };
+  }
+
+  return {
+    userMessage: scrubbed,
+    code: 'ANALYSIS_ERROR',
+    status: 500,
+  };
+}
+
+export function createApp(options: AppConfigOptions = {}) {
+  const app = express();
+
+  // Do NOT enable wildcard trust proxy; rely on socket remoteAddress to prevent X-Forwarded-For spoofing
+  app.set('trust proxy', false);
+  app.disable('x-powered-by');
+
+  // Baseline security headers & same-origin API protection
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+
+    // Reject cross-origin browser requests with wildcard CORS on API mutations
+    if (req.path.startsWith('/api/') && req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
+  // Strict JSON body limit (150kb max — well above 2 x 35,000 char inputs, blocks multi-MB DoS payloads)
+  app.use(express.json({ limit: '150kb' }));
+
+  // Handle JSON parse errors and Payload Too Large (413) cleanly without leaking stack traces
+  app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, next: NextFunction) => {
+    if (err) {
+      if (err.type === 'entity.too.large' || err.status === 413) {
+        res.status(413).json({
+          error: 'Request payload is too large (maximum 150KB allowed). Please shorten your CV or job description.',
+          code: 'PAYLOAD_TOO_LARGE',
+        });
+        return;
+      }
+      if (err instanceof SyntaxError || err.type === 'entity.parse.failed' || err.status === 400) {
+        res.status(400).json({
+          error: 'Malformed JSON in request body.',
+          code: 'MALFORMED_JSON_BODY',
+        });
+        return;
+      }
+      res.status(500).json({
+        error: 'Unexpected server request error.',
+        code: 'SERVER_ERROR',
+      });
+      return;
+    }
+    next();
+  });
+
+  // Shared in-memory rate limiter across BOTH /api/analyze and /api/analyze/stream
   const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-  const RATE_WINDOW_MS = 5 * 60 * 1000;
-  const MAX_REQUESTS_PER_WINDOW = 30;
+  const RATE_WINDOW_MS = options.rateWindowMs ?? 5 * 60 * 1000;
+  const MAX_REQUESTS_PER_WINDOW = options.maxRequestsPerWindow ?? 30;
+
+  function getSafeClientIp(req: Request): string {
+    // Use socket.remoteAddress directly so untrusted X-Forwarded-For headers cannot bypass rate limits
+    return req.socket?.remoteAddress || req.ip || 'local';
+  }
 
   function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec?: number } {
     const now = Date.now();
+    // Periodic cleanup of expired windows to prevent unbounded Map growth
+    if (rateLimitMap.size > 1000) {
+      for (const [k, v] of rateLimitMap.entries()) {
+        if (now > v.resetAt) rateLimitMap.delete(k);
+      }
+    }
     const record = rateLimitMap.get(ip);
     if (!record || now > record.resetAt) {
       rateLimitMap.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
@@ -32,7 +146,7 @@ export function createApp() {
     if (record.count >= MAX_REQUESTS_PER_WINDOW) {
       return {
         allowed: false,
-        retryAfterSec: Math.ceil((record.resetAt - now) / 1000),
+        retryAfterSec: Math.max(1, Math.ceil((record.resetAt - now) / 1000)),
       };
     }
     record.count += 1;
@@ -53,9 +167,10 @@ export function createApp() {
 
   // Streaming NDJSON 8-Agent Analysis Endpoint (provides live timeline updates + final report)
   app.post('/api/analyze/stream', async (req: Request, res: Response) => {
-    const clientIp = req.ip || 'local';
+    const clientIp = getSafeClientIp(req);
     const rate = checkRateLimit(clientIp);
     if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec || 60));
       res.status(429).json({
         error: `Rate limit exceeded. Please wait ${rate.retryAfterSec} seconds before starting another analysis.`,
         code: 'RATE_LIMITED',
@@ -78,23 +193,34 @@ export function createApp() {
       return;
     }
 
-    let generator;
+    let generator: StructuredLLMGenerator;
     try {
-      generator = createGeminiStructuredGenerator();
+      generator = options.customGeneratorFactory
+        ? options.customGeneratorFactory()
+        : createGeminiStructuredGenerator();
     } catch (err) {
-      res.status(503).json({
-        error: (err as Error).message,
-        code: 'API_KEY_MISSING',
+      const sanitized = sanitizeErrorMessage((err as Error).message);
+      res.status(sanitized.status).json({
+        error: sanitized.userMessage,
+        code: sanitized.code,
       });
       return;
     }
+
+    const abortController = new AbortController();
+    req.on('Aborted', () => abortController.abort());
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        abortController.abort();
+      }
+    });
 
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
 
     const writeEvent = (payload: unknown) => {
-      if (!res.writableEnded) {
+      if (!res.writableEnded && !abortController.signal.aborted) {
         res.write(JSON.stringify(payload) + '\n');
       }
     };
@@ -104,6 +230,7 @@ export function createApp() {
         cvText: cvText.trim(),
         jobDescriptionText: jobDescriptionText.trim(),
         generator,
+        abortSignal: abortController.signal,
         onTimelineUpdate: (stepEvent, fullTimeline) => {
           writeEvent({
             type: 'timeline',
@@ -117,26 +244,18 @@ export function createApp() {
         type: 'complete',
         report,
       });
-      res.end();
-    } catch (err) {
-      const rawMessage = String((err as Error)?.message || err);
-      let userMessage = rawMessage;
-      let code = 'EXECUTION_FAILED';
-
-      if (rawMessage.includes('PERMISSION_DENIED') || rawMessage.includes('API_KEY_INVALID') || rawMessage.includes('403')) {
-        userMessage =
-          'Gemini API authentication failed. Please verify or select a valid API key in the Settings > Secrets panel.';
-        code = 'AUTH_ERROR';
-      } else if (rawMessage.includes('RESOURCE_EXHAUSTED') || rawMessage.includes('429')) {
-        userMessage =
-          'Gemini API rate limit or quota reached (429). Please wait a moment and retry, or upgrade your API key quota in Settings > Secrets.';
-        code = 'QUOTA_EXCEEDED';
+      if (!res.writableEnded) {
+        res.end();
       }
-
+    } catch (err) {
+      if (abortController.signal.aborted || res.writableEnded) {
+        return;
+      }
+      const sanitized = sanitizeErrorMessage(String((err as Error)?.message || err));
       writeEvent({
         type: 'error',
-        error: userMessage,
-        code,
+        error: sanitized.userMessage,
+        code: sanitized.code,
       });
       res.end();
     }
@@ -144,6 +263,17 @@ export function createApp() {
 
   // Standard JSON POST /api/analyze endpoint for programmatic / test verification
   app.post('/api/analyze', async (req: Request, res: Response) => {
+    const clientIp = getSafeClientIp(req);
+    const rate = checkRateLimit(clientIp);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec || 60));
+      res.status(429).json({
+        error: `Rate limit exceeded. Please wait ${rate.retryAfterSec} seconds before starting another analysis.`,
+        code: 'RATE_LIMITED',
+      });
+      return;
+    }
+
     const { cvText, jobDescriptionText } = req.body || {};
     const validation = validateAnalysisInputs(
       typeof cvText === 'string' ? cvText : '',
@@ -159,20 +289,33 @@ export function createApp() {
       return;
     }
 
+    const abortController = new AbortController();
+    req.on('Aborted', () => abortController.abort());
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        abortController.abort();
+      }
+    });
+
     try {
-      const generator = createGeminiStructuredGenerator();
+      const generator = options.customGeneratorFactory
+        ? options.customGeneratorFactory()
+        : createGeminiStructuredGenerator();
       const report = await runInternPilotPipeline({
         cvText: cvText.trim(),
         jobDescriptionText: jobDescriptionText.trim(),
         generator,
+        abortSignal: abortController.signal,
       });
-      res.json(report);
+      if (!res.writableEnded) {
+        res.json(report);
+      }
     } catch (err) {
-      const rawMessage = String((err as Error)?.message || err);
-      const status = rawMessage.includes('429') ? 429 : rawMessage.includes('not configured') ? 503 : 500;
-      res.status(status).json({
-        error: rawMessage,
-        code: 'ANALYSIS_ERROR',
+      if (res.writableEnded) return;
+      const sanitized = sanitizeErrorMessage(String((err as Error)?.message || err));
+      res.status(sanitized.status).json({
+        error: sanitized.userMessage,
+        code: sanitized.code,
       });
     }
   });
@@ -180,16 +323,14 @@ export function createApp() {
   return app;
 }
 
-async function startServer() {
+export async function startServer(customPort?: number) {
   const app = createApp();
-  const PORT = Number(process.env.PORT) || 3000;
+  const PORT = customPort ?? (Number(process.env.PORT) || 3000);
   const distPath = path.resolve(__dirname, 'dist');
   const distIndex = path.join(distPath, 'index.html');
-  const useProductionStatic =
-    process.env.NODE_ENV === 'production' ||
-    (process.env.NODE_ENV !== 'development' && fs.existsSync(distIndex) && !process.env.VITE_DEV);
+  const useProductionStatic = process.env.NODE_ENV === 'production' && fs.existsSync(distIndex);
 
-  if (!useProductionStatic && process.env.NODE_ENV !== 'production') {
+  if (!useProductionStatic) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -203,8 +344,11 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`InternPilot AI full-stack server running on http://0.0.0.0:${PORT}`);
+  return new Promise<ReturnType<typeof app.listen>>((resolve) => {
+    const server = app.listen(PORT, '0.0.0.0', () => {
+      console.log(`InternPilot AI full-stack server running on http://0.0.0.0:${PORT}`);
+      resolve(server);
+    });
   });
 }
 

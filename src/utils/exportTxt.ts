@@ -1,4 +1,4 @@
-import { FullAnalysisReport } from '../types/internpilot';
+import { FullAnalysisReport } from '../types/internpilot.ts';
 
 export function formatReportAsTxt(report: FullAnalysisReport): string {
   const lines: string[] = [];
@@ -14,7 +14,7 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   lines.push('');
 
   // 1. FIT SCORE
-  lines.push('1. EXPLAINABLE FIT SCORE (0-100 RUBRIC)');
+  lines.push('1. DETERMINISTIC EXPLAINABLE FIT SCORE (0-100 RUBRIC)');
   lines.push(subDivider);
   lines.push(`Overall Fit Score: ${report.fitScore.overallScore} / 100`);
   lines.push(
@@ -23,6 +23,10 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   lines.push(`Note: ${report.fitScore.disclaimer}`);
   lines.push('');
   lines.push(`Summary: ${report.fitScore.scoreExplanation}`);
+  if (report.fitScore.deductionExplanations && report.fitScore.deductionExplanations.length > 0) {
+    lines.push('Deductions:');
+    report.fitScore.deductionExplanations.forEach((d) => lines.push(`  - ${d}`));
+  }
   lines.push('');
   lines.push(
     `Matched Skills (${report.fitScore.matchedSkills.length}): ${report.fitScore.matchedSkills.map((s) => s.skill).join(', ') || 'None'}`
@@ -90,7 +94,9 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   });
 
   lines.push(divider);
-  lines.push('Privacy Guarantee: Your CV stays in your browser and is sent only to Gemini for analysis.');
+  lines.push(
+    'Privacy Guarantee: Your CV stays in your browser and is sent only to Gemini for analysis (via stateless Express proxy with zero database or disk persistence).'
+  );
   lines.push(divider);
 
   return lines.join('\n');

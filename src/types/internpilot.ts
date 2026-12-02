@@ -63,6 +63,7 @@ export interface JobAnalysisResult {
 export interface SkillMatchDetail {
   skill: string;
   status: 'MATCHED' | 'PARTIAL' | 'MISSING';
+  evidenceSource?: 'EMPLOYMENT' | 'PROJECT' | 'SKILLS_LIST_ONLY' | 'ABSENT';
   rationale: string;
   evidenceLine?: string;
 }
@@ -75,13 +76,14 @@ export interface FitScoreBreakdown {
 }
 
 export interface FitScoreResult {
-  overallScore: number; // 0-100
+  overallScore: number; // 0-100 deterministic score calculated in application code
   scoreBreakdown: FitScoreBreakdown;
   matchedSkills: SkillMatchDetail[];
   partiallyMatchedSkills: SkillMatchDetail[];
   missingSkills: SkillMatchDetail[];
   strengths: string[];
   gaps: string[];
+  deductionExplanations: string[];
   scoreExplanation: string;
   disclaimer: string;
 }
@@ -108,6 +110,35 @@ export interface ImprovementRecommendation {
   priority: 'HIGH' | 'MEDIUM';
 }
 
+export type ClaimCategory =
+  | 'ACTION'
+  | 'TECHNOLOGY'
+  | 'PROJECT_OR_EMPLOYER'
+  | 'RESPONSIBILITY'
+  | 'NUMERIC_RESULT'
+  | 'TIME_PERIOD'
+  | 'TEAM_SIZE'
+  | 'QUALIFICATION'
+  | 'BUSINESS_IMPACT';
+
+export type VerificationMethod =
+  | 'EXACT_CV_LINE_QUOTE'
+  | 'CONTIGUOUS_CV_SUBSTRING'
+  | 'CLAIM_DECOMPOSITION_AND_NUMERIC_CONTEXT'
+  | 'SENTENCE_LEVEL_FACT_CHECK'
+  | 'NON_FACTUAL_GREETING_OR_CLOSING'
+  | 'FAIL_CLOSED_REJECTION';
+
+export interface StructuredClaimVerificationResult {
+  claimText: string;
+  category?: ClaimCategory;
+  verificationStatus: 'VERIFIED' | 'REWRITTEN' | 'REMOVED';
+  exactSupportingCvLines: string[];
+  unsupportedPortions: string[];
+  reasonForRejection?: string;
+  verificationMethod: VerificationMethod;
+}
+
 export interface VerifiedBullet {
   id: string;
   originalBulletText: string;
@@ -118,6 +149,19 @@ export interface VerifiedBullet {
   unsupportedClaimsFound: string[];
   verificationNote: string;
   verbatimQuoteMatched: boolean;
+  verificationMethod?: VerificationMethod;
+  claimBreakdown?: StructuredClaimVerificationResult[];
+}
+
+export interface SentenceVerificationAudit {
+  sentenceText: string;
+  finalSentenceText: string;
+  isFactual: boolean;
+  status: 'VERIFIED' | 'REWRITTEN' | 'REMOVED' | 'NON_FACTUAL';
+  exactSupportingCvLines: string[];
+  unsupportedPortions: string[];
+  reasonForRejection?: string;
+  verificationMethod: VerificationMethod;
 }
 
 export interface VerifiedCommunication {
@@ -130,6 +174,8 @@ export interface VerifiedCommunication {
   supportingCvLines: string[];
   unsupportedClaimsRemoved: string[];
   verificationNote: string;
+  emailSentenceAudits?: SentenceVerificationAudit[];
+  linkedinSentenceAudits?: SentenceVerificationAudit[];
 }
 
 export interface VerificationPassResult {
