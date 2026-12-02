@@ -60,17 +60,19 @@ export function normalizeForEvidenceCheck(text: string): string {
 }
 
 export interface CVLineRecord {
+  lineId: string;
   lineNumber: number;
   rawLine: string;
   cleanLine: string;
   normalizedLine: string;
   section: 'EDUCATION' | 'SKILLS' | 'PROJECTS' | 'EXPERIENCE' | 'CERTIFICATIONS_ACHIEVEMENTS' | 'GENERAL';
   entityGroup: string;
+  isHeaderLine?: boolean;
 }
 
 /**
- * Parses original CV into indexed line records with section AND entityGroup tracking.
- * Entity groups prevent assembling unrelated facts across different projects or sections.
+ * Parses original CV into indexed line records with section, lineId, and entityGroup tracking.
+ * Entity groups prevent assembling unrelated facts across different projects, employers, or sections.
  */
 export function parseCVLines(originalCvText: string): CVLineRecord[] {
   const rawLines = (originalCvText || '').split(/\r?\n/);
@@ -120,30 +122,41 @@ export function parseCVLines(originalCvText: string): CVLineRecord[] {
       }
     }
 
-    // Detect sub-entity boundaries within PROJECTS or EXPERIENCE (e.g. numbered project headers or "Role — Company | Date")
+    // Any non-bullet, non-section-header line inside PROJECTS or EXPERIENCE marks a distinct project or employer entity
+    let isSubEntityHeader = false;
     if (!isSectionHeader && !isBulletLine) {
-      if (
-        currentSection === 'PROJECTS' &&
-        (isNumberedHeader || (cleanLine.includes('|') && /[—–-]/.test(cleanLine)))
-      ) {
+      if (currentSection === 'PROJECTS' || currentSection === 'EXPERIENCE') {
         entityCounter += 1;
-        currentEntityGroup = `PROJECTS:${entityCounter}`;
-      } else if (
-        currentSection === 'EXPERIENCE' &&
-        (cleanLine.includes('|') || /\b(?:intern|engineer|developer)\b.*[—–-]/i.test(cleanLine))
-      ) {
-        entityCounter += 1;
-        currentEntityGroup = `EXPERIENCE:${entityCounter}`;
+        const labelSlug = cleanLine
+          .split(/[|—–(-]/)[0]
+          .trim()
+          .replace(/[^A-Za-z0-9]+/g, '_')
+          .replace(/^_+|_+$/g, '')
+          .slice(0, 28);
+        currentEntityGroup = `${currentSection}:${entityCounter}${labelSlug ? `:${labelSlug}` : ''}`;
+        isSubEntityHeader = true;
       }
+    } else if (!isSectionHeader && isNumberedHeader && currentSection === 'PROJECTS') {
+      entityCounter += 1;
+      const labelSlug = cleanLine
+        .split(/[|—–(-]/)[0]
+        .trim()
+        .replace(/[^A-Za-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 28);
+      currentEntityGroup = `PROJECTS:${entityCounter}${labelSlug ? `:${labelSlug}` : ''}`;
+      isSubEntityHeader = true;
     }
 
     records.push({
+      lineId: `CV-L${i + 1}`,
       lineNumber: i + 1,
       rawLine,
       cleanLine,
       normalizedLine: normalizeForEvidenceCheck(cleanLine),
       section: currentSection,
       entityGroup: currentEntityGroup,
+      isHeaderLine: isSectionHeader || isSubEntityHeader,
     });
   }
 
@@ -334,8 +347,15 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
       continue;
     }
 
-    const numericValue = rawNum.replace(/,/g, '');
+    let numericValue = rawNum.replace(/,/g, '');
     const cleanSuffix = rawSuffix.replace(/^-/, '');
+    if (cleanSuffix === 'k') {
+      numericValue = String(Number(numericValue) * 1000);
+    } else if (cleanSuffix === 'm') {
+      numericValue = String(Number(numericValue) * 1000000);
+    } else if (cleanSuffix === 'b') {
+      numericValue = String(Number(numericValue) * 1000000000);
+    }
 
     // Determine Unit Category
     let unitCategory: NumericUnitCategory = 'COUNT_METRIC';
@@ -406,8 +426,12 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
       .map(stemSimple);
 
     const immediateBefore = beforeSlice.trim().split(/\s+/).slice(-2).join(' ');
-    const isBeforeTransition = /\b(?:from|between)\s*$/i.test(immediateBefore);
-    const isAfterTransition = /\bto\s*$/i.test(immediateBefore);
+    const isBeforeTransition =
+      /\b(?:from|between)\s*$/i.test(immediateBefore) ||
+      /^\s*(?:->|→|\bto\b|\bdown\s+to\b|\bup\s+to\b)/i.test(afterSlice);
+    const isAfterTransition =
+      /\bto\s*$/i.test(immediateBefore) ||
+      /(?:->|→)\s*$/i.test(beforeSlice.trim());
 
     mentions.push({
       rawToken: fullMatch,
@@ -431,7 +455,7 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
  * across:
  * 1. Exact numeric value (`numericValue` — e.g. 650 != 6500)
  * 2. Exact unit category (`PERCENTAGE`, `LATENCY_TIME`, `CURRENCY`, `CGPA_SCORE`, `YEAR_DATE`, `DURATION`, `TEAM_SIZE`, `RANKING`, `COUNT_METRIC` — e.g. 420ms != 420%, 14 components != 14-person team, 9 runtime errors != 9-month internship)
- * 3. Directional before/after consistency (e.g. "from 420ms to 145ms" != "from 145ms to 420ms")
+ * 3. Directional before/after consistency (e.g. "from 420ms to 145ms" != "from 145ms to 420ms" or "145ms -> 420ms")
  * 4. Subject / domain context association.
  */
 export function findUnverifiedNumbersInText(generatedText: string, originalCvText: string): string[] {
@@ -513,8 +537,11 @@ const RESTRICTED_UNVERIFIED_CLAIM_TERMS: string[] = [
   'promoted', 'led a team', 'managed a team', 'supervised', 'mentored', 'spearheaded', 'owned end-to-end',
   'architected enterprise', 'head of', 'vp', 'director', 'principal engineer', 'senior engineer', 'staff engineer',
   'founded', 'co-founded', 'president',
-  'ph.d', 'phd', 'm.tech', 'mtech', 'mba', 'masters', 'stanford', 'mit', 'iit bombay', 'iit delhi',
-  'stripe', 'razorpay', 'flipkart', 'google', 'amazon', 'microsoft', 'meta', 'netflix', 'uber',
+  'ph.d', 'phd', 'm.tech', 'mtech', 'mba', 'masters', 'b.sc', 'm.sc', 'b.ca', 'm.ca', 'postgraduate',
+  'stanford', 'mit', 'iit bombay', 'iit delhi', 'harvard', 'oxford', 'cambridge', 'valedictorian', 'gold medalist',
+  'cka', 'ckad', 'cissp', 'comptia', 'pmp', 'scrum master', 'solutions architect', 'certified kubernetes',
+  'relocate', 'relocation', 'visa', 'h1b', 'sponsorship', 'passport', 'immediate joiner',
+  'stripe', 'razorpay', 'flipkart', 'google', 'amazon', 'microsoft', 'meta', 'netflix', 'uber', 'infosys', 'tcs', 'wipro',
 ];
 
 /**
@@ -629,7 +656,7 @@ function findExactSourceSpan(clause: string, supportingLines: CVLineRecord[]): s
 
 /**
  * Splits a resume bullet into atomic factual claim clauses and verifies each clause
- * independently against the CV lines (Part 3.1, 3.2, 3.3, 3.4).
+ * independently against the CV lines using the strict evidence-binding model.
  */
 export function decomposeAndVerifyBulletClaims(
   bulletText: string,
@@ -671,9 +698,14 @@ export function decomposeAndVerifyBulletClaims(
       verifiedSupportingCvLines: [],
       claimBreakdown: [
         {
+          claimId: 'claim_1',
           originalGeneratedText: bulletText,
           atomicClaimText: bulletText,
           claimText: bulletText,
+          sourceCvLineIds: [],
+          entityGroup: 'UNBOUND',
+          extractedFactualTerms: [],
+          numericMentions: [],
           category: 'ACTION',
           verificationStatus: 'REMOVED',
           exactSupportingCvLine: '',
@@ -703,9 +735,14 @@ export function decomposeAndVerifyBulletClaims(
       verifiedSupportingCvLines: uniqueValidLines.map((r) => r.cleanLine),
       claimBreakdown: [
         {
+          claimId: 'claim_1',
           originalGeneratedText: bulletText,
           atomicClaimText: bulletText,
           claimText: bulletText,
+          sourceCvLineIds: uniqueValidLines.map((r) => r.lineId),
+          entityGroup: uniqueValidLines[0]?.entityGroup || 'SKILLS',
+          extractedFactualTerms: [],
+          numericMentions: [],
           category: 'TECHNOLOGY',
           verificationStatus: 'REMOVED',
           exactSupportingCvLine: uniqueValidLines[0]?.cleanLine || '',
@@ -729,8 +766,8 @@ export function decomposeAndVerifyBulletClaims(
     };
   }
 
-  // Step 1b: Include all CV lines belonging to the primary cited entityGroup so header context (e.g. project title / employer name) is available,
-  // while detecting if the bullet illegally splices unrelated CV sections or unrelated projects together (Part 3.2).
+  // Step 1b: Bind strictly to the primary cited entityGroup so evidence from Project A or Employer A
+  // can NEVER substantiate a claim about Project B, Employer B, or Education.
   const primaryEntityGroup = nonSkillLines[0].entityGroup;
   const distinctEntityGroupsCited = Array.from(new Set(nonSkillLines.map((r) => r.entityGroup)));
   if (distinctEntityGroupsCited.length > 1) {
@@ -740,14 +777,16 @@ export function decomposeAndVerifyBulletClaims(
   }
 
   const sameEntityLines = cvRecords.filter((r) => r.entityGroup === primaryEntityGroup);
+  const sameEntityCorpusText = sameEntityLines.map((r) => r.cleanLine).join('\n');
   const normSameEntityCorpus = ` ${normalizeForEvidenceCheck(sameEntityLines.map((r) => r.cleanLine).join(' '))} `;
   const normOtherEntities = cvRecords.filter(
     (r) => r.section !== 'SKILLS' && r.section !== 'GENERAL' && r.entityGroup !== primaryEntityGroup
   );
 
-  // Check if a technology in the bullet exists ONLY in the SKILLS section or in a DIFFERENT project/experience entity (Part 3.2 & 3.4)
+  // Check if a technology in the bullet exists ONLY in the SKILLS section or in a DIFFERENT project/experience entity
   const normBullet = ` ${normalizeForEvidenceCheck(bulletText)} `;
   for (const tech of KNOWN_TECH_AND_DOMAIN_TERMS) {
+    if (tech.length < 2) continue;
     const escaped = tech.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
     if (regex.test(normBullet) && !regex.test(normSameEntityCorpus)) {
@@ -764,7 +803,7 @@ export function decomposeAndVerifyBulletClaims(
     }
   }
 
-  // Check if numbers in the bullet come from a DIFFERENT CV project/experience entity than the cited one
+  // Check if numbers in the bullet come from a DIFFERENT CV project/experience/education entity than the cited one
   const bulletMentions = extractNumericMentionsWithContext(bulletText);
   const sameEntityNumberValues = new Set(
     extractNumericMentionsWithContext(sameEntityLines.map((r) => r.cleanLine).join(' ')).map((m) => m.numericValue)
@@ -797,7 +836,13 @@ export function decomposeAndVerifyBulletClaims(
 
   const claimBreakdown: StructuredClaimVerificationResult[] = [];
 
-  const wholeBulletUnverifiedNums = findUnverifiedNumbersInText(bulletText, originalCvText);
+  // Verify numeric mentions against the cited entity corpus AND the full CV
+  const wholeBulletUnverifiedNums = Array.from(
+    new Set([
+      ...findUnverifiedNumbersInText(bulletText, originalCvText),
+      ...findUnverifiedNumbersInText(bulletText, sameEntityCorpusText),
+    ])
+  );
   const wholeBulletUnsupportedTerms = findUnsupportedTermsInText(bulletText, originalCvText);
 
   for (const num of wholeBulletUnverifiedNums) {
@@ -816,23 +861,40 @@ export function decomposeAndVerifyBulletClaims(
     'application', 'platform', 'tool', 'service', 'workflow', 'workflows', 'pipeline',
     'pipelines', 'feature', 'features', 'code', 'team', 'using', 'with', 'across',
     'through', 'for', 'and', 'the', 'from', 'into', 'over', 'that', 'which', 'while',
+    'app', 'web', 'api', 'ran', 'run', 'use',
   ]);
 
-  for (const clause of clauses) {
-    const clauseUnverifiedNums = findUnverifiedNumbersInText(clause, originalCvText);
+  for (let idx = 0; idx < clauses.length; idx++) {
+    const clause = clauses[idx];
+    const clauseUnverifiedNums = Array.from(
+      new Set([
+        ...findUnverifiedNumbersInText(clause, originalCvText),
+        ...findUnverifiedNumbersInText(clause, sameEntityCorpusText),
+      ])
+    );
     const clauseUnsupportedTerms = findUnsupportedTermsInText(clause, originalCvText);
+    const clauseNumericMentions = extractNumericMentionsWithContext(clause).map((m) => ({
+      rawToken: m.rawToken,
+      numericValue: m.numericValue,
+      unitCategory: m.unitCategory,
+      unitSuffix: m.unitSuffix,
+      contextualSubjects: m.contextTokens.filter((t) => SUBJECT_DOMAIN_NOUNS.has(t)),
+    }));
 
-    // Check that every concrete factual token in this clause exists within the cited entity's CV lines
+    // Check that every concrete factual token (>= 3 chars) in this clause exists within the cited entity's CV lines
     const clauseTokens = normalizeForEvidenceCheck(clause)
       .split(' ')
-      .filter((t) => t.length > 3 && !STOP_WORDS.has(t) && !/^\d/.test(t));
+      .map((t) => t.replace(/^[.-]+|[.-]+$/g, ''))
+      .filter((t) => t.length >= 3 && !STOP_WORDS.has(t) && !/^\d/.test(t));
 
+    const extractedFactualTerms: string[] = [];
     const ungroundedTokens: string[] = [];
     for (const tok of clauseTokens) {
       if (ALLOWED_STYLISTIC_VERBS_AND_CONNECTORS.has(tok)) continue;
       const stem = stemSimple(tok);
       if (ALLOWED_STYLISTIC_VERBS_AND_CONNECTORS.has(stem)) continue;
 
+      extractedFactualTerms.push(tok);
       if (!normSameEntityCorpus.includes(tok) && (stem.length < 4 || !normSameEntityCorpus.includes(stem))) {
         ungroundedTokens.push(tok);
       }
@@ -845,24 +907,30 @@ export function decomposeAndVerifyBulletClaims(
     ];
 
     let category: ClaimCategory = 'ACTION';
-    if (/\bfrom\s+\d+.*\bto\s+\d+/i.test(clause)) category = 'BEFORE_AFTER_METRIC';
+    if (/\bfrom\s+\d+.*\bto\s+\d+|->|→/i.test(clause)) category = 'BEFORE_AFTER_METRIC';
     else if (/\d/.test(clause)) category = 'NUMERIC_RESULT';
-    else if (KNOWN_TECH_AND_DOMAIN_TERMS.some((t) => clause.toLowerCase().includes(t))) category = 'TECHNOLOGY';
+    else if (KNOWN_TECH_AND_DOMAIN_TERMS.some((t) => t.length >= 2 && clause.toLowerCase().includes(t))) category = 'TECHNOLOGY';
 
     const sourceSpan = findExactSourceSpan(clause, nonSkillLines);
+    const sourceCvLineIds = nonSkillLines.map((r) => r.lineId);
 
     if (clauseUnsupported.length === 0) {
       claimBreakdown.push({
+        claimId: `claim_${idx + 1}`,
         originalGeneratedText: bulletText,
         atomicClaimText: clause,
         claimText: clause,
+        sourceCvLineIds,
+        entityGroup: primaryEntityGroup,
+        extractedFactualTerms: Array.from(new Set(extractedFactualTerms)),
+        numericMentions: clauseNumericMentions,
         category,
         verificationStatus: 'VERIFIED',
         exactSupportingCvLine: nonSkillLines[0].cleanLine,
         exactSupportingCvLines: nonSkillLines.map((r) => r.cleanLine),
         exactSourceSpan: sourceSpan,
         unsupportedPortions: [],
-        verificationReason: 'Atomic claim clause verified against exact supporting CV line and numeric context.',
+        verificationReason: 'Atomic claim clause verified against exact supporting CV line, entity group, and numeric context.',
         finalAcceptedText: clause,
         verificationMethod:
           normCombinedSupported === normalizeForEvidenceCheck(bulletText)
@@ -875,11 +943,16 @@ export function decomposeAndVerifyBulletClaims(
           unsupportedClaimsFound.push(u);
         }
       }
-      const rejectionReason = `Clause contained unsupported additions (${clauseUnsupported.join(', ')}) not present in the cited CV evidence.`;
+      const rejectionReason = `Clause contained unsupported additions (${clauseUnsupported.join(', ')}) not present in the cited CV evidence (${primaryEntityGroup}).`;
       claimBreakdown.push({
+        claimId: `claim_${idx + 1}`,
         originalGeneratedText: bulletText,
         atomicClaimText: clause,
         claimText: clause,
+        sourceCvLineIds,
+        entityGroup: primaryEntityGroup,
+        extractedFactualTerms: Array.from(new Set(extractedFactualTerms)),
+        numericMentions: clauseNumericMentions,
         category,
         verificationStatus: 'REWRITTEN',
         exactSupportingCvLine: nonSkillLines[0].cleanLine,
@@ -904,7 +977,7 @@ export function decomposeAndVerifyBulletClaims(
       unsupportedClaimsFound: [],
       reconstructedTruthfulBullet: bulletText.trim(),
       status: 'VERIFIED',
-      verificationNote: `All ${claimBreakdown.length} atomic factual claim clause(s) and numeric contexts independently verified against verbatim CV lines.`,
+      verificationNote: `All ${claimBreakdown.length} atomic factual claim clause(s) and numeric contexts independently verified against verbatim CV lines (${primaryEntityGroup}).`,
       verificationMethod:
         normCombinedSupported === normalizeForEvidenceCheck(bulletText)
           ? 'EXACT_CV_LINE_QUOTE'
@@ -945,20 +1018,36 @@ const NON_FACTUAL_PATTERNS: RegExp[] = [
   /^would love to connect!?$/i,
 ];
 
-function isPurelyNonFactualGreetingOrClosing(sentence: string): boolean {
+const PURE_COURTESY_WORDS = new Set([
+  'dear', 'hi', 'hello', 'greetings', 'hiring', 'team', 'recruiter', 'manager',
+  'committee', 'at', 'to', 'the', 'of', 'for', 'in', 'and', 'sincerely', 'best',
+  'warm', 'kind', 'regards', 'thank', 'thanks', 'you', 'your', 'time', 'reviewing',
+  'considering', 'consideration', 'my', 'application', 'candidacy', 'i', 'would',
+  'love', 'welcome', 'like', 'connect', 'discuss', 'opportunity', 'further',
+  'excited', 'apply', 'looking', 'forward', 'hearing', 'from', 'soon', 'role',
+  'position', 'intern', 'internship', 'with',
+]);
+
+/**
+ * Greetings and polite closings may remain non-factual ONLY when they contain pure courtesy words
+ * and target job title/company tokens. If a greeting or closing embeds any factual claim, metric,
+ * employer, qualification, or availability claim, it returns false so full factual checks execute.
+ */
+function isPurelyNonFactualGreetingOrClosing(sentence: string, normAllowedJob = ''): boolean {
   const trimmed = sentence.trim();
   if (!trimmed) return true;
-  if (trimmed.length < 95 && NON_FACTUAL_PATTERNS.some((p) => p.test(trimmed))) {
-    const hasNums = extractNumericMentionsWithContext(trimmed).length > 0;
-    const hasTech = KNOWN_TECH_AND_DOMAIN_TERMS.some((t) =>
-      new RegExp(`(?<![a-z0-9])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`, 'i').test(trimmed)
-    );
-    const hasRestricted = RESTRICTED_UNVERIFIED_CLAIM_TERMS.some((t) =>
-      new RegExp(`(?<![a-z0-9])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`, 'i').test(trimmed)
-    );
-    if (!hasNums && !hasTech && !hasRestricted) {
-      return true;
+  if (trimmed.length < 110 && NON_FACTUAL_PATTERNS.some((p) => p.test(trimmed))) {
+    if (/\d/.test(trimmed)) return false;
+    const tokens = normalizeForEvidenceCheck(trimmed)
+      .split(' ')
+      .map((t) => t.replace(/[^a-z0-9]/g, ''))
+      .filter((t) => t.length > 0);
+    for (const tok of tokens) {
+      if (PURE_COURTESY_WORDS.has(tok)) continue;
+      if (normAllowedJob && normAllowedJob.includes(tok)) continue;
+      return false;
     }
+    return true;
   }
   return false;
 }
@@ -1033,6 +1122,22 @@ export function verifyEmailSubjectAgainstCV(params: {
     ...badTerms.map((t) => `${t} (in email subject)`),
   ];
 
+  // Also check if any token in the subject is an unknown proper noun/claim not in CV or target job
+  const normFullCv = normalizeForEvidenceCheck(originalCvText);
+  const normAllowedJob = normalizeForEvidenceCheck(`${companyName} ${roleTitle} application for role intern internship summer candidate`);
+  const subjectTokens = normalizeForEvidenceCheck(trimmed)
+    .split(' ')
+    .map((t) => t.replace(/^[.-]+|[.-]+$/g, ''))
+    .filter((t) => t.length >= 3 && !STOP_WORDS.has(t) && !/^\d/.test(t));
+
+  for (const tok of subjectTokens) {
+    if (normAllowedJob.includes(tok)) continue;
+    const stem = stemSimple(tok);
+    if (!normFullCv.includes(tok) && (stem.length < 4 || !normFullCv.includes(stem))) {
+      unsupported.push(`Unsupported term "${tok}" in email subject`);
+    }
+  }
+
   if (unsupported.length === 0) {
     return {
       verified: true,
@@ -1046,7 +1151,7 @@ export function verifyEmailSubjectAgainstCV(params: {
   return {
     verified: false,
     finalSubject: `Application for ${roleTitle} — ${candidateHeader}`,
-    unsupportedClaims: unsupported,
+    unsupportedClaims: Array.from(new Set(unsupported)),
   };
 }
 
@@ -1094,11 +1199,11 @@ export function verifyCommunicationSentencesAgainstCV(params: {
     'project', 'experience', 'hands', 'bring', 'excited', 'apply', 'would', 'love',
     'connect', 'thank', 'you', 'time', 'reviewing', 'consideration', 'sincerely',
     'regards', 'best', 'additionally', 'where', 'with', 'across', 'our', 'for', 'and',
-    'the', 'that', 'from',
+    'the', 'that', 'from', 'app', 'web', 'api', 'ran', 'run',
   ]);
 
   for (const sentence of sentences) {
-    if (isPurelyNonFactualGreetingOrClosing(sentence)) {
+    if (isPurelyNonFactualGreetingOrClosing(sentence, normAllowedJob)) {
       sentenceAudits.push({
         sentenceText: sentence,
         finalSentenceText: sentence,
@@ -1133,12 +1238,12 @@ export function verifyCommunicationSentencesAgainstCV(params: {
       }
     }
 
-    // 4. Check proper-noun / employer / institution / degree / leadership / publication fidelity
+    // 4. Check proper-noun / employer / institution / degree / leadership / publication / availability fidelity
     const normSentence = normalizeForEvidenceCheck(sentence);
     const sentenceTokens = normSentence
       .split(' ')
       .map((t) => t.replace(/^[.-]+|[.-]+$/g, ''))
-      .filter((t) => t.length > 3 && !STOP_WORDS.has(t) && !/^\d/.test(t));
+      .filter((t) => t.length >= 3 && !STOP_WORDS.has(t) && !/^\d/.test(t));
 
     for (const tok of sentenceTokens) {
       if (ALLOWED_OUTREACH_WORDS.has(tok) || ALLOWED_OUTREACH_WORDS.has(stemSimple(tok))) continue;
@@ -1164,6 +1269,7 @@ export function verifyCommunicationSentencesAgainstCV(params: {
 
     // 6. If sentence mentions a technology and claims project/internship usage, ensure it is not skills-list-only
     for (const tech of KNOWN_TECH_AND_DOMAIN_TERMS) {
+      if (tech.length < 2) continue;
       const escaped = tech.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const regex = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
       if (regex.test(` ${normSentence} `) && !regex.test(` ${normAllowedJob} `)) {
@@ -1229,7 +1335,7 @@ export function verifyCommunicationSentencesAgainstCV(params: {
     }
   }
 
-  if (verifiedSentences.filter((s) => !isPurelyNonFactualGreetingOrClosing(s)).length === 0 && cvRecords.length > 0) {
+  if (verifiedSentences.filter((s) => !isPurelyNonFactualGreetingOrClosing(s, normAllowedJob)).length === 0 && cvRecords.length > 0) {
     const safeRec = cvRecords.find((r) => r.section === 'EDUCATION' || r.section === 'PROJECTS') || cvRecords[0];
     allSupportingLines.add(safeRec.cleanLine);
     verifiedSentences.unshift(`I am applying for the ${roleTitle} role at ${companyName} (${safeRec.cleanLine}).`);

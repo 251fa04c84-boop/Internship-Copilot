@@ -668,6 +668,40 @@ export function computeDeterministicFitScore(params: {
   const awardedExplanations: string[] = [];
   const deductionExplanations: string[] = [];
 
+  const isAccomplishmentVerbPresent = (normLine: string): boolean =>
+    /\b(?:built|engineered|implemented|developed|processed|created|designed|migrated|wrote|collaborated|optimized|reduced|reducing|deployed|configured|integrated|verified|automated|architected|tested|refactored)\b/i.test(
+      normLine
+    );
+
+  const isMeaningfulTechnicalEvidenceLine = (normLine: string): boolean => {
+    const uniqueTokens = Array.from(new Set(normLine.split(' ').filter((t) => t.length > 2)));
+    if (uniqueTokens.length < 4) return false;
+    if (!isAccomplishmentVerbPresent(normLine)) return false;
+    const hasTech = KNOWN_TECH_AND_DOMAIN_TERMS.some((term) => {
+      if (term.length < 2) return false;
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i').test(` ${normLine} `);
+    });
+    const hasEngArtifact =
+      /\b(?:api|endpoint|backend|frontend|service|database|pipeline|test|latency|deployment|algorithm|architecture|server|web|app|application|system|code|schema|query|component|dashboard|microservice|authentication)\b/i.test(
+        normLine
+      );
+    return hasTech || hasEngArtifact;
+  };
+
+  // Identify which project and employment entityGroups actually contain at least one meaningful accomplishment bullet
+  const validProjectEntityGroups = new Set(
+    projectLines.filter((l) => isMeaningfulTechnicalEvidenceLine(l.normalizedLine)).map((l) => l.entityGroup)
+  );
+  const validEmploymentEntityGroups = new Set(
+    employmentLines.filter((l) => isMeaningfulTechnicalEvidenceLine(l.normalizedLine)).map((l) => l.entityGroup)
+  );
+
+  const entityHasQuantifiedOutcome = (entityGroup: string): boolean =>
+    cvLines
+      .filter((l) => l.entityGroup === entityGroup && isMeaningfulTechnicalEvidenceLine(l.normalizedLine))
+      .some((l) => extractNumericMentionsWithContext(l.cleanLine).some((m) => m.unitCategory !== 'YEAR_DATE'));
+
   function evaluateSkillAgainstCV(skillName: string, isRequired: boolean): { credit: number; detail: SkillMatchDetail } {
     const normSkill = normalizeForEvidenceCheck(skillName);
     const skillTokens = normSkill.split(' ').filter((t) => t.length >= 2 && t !== 'and' && t !== 'or' && t !== 'with');
@@ -687,43 +721,73 @@ export function computeDeterministicFitScore(params: {
       return matchedCount > 0 && matchedCount < skillTokens.length;
     };
 
-    // 1. Check Employment Experience lines first
-    const empMatch = employmentLines.find((l) => matchesLineFull(l.normalizedLine));
+    // 1. Check Employment Experience lines (only inside employment entities with real accomplishment evidence)
+    const empMatch = employmentLines.find(
+      (l) => validEmploymentEntityGroups.has(l.entityGroup) && matchesLineFull(l.normalizedLine)
+    );
     if (empMatch) {
+      const hasMetrics =
+        extractNumericMentionsWithContext(empMatch.cleanLine).some((m) => m.unitCategory !== 'YEAR_DATE') ||
+        entityHasQuantifiedOutcome(empMatch.entityGroup);
+      const credit = hasMetrics ? 1.0 : 0.95;
+      const tier = hasMetrics ? 'QUANTIFIED_EVIDENCE' : 'EMPLOYMENT_EVIDENCE';
       awardedExplanations.push(
-        `Awarded full credit (100%) for ${isRequired ? 'required' : 'preferred'} skill "${skillName}" via employment evidence: "${empMatch.cleanLine}"`
+        `Awarded ${Math.round(credit * 100)}% credit (${tier}) for ${isRequired ? 'required' : 'preferred'} skill "${skillName}" via employment evidence: "${empMatch.cleanLine}"`
       );
+      if (!hasMetrics) {
+        deductionExplanations.push(
+          `${isRequired ? 'Required' : 'Preferred'} skill "${skillName}" is used in employment without a quantified outcome metric (awarded 95% employment credit, -5% vs quantified evidence).`
+        );
+      }
       return {
-        credit: 1.0,
+        credit,
         detail: {
           skill: skillName,
           status: 'MATCHED',
           evidenceSource: 'EMPLOYMENT',
-          rationale: `Demonstrated in employment experience: "${empMatch.cleanLine}"`,
+          evidenceTier: tier,
+          rationale: hasMetrics
+            ? `Demonstrated in employment experience with measurable evidence: "${empMatch.cleanLine}"`
+            : `Demonstrated in employment experience (unquantified): "${empMatch.cleanLine}"`,
           evidenceLine: empMatch.cleanLine,
         },
       };
     }
 
-    // 2. Check Project lines second
-    const projMatch = projectLines.find((l) => matchesLineFull(l.normalizedLine));
+    // 2. Check Project lines (only inside project entities with real accomplishment evidence, never bare keyword headers)
+    const projMatch = projectLines.find(
+      (l) => validProjectEntityGroups.has(l.entityGroup) && matchesLineFull(l.normalizedLine)
+    );
     if (projMatch) {
+      const hasMetrics =
+        extractNumericMentionsWithContext(projMatch.cleanLine).some((m) => m.unitCategory !== 'YEAR_DATE') ||
+        entityHasQuantifiedOutcome(projMatch.entityGroup);
+      const credit = hasMetrics ? 1.0 : 0.9;
+      const tier = hasMetrics ? 'QUANTIFIED_EVIDENCE' : 'PROJECT_EVIDENCE';
       awardedExplanations.push(
-        `Awarded full credit (100%) for ${isRequired ? 'required' : 'preferred'} skill "${skillName}" via project evidence: "${projMatch.cleanLine}"`
+        `Awarded ${Math.round(credit * 100)}% credit (${tier}) for ${isRequired ? 'required' : 'preferred'} skill "${skillName}" via project evidence: "${projMatch.cleanLine}"`
       );
+      if (!hasMetrics) {
+        deductionExplanations.push(
+          `${isRequired ? 'Required' : 'Preferred'} skill "${skillName}" is used in a project without a quantified outcome metric (awarded 90% project credit, -10% vs quantified evidence).`
+        );
+      }
       return {
-        credit: 1.0,
+        credit,
         detail: {
           skill: skillName,
           status: 'MATCHED',
           evidenceSource: 'PROJECT',
-          rationale: `Demonstrated in project evidence: "${projMatch.cleanLine}"`,
+          evidenceTier: tier,
+          rationale: hasMetrics
+            ? `Demonstrated in project evidence with measurable outcome: "${projMatch.cleanLine}"`
+            : `Demonstrated in project evidence (unquantified): "${projMatch.cleanLine}"`,
           evidenceLine: projMatch.cleanLine,
         },
       };
     }
 
-    // 3. Check Skills list only (Partial credit 0.55 - keyword without project/employment demonstration)
+    // 3. Check Skills list only (or bare keyword mention without accomplishment evidence -> Partial credit 0.55)
     const skillListMatch =
       skillSectionLines.find((l) => matchesLineFull(l.normalizedLine)) ||
       cvLines.find((l) => matchesLineFull(l.normalizedLine));
@@ -732,7 +796,7 @@ export function computeDeterministicFitScore(params: {
         `Awarded partial credit (55%) for ${isRequired ? 'required' : 'preferred'} skill "${skillName}" (skills-list-only entry).`
       );
       deductionExplanations.push(
-        `${isRequired ? 'Required' : 'Preferred'} skill "${skillName}" is listed in the CV skills section without a dedicated project or internship accomplishment bullet (awarded 55% partial skill credit, -45% deducted).`
+        `${isRequired ? 'Required' : 'Preferred'} skill "${skillName}" is listed as a keyword without a dedicated project or internship accomplishment bullet (awarded 55% partial skill credit, -45% deducted).`
       );
       return {
         credit: 0.55,
@@ -740,7 +804,8 @@ export function computeDeterministicFitScore(params: {
           skill: skillName,
           status: 'PARTIAL',
           evidenceSource: 'SKILLS_LIST_ONLY',
-          rationale: `Listed in CV skills section without project/employment usage proof: "${skillListMatch.cleanLine}"`,
+          evidenceTier: 'SKILLS_LIST_ONLY',
+          rationale: `Listed as keyword without project/employment accomplishment proof: "${skillListMatch.cleanLine}"`,
           evidenceLine: skillListMatch.cleanLine,
         },
       };
@@ -779,6 +844,7 @@ export function computeDeterministicFitScore(params: {
         skill: skillName,
         status: 'MISSING',
         evidenceSource: 'ABSENT',
+        evidenceTier: 'ABSENT',
         rationale: `Not found in candidate CV skills, projects, or experience.`,
       },
     };
@@ -823,33 +889,22 @@ export function computeDeterministicFitScore(params: {
   }
 
   // Category 3: Projects & Practical Experience Depth (25 points max)
-  // Deduplicate by normalizedLine content (not lineNumber!) so copy-pasted identical lines never inflate the score,
-  // and require meaningful technical/engineering relevance (skills-list-only or irrelevant non-technical lines receive 0 credit).
-  const isMeaningfulTechnicalEvidenceLine = (normLine: string): boolean => {
-    const tokens = normLine.split(' ').filter((t) => t.length > 2);
-    if (tokens.length < 4) return false;
-    // Must contain at least one known technical term or software engineering artifact noun
-    const hasTech = KNOWN_TECH_AND_DOMAIN_TERMS.some((term) => {
-      if (term.length < 2) return false;
-      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i').test(` ${normLine} `);
-    });
-    const hasEngArtifact =
-      /\b(?:api|endpoint|backend|frontend|service|database|pipeline|test|latency|deployment|algorithm|architecture|server|web|app|application|system|code|schema|query)\b/i.test(
-        normLine
-      );
-    return hasTech || hasEngArtifact;
-  };
+  // Deduplicate by canonicalized unique token signature so duplicate CV lines or repeated keywords never inflate the score.
+  const CONNECTOR_STOP_WORDS = new Set(['and', 'the', 'for', 'with', 'using', 'via', 'from', 'into']);
+  const canonicalizeEvidenceSignature = (normLine: string): string =>
+    Array.from(
+      new Set(normLine.split(' ').filter((t) => t.length > 0 && !CONNECTOR_STOP_WORDS.has(t)))
+    ).join(' ');
 
   const uniqueProjectEvidence = new Set(
     projectLines
       .filter((l) => isMeaningfulTechnicalEvidenceLine(l.normalizedLine))
-      .map((l) => l.normalizedLine)
+      .map((l) => canonicalizeEvidenceSignature(l.normalizedLine))
   );
   const uniqueEmploymentEvidence = new Set(
     employmentLines
       .filter((l) => isMeaningfulTechnicalEvidenceLine(l.normalizedLine))
-      .map((l) => l.normalizedLine)
+      .map((l) => canonicalizeEvidenceSignature(l.normalizedLine))
   );
   const uniqueMetricLines = new Set(
     cvLines
@@ -859,7 +914,7 @@ export function computeDeterministicFitScore(params: {
           isMeaningfulTechnicalEvidenceLine(l.normalizedLine) &&
           extractNumericMentionsWithContext(l.cleanLine).some((m) => m.unitCategory !== 'YEAR_DATE')
       )
-      .map((l) => l.normalizedLine)
+      .map((l) => canonicalizeEvidenceSignature(l.normalizedLine))
   );
 
   const projPts = Math.min(10, Math.round((Math.min(4, uniqueProjectEvidence.size) / 4) * 10));

@@ -1007,9 +1007,13 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                                     key={cIdx}
                                     className="p-2.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col gap-1"
                                   >
-                                    <div className="flex items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
                                       <span className="font-mono text-[11px] text-slate-500">
-                                        Atomic Claim {cIdx + 1} [{cb.category || 'CLAIM'}]
+                                        {cb.claimId || `claim_${cIdx + 1}`} [{cb.category || 'CLAIM'}]
+                                        {cb.entityGroup ? ` · Entity: ${cb.entityGroup}` : ''}
+                                        {cb.sourceCvLineIds && cb.sourceCvLineIds.length > 0
+                                          ? ` · Line IDs: ${cb.sourceCvLineIds.join(', ')}`
+                                          : ''}
                                       </span>
                                       <span
                                         className={`font-mono font-semibold text-[11px] ${
@@ -1027,6 +1031,26 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                                     {cb.exactSourceSpan && (
                                       <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                                         Matched CV Span: &quot;{cb.exactSourceSpan}&quot;
+                                      </div>
+                                    )}
+                                    {cb.extractedFactualTerms && cb.extractedFactualTerms.length > 0 && (
+                                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                                        Extracted Factual Terms: {cb.extractedFactualTerms.join(', ')}
+                                      </div>
+                                    )}
+                                    {cb.numericMentions && cb.numericMentions.length > 0 && (
+                                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                                        Bound Numeric Mentions:{' '}
+                                        {cb.numericMentions
+                                          .map(
+                                            (m) =>
+                                              `${m.rawToken} (${m.unitCategory}${
+                                                m.contextualSubjects.length > 0
+                                                  ? ` -> ${m.contextualSubjects.join('/')}`
+                                                  : ''
+                                              })`
+                                          )
+                                          .join('; ')}
                                       </div>
                                     )}
                                     {(cb.reasonForRejection || cb.verificationReason) && (

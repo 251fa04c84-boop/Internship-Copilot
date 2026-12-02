@@ -72,6 +72,7 @@ export interface SkillMatchDetail {
   skill: string;
   status: 'MATCHED' | 'PARTIAL' | 'MISSING';
   evidenceSource?: 'EMPLOYMENT' | 'PROJECT' | 'SKILLS_LIST_ONLY' | 'PARTIAL_TOKEN' | 'ABSENT';
+  evidenceTier?: SkillEvidenceTier;
   rationale: string;
   evidenceLine?: string;
 }
@@ -141,10 +142,23 @@ export type VerificationMethod =
   | 'NON_FACTUAL_GREETING_OR_CLOSING'
   | 'FAIL_CLOSED_REJECTION';
 
+export interface ClaimNumericMentionBinding {
+  rawToken: string;
+  numericValue: string;
+  unitCategory: string;
+  unitSuffix: string;
+  contextualSubjects: string[];
+}
+
 export interface StructuredClaimVerificationResult {
+  claimId?: string;
   originalGeneratedText?: string;
   atomicClaimText?: string;
   claimText: string;
+  sourceCvLineIds?: string[];
+  entityGroup?: string;
+  extractedFactualTerms?: string[];
+  numericMentions?: ClaimNumericMentionBinding[];
   category?: ClaimCategory;
   verificationStatus: 'VERIFIED' | 'REWRITTEN' | 'REMOVED';
   exactSupportingCvLine?: string;

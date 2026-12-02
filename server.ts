@@ -18,6 +18,8 @@ export interface AppConfigOptions {
   maxRequestsPerWindow?: number;
   rateWindowMs?: number;
   requestTimeoutMs?: number;
+  trustedOrigins?: string[];
+  productionMode?: boolean;
   customGeneratorFactory?: () => StructuredLLMGenerator;
 }
 
@@ -78,47 +80,103 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
 }
 
 /**
- * Validates Origin header on state-changing /api/* POST requests to block cross-site request forgery
- * and unauthorized cross-origin calls without wildcard CORS.
+ * Builds the normalized set of explicitly configured trusted origins from options and environment variables.
+ * Never trusts wildcard suffixes like *.run.app or *.google.com.
  */
-function isTrustedOrigin(req: Request): boolean {
-  const originHeader = req.headers.origin;
-  if (!originHeader || typeof originHeader !== 'string') {
-    // Same-origin non-CORS or server-to-server requests without Origin header are permitted
-    return true;
+function buildConfiguredTrustedOrigins(options: AppConfigOptions): Set<string> {
+  const rawList: string[] = [...(options.trustedOrigins || [])];
+  if (process.env.TRUSTED_ORIGINS) {
+    rawList.push(...process.env.TRUSTED_ORIGINS.split(',').map((s) => s.trim()));
   }
-  try {
-    const parsedOrigin = new URL(originHeader);
-    const originHost = parsedOrigin.hostname.toLowerCase();
-    const reqHostHeader = (req.headers.host || '').split(':')[0].toLowerCase();
+  if (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL') {
+    rawList.push(process.env.APP_URL.trim());
+  }
+  if (process.env.SHARED_APP_URL && process.env.SHARED_APP_URL !== 'MY_SHARED_APP_URL') {
+    rawList.push(process.env.SHARED_APP_URL.trim());
+  }
 
-    if (reqHostHeader && originHost === reqHostHeader) return true;
-    if (originHost === 'localhost' || originHost === '127.0.0.1' || originHost === '0.0.0.0') return true;
-    if (originHost.endsWith('.run.app') || originHost.endsWith('.google.com')) return true;
-
-    const configuredAppUrl = process.env.APP_URL;
-    if (configuredAppUrl && configuredAppUrl !== 'MY_APP_URL') {
-      try {
-        const appUrlHost = new URL(configuredAppUrl).hostname.toLowerCase();
-        if (originHost === appUrlHost) return true;
-      } catch {
-        // Ignore invalid APP_URL env placeholder
+  const trustedSet = new Set<string>();
+  for (const item of rawList) {
+    if (!item) continue;
+    try {
+      const parsed = new URL(item);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        trustedSet.add(parsed.origin.toLowerCase());
       }
+    } catch {
+      // Ignore malformed env placeholder
     }
-    return false;
-  } catch {
-    return false;
   }
+  return trustedSet;
+}
+
+/**
+ * Strictly validates the Origin header on /api/* requests:
+ * - State-changing requests (POST/PUT/PATCH/DELETE) require a non-empty, well-formed Origin header.
+ * - Rejects missing, "null", or malformed Origin headers.
+ * - Never trusts arbitrary *.run.app or *.google.com suffix wildcards.
+ * - Trusts only explicitly configured origins, exact same-origin Host matches, or local loopback in non-production.
+ */
+function validateRequestOrigin(
+  req: Request,
+  trustedOrigins: Set<string>,
+  isProduction: boolean
+): { valid: boolean; reason?: 'MISSING_ORIGIN' | 'MALFORMED_ORIGIN' | 'UNTRUSTED_ORIGIN' } {
+  const isStateChanging = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' || req.method === 'DELETE';
+  const rawOrigin = req.headers.origin;
+
+  if (rawOrigin === undefined) {
+    if (isStateChanging) {
+      return { valid: false, reason: 'MISSING_ORIGIN' };
+    }
+    return { valid: true };
+  }
+
+  if (typeof rawOrigin !== 'string' || !rawOrigin.trim() || rawOrigin.trim().toLowerCase() === 'null') {
+    return { valid: false, reason: 'MALFORMED_ORIGIN' };
+  }
+
+  let parsedOrigin: URL;
+  try {
+    parsedOrigin = new URL(rawOrigin.trim());
+  } catch {
+    return { valid: false, reason: 'MALFORMED_ORIGIN' };
+  }
+
+  if (parsedOrigin.protocol !== 'http:' && parsedOrigin.protocol !== 'https:') {
+    return { valid: false, reason: 'MALFORMED_ORIGIN' };
+  }
+
+  const normalizedOrigin = parsedOrigin.origin.toLowerCase();
+  if (trustedOrigins.has(normalizedOrigin)) {
+    return { valid: true };
+  }
+
+  // Exact same-origin Host match (host includes hostname:port)
+  const reqHostHeader = (req.headers.host || '').trim().toLowerCase();
+  if (reqHostHeader && parsedOrigin.host.toLowerCase() === reqHostHeader) {
+    return { valid: true };
+  }
+
+  // In non-production development only, allow local loopback origins
+  const originHostname = parsedOrigin.hostname.toLowerCase();
+  if (!isProduction && (originHostname === 'localhost' || originHostname === '127.0.0.1' || originHostname === '0.0.0.0')) {
+    return { valid: true };
+  }
+
+  return { valid: false, reason: 'UNTRUSTED_ORIGIN' };
 }
 
 export function createApp(options: AppConfigOptions = {}) {
   const app = express();
+  const isProduction = options.productionMode ?? process.env.NODE_ENV === 'production';
+  const configuredTrustedOrigins = buildConfiguredTrustedOrigins(options);
 
   // Do NOT enable wildcard trust proxy; rely on socket remoteAddress to prevent X-Forwarded-For spoofing
   app.set('trust proxy', false);
   app.disable('x-powered-by');
 
-  // Baseline security headers, Origin validation & Content-Type enforcement
+  // Baseline security headers, strict Origin validation & Content-Type enforcement
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-DNS-Prefetch-Control', 'off');
@@ -126,10 +184,12 @@ export function createApp(options: AppConfigOptions = {}) {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
 
     if (req.path.startsWith('/api/')) {
-      if (!isTrustedOrigin(req)) {
+      const originCheck = validateRequestOrigin(req, configuredTrustedOrigins, isProduction);
+      if (!originCheck.valid) {
         res.status(403).json({
-          error: 'Cross-origin request rejected by Origin security policy.',
+          error: `Request rejected by Origin security policy (${originCheck.reason}).`,
           code: 'FORBIDDEN_ORIGIN',
+          reason: originCheck.reason,
         });
         return;
       }

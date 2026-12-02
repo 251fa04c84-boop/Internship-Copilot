@@ -74,9 +74,15 @@ Resume Writer  Communication Writer   Improvement Advisor
 
 ### B. Deterministic Fit Scoring Rubric (`computeDeterministicFitScore`)
 Application code calculates the final 0–100 score across four transparent categories:
-- **Required Skills (45 points):** Full credit (`100%`) when a required skill is demonstrated in an `EXPERIENCE` or `PROJECTS` line; partial credit (`55%`) when listed only in the `SKILLS` section; `0%` when absent.
-- **Projects & Practical Experience Depth (25 points):** Up to `10` points for unique verified project evidence lines, up to `10` points for unique verified employment/internship lines, and up to `5` points for quantified technical outcomes. Evidence lines are deduplicated by line number to prevent double credit.
-- **Preferred Skills (15 points):** Scored using the same `100%` demonstrated / `55%` skills-list-only / `0%` absent hierarchy.
+- **Required Skills (45 points):** Differentiates four evidence tiers:
+  - `100%` (`QUANTIFIED_EVIDENCE`): Skill demonstrated in an `EXPERIENCE` or `PROJECTS` entity with measurable outcomes.
+  - `95%` (`EMPLOYMENT_EVIDENCE`): Skill demonstrated in an unquantified `EXPERIENCE` accomplishment bullet.
+  - `90%` (`PROJECT_EVIDENCE`): Skill demonstrated in an unquantified `PROJECTS` accomplishment bullet.
+  - `55%` (`SKILLS_LIST_ONLY`): Skill listed only in `TECHNICAL SKILLS` (or a bare project header with no accomplishment bullet).
+  - `50%` (`PARTIAL_TOKEN`): Partial match on a composite requirement.
+  - `0%` (`ABSENT`): Absent from the CV.
+- **Projects & Practical Experience Depth (25 points):** Up to `10` points for unique verified project accomplishment lines (requiring an engineering action verb and technical artifact), up to `10` points for unique verified employment/internship lines, and up to `5` points for quantified technical outcomes. Evidence lines are deduplicated by canonicalized token signature so duplicate lines or repeated keywords never inflate scores.
+- **Preferred Skills (15 points):** Scored using the same 4-tier `100% / 95% / 90% / 55% / 0%` hierarchy.
 - **Education & Foundations (15 points):** `7` points for documented university degree entry, `5` points for CS/Engineering field alignment, and `3` points for core CS coursework/algorithmic foundations.
 - **Non-Probability Disclaimer:** Always includes an explicit notice that the Fit Score measures requirement alignment and is **not** a hiring probability.
 
@@ -87,7 +93,7 @@ Application code calculates the final 0–100 score across four transparent cate
 - **Frontend:** React 19, TypeScript, Tailwind CSS v4 (Dark & Light Mode via `@custom-variant dark`), Lucide Icons.
 - **Backend:** Node.js `>=22.6.0` (native TypeScript execution for `node server.ts` in production and `tsx server.ts` in development), Express 4.
 - **AI Integration:** `@google/genai` SDK (`gemini-4-hydrogen`) with strict `responseSchema` structured JSON output and server-side deterministic validators.
-- **CI & Testing:** GitHub Actions (`.github/workflows/ci.yml`) and deterministic + adversarial test runner (`tests/runTests.ts`).
+- **CI & Testing:** GitHub Actions (`.github/workflows/ci.yml`) and 49-suite deterministic + adversarial test runner (`tests/runTests.ts`).
 
 ---
 
@@ -102,11 +108,12 @@ Create a `.env` file locally (or configure `GEMINI_API_KEY` in Google AI Studio 
 ```env
 GEMINI_API_KEY="your_gemini_api_key_here"
 APP_URL="http://localhost:3000"
+TRUSTED_ORIGINS="http://localhost:3000"
 ```
 
 ### Local Development
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 Starts the full-stack Express + Vite middleware server on `http://localhost:3000`.
@@ -116,7 +123,7 @@ Starts the full-stack Express + Vite middleware server on `http://localhost:3000
 ## 7. Testing & Production Deployment
 
 ### Run Automated & Adversarial Tests
-The core test suite uses deterministic mocks and **does not require a live Gemini API key**:
+The core 49-suite test runner uses deterministic fixtures and **does not require a live Gemini API key**:
 ```bash
 npm test
 ```
@@ -142,12 +149,24 @@ We document the actual frontend-to-backend-to-Gemini data flow transparently:
 1. **Browser → Express Backend → Gemini API:** When a user clicks **Run 8-Agent Analysis**, the browser sends `cvText` and `jobDescriptionText` over HTTP POST to the application's Express backend (`/api/analyze/stream` or `/api/analyze`). The Express server holds the server-side `GEMINI_API_KEY` and forwards the text to Google's Gemini API (`gemini-4-hydrogen`) to run the eight structured agents.
 2. **Stateless Server Processing (Zero Server Persistence or CV Logging):** The Express server processes request payloads in transient memory only for the duration of the HTTP request. It does **not** use a server database, does **not** write CVs or job descriptions to disk, and never logs raw CV or job description content to the console.
 3. **Minimized Browser `localStorage` Application Tracker:** The Tracker stores only six fields in browser `localStorage` (`id`, `company`, `role`, `score`, `status`, `createdAt`, `updatedAt`). Any extraneous fields (such as raw CV or job description text) are actively stripped by `loadTrackedApplications` and `saveTrackedApplications`.
-4. **API Hardening:** Both `/api/analyze` and `/api/analyze/stream` enforce a strict `150KB` JSON body limit, per-IP rate limiting using `req.socket.remoteAddress` (ignoring spoofed `X-Forwarded-For` headers), credential redaction on error messages, and `AbortController` cancellation on client disconnect.
+4. **Strict API & Origin Security (`server.ts`):**
+   - **Strict Origin Validation:** State-changing `POST /api/*` requests require a valid `Origin` header (`403 FORBIDDEN_ORIGIN` on missing, `"null"`, malformed, or hostile origins). Wildcard or suffix-based trust for arbitrary `.run.app` or `.google.com` domains is strictly disabled; only explicitly configured origins (`TRUSTED_ORIGINS`, `APP_URL`, `SHARED_APP_URL`), exact same-origin `Host` matches, or non-production local loopback are permitted.
+   - **Proxy & Rate-Limit Hardening:** `trust proxy` is disabled (`false`); rate limiting across `/api/analyze` and `/api/analyze/stream` binds to `req.socket.remoteAddress` and ignores spoofed `X-Forwarded-For` headers.
+   - **Payload, Media-Type & Cancellation Guards:** Enforces `Content-Type: application/json` (`415`), a `150KB` body size limit (`413`), credential redaction on error responses, and `req.on('aborted')` + `AbortController` pipeline cancellation.
 
-### Known Limitations
-- Accepts plain text CV and job description inputs pasted by the user.
-- Live AI inference requires a valid `GEMINI_API_KEY` configured on the server.
-- Sequential multi-agent verification passes prioritize factual accuracy over single-call latency (~12–25 seconds end-to-end on live Gemini calls).
+### Verification Status Classification
+| Capability / Component | Status | Verification Proof |
+|---|---|---|
+| Strict Evidence-Binding Claim Model (`claimId`, `sourceCvLineIds`, `entityGroup`, `extractedFactualTerms`, `numericMentions`) | **Implemented & Tested locally** | `src/utils/validation.ts`, `tests/runTests.ts` (`Tests 2.1–2.8`, `10.1–10.6`) |
+| Context-Aware Numeric Verification (unit, scale, subject, before/after direction) | **Implemented & Tested locally** | `src/utils/validation.ts`, `tests/runTests.ts` (`Tests 3.1–3.4`, `10.7–10.9`) |
+| Sentence-Level Email, Subject & LinkedIn Verification (including smuggled greeting/closing claims) | **Implemented & Tested locally** | `src/utils/validation.ts`, `tests/runTests.ts` (`Tests 4.1–4.2`, `10.13–10.14`) |
+| Post-Critic Pass 2 Re-Verification Gate | **Implemented & Tested locally** | `server/agents/orchestrator.ts`, `tests/runTests.ts` (`Tests 5.1–5.2`, `10.12`) |
+| Deterministic 100-Point Fit Score Rubric (`45/25/15/15`, 4 evidence tiers, deduplication) | **Implemented & Tested locally** | `server/agents/schemas.ts`, `tests/runTests.ts` (`Tests 6.1–6.3`, `10.10–10.11`) |
+| API Security (Strict Origin, `415` JSON, `413` Size, `429` Rate Limit, Abort cleanup) | **Implemented & Tested locally** | `server.ts`, `tests/runTests.ts` (`Tests 7.1–7.4`, `10.15–10.20`) |
+| Production Static Build & `NODE_ENV=production node server.ts` Smoke Check | **Tested locally** | Verified via `npm run build` + `NODE_ENV=production PORT=3456 node server.ts` (`/api/health` & `/`) |
+| GitHub Actions CI Workflow (`.github/workflows/ci.yml`) | **Implemented** (runs on GitHub push/PR) | `.github/workflows/ci.yml` |
+| Live Gemini E2E Inference (`RUN_LIVE_GEMINI_TEST=true`) | **Implemented** (skipped in offline test run when `GEMINI_API_KEY` is unset) | `tests/runTests.ts` (`1 skipped` in offline environment) |
+| Job-Post URL Fetcher, PDF CV Parsing, Weekly Reminder Agent | **Planned** | Documented in Section 10 (`Planned Improvements`) |
 
 ---
 
@@ -156,24 +175,12 @@ We document the actual frontend-to-backend-to-Gemini data flow transparently:
 - **Detailed 12-Point Judge Walkthrough:** [`docs/JUDGE_DEMO_GUIDE.md`](./docs/JUDGE_DEMO_GUIDE.md)
 - **12-Repository Source-Code Competitive Matrix:** [`docs/COMPETITIVE_ENGINEERING_MATRIX.md`](./docs/COMPETITIVE_ENGINEERING_MATRIX.md)
 
-Judges can evaluate InternPilot AI in under 3 minutes using both the live UI and the deterministic adversarial test suite:
-
-1. **Instant Sample & 12-Point Adversarial Proof Workflow (Web UI):**
-   - Open the application and click **Analyze** in the top navigation bar (where the clearly labeled `SAMPLE` data for *Aarav Sharma, IIIT Pune* and *Veridian Cloud Systems India* is preloaded).
-   - Click **Load 12-Point Judge Adversarial Proof** to inspect the complete deterministic 8-agent (9-stage) execution report, or click **Run 8-Agent Analysis** to execute the live Gemini streaming pipeline.
-2. **Inspect Deterministic Fit Score, Awarded Points & Deduction Log (Tab 1 — Fit Score):**
-   - View the `0–100` score breakdown across Required Skills (`/45`), Projects & Experience (`/25`), Preferred Skills (`/15`), and Education (`/15`).
-   - Observe the **Transparent Awarded Points Log**, **Transparent Rubric Deduction Log**, and **Skill-by-Skill Evidence Audit**, which labels skills demonstrated in projects/employment (`[PROJECT]`, `[EMPLOYMENT]`) as `MATCHED` (`100%` credit), while skills listed only in the skills section (`Docker` -> `[SKILLS_LIST_ONLY]`) receive `PARTIAL` (`55%` credit), and absent skills (`Kubernetes`, `GraphQL`, `Apache Kafka`) receive `MISSING` (`0%` credit).
-3. **Inspect 5-Part Atomic Claim Verification & Critic Pass 1 vs. Pass 2 (Tab 2 — Tailored Bullets):**
-   - Click **Inspect CV Evidence** on any bullet to view: (1) Exact Supporting CV Line(s), (2) Generated/Submitted Bullet Under Audit, (3) Individual Atomic Claim Verification with `Matched CV Span`, (4) Unsupported Details Removed, and (5) Final Approved Version.
-   - Verify the Critic's Before/After Relevance and Clarity scores at the top of the tab.
-4. **Inspect Sentence-by-Sentence Email & LinkedIn Verification (Tab 3 — Email / Message):**
-   - Review the personalized email and LinkedIn message alongside the **Sentence-by-Sentence Email Verification Log** and **Sentence-by-Sentence LinkedIn Verification Log**.
-5. **Inspect Gap-Grounded Checklist & Privacy-First Tracker (Tab 4 & Tracker Screen):**
-   - Check off items in the **Checklist** tab (5 concrete recommendations).
-   - Click **Save to Application Tracker**, navigate to **Tracker**, filter by status (`Saved`, `Applied`, `Interview`, `Rejected`, `Offer`), update a status, or export the verified `.TXT` dossier.
-6. **Verify 29 Adversarial Hallucination & Security Suites (CLI):**
-   - Run `npm test` to execute all 29 deterministic and adversarial test suites offline.
+Judges can evaluate InternPilot AI in under 3 minutes using both the live UI and the 49-suite deterministic adversarial test runner:
+1. Open **Analyze** and click **Load 12-Point Judge Adversarial Proof** (or **Run 8-Agent Analysis** with a configured `GEMINI_API_KEY`).
+2. Inspect the **Fit Score** tab (`45/25/15/15` rubric, awarded/deducted point logs, and 4-tier skill evidence audit).
+3. Inspect the **Tailored Bullets** tab and click **Inspect CV Evidence** on any bullet to view `claimId`, `entityGroup`, `sourceCvLineIds`, `extractedFactualTerms`, `numericMentions`, and Pass 1 vs. Pass 2 Critic interception.
+4. Inspect the **Email / Message** tab for sentence-by-sentence email and LinkedIn verification logs.
+5. Run `npm test` in the terminal to execute all **49 deterministic and adversarial test suites** offline.
 
 ---
 

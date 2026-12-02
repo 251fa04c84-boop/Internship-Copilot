@@ -54,11 +54,11 @@ Judges can verify all deterministic and adversarial guarantees offline in under 
 npm test
 ```
 
-This executes `tests/runTests.ts` (29 test suites), including:
-- `Test 2.1`–`2.8`: Fail-closed evidence matching, reverse-substring blocking, fuzzy token-overlap blocking, cross-section fact splicing rejection, and skills-list-only (`Docker`) promotion blocking.
-- `Test 3.1`–`3.4`: Context-aware numeric verification (`420ms` vs `420%`, `14 components` vs `14-person team`, `650+` vs `6,500+`, `9 runtime errors` vs `9-month internship`, swapped `from 145ms to 420ms`).
-- `Test 4.1`–`4.2`: Sentence-level email and LinkedIn verification.
-- `Test 5.1`–`5.2`: Post-Critic Pass 2 interception of all 8 adversarial Critic injections (`Kubernetes`, `14->40`, `9->95%`, `Stripe`, `IEEE research paper`, `led a team`, `650->6,500`, and `Razorpay` in bullets and email subject).
-- `Test 6.1`–`6.3`: Deterministic Fit Scorer across all 11 edge cases.
-- `Test 7.1`–`7.4`: API security (`400`, `403`, `413`, `415`, `429` ignoring spoofed `X-Forwarded-For`, `503`, secret redaction, and `AbortSignal` cancellation).
+This executes `tests/runTests.ts` (**49 deterministic test suites passed, 0 failed, 1 skipped [optional live Gemini E2E]**), including:
+- `Test 2.1`–`2.8` & `10.1`–`10.6`: Fail-closed evidence matching, strict evidence-binding model (`claimId`, `sourceCvLineIds`, `entityGroup`, `extractedFactualTerms`, `numericMentions`), cross-project metric borrowing rejection, cross-employer experience borrowing rejection, skills-list-only promotion blocking, fabricated degree/certification/date rejection, and shared-word false-positive rejection.
+- `Test 3.1`–`3.4` & `10.7`–`10.9`: Context-aware numeric verification (`420ms` vs `420%`, `94%` vs `94ms`, `650+` vs `650k`, `14 components` vs `14-person team`, `9 runtime errors` vs `9-month internship`, swapped `from 145ms to 420ms` and `145ms -> 420ms`).
+- `Test 4.1`–`4.2` & `10.13`–`10.14`: Sentence-level email, subject, and LinkedIn verification (including factual claims smuggled inside greetings or closings).
+- `Test 5.1`–`5.2` & `10.12`: Post-Critic Pass 2 interception of adversarial Critic injections (`Kubernetes`, `14->40`, `9->95%`, `Stripe`, `Google`, `IEEE research paper`, `led a team`, `650->6,500`, and `Razorpay` in bullets and email subject).
+- `Test 6.1`–`6.3` & `10.10`–`10.11`: Deterministic Fit Scorer across 4 evidence tiers (`SKILLS_LIST_ONLY` 55% < `PROJECT_EVIDENCE` 90% < `EMPLOYMENT_EVIDENCE` 95% < `QUANTIFIED_EVIDENCE` 100%), duplicate project line deduplication, and irrelevant project filtering.
+- `Test 7.1`–`7.4` & `10.15`–`10.20`: API security (Missing Origin `403`, Malformed Origin `403`, Hostile `.run.app`/`.google.com` Origin `403`, Trusted Configured Origin `200`, `400` malformed JSON, `413` oversized payload, `415` media type, `429` rate limit ignoring spoofed `X-Forwarded-For`, `503` missing key, secret redaction, and request cancellation cleanup).
 - `Test 9.2`: Automated verification of `buildDeterministicJudgeDemoReport()` and `.TXT` export hallucination exclusion.

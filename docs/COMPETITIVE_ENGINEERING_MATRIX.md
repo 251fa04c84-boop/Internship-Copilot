@@ -102,23 +102,23 @@ Every repository in the benchmark set was inspected directly via the GitHub REST
 ### 2.11 Privacy and Security
 1. **Competitor's demonstrated approach:** `Sanambir/AutoJob-Finder` uses `slowapi` (`get_remote_address`); several client-side repos expose API keys or wildcard CORS.
 2. **InternPilot's current implementation:** `server.ts` keeps `GEMINI_API_KEY` strictly on the server, disables `trust proxy` (`req.socket.remoteAddress` rate limiting across `/api/analyze` and `/api/analyze/stream`), caps JSON payloads at `150KB` (`413`), handles malformed JSON (`400`), and redacts credentials in error messages (`sanitizeErrorMessage`).
-3. **Verified weakness:** `POST /api/*` routes needed explicit `Content-Type: application/json` enforcement (`415`) and explicit `Origin` header validation (`403`) against cross-origin POST requests.
-4. **Improvement selected:** Added `isTrustedOrigin(req)` (`403 FORBIDDEN_ORIGIN`) and `Content-Type` validation (`415 UNSUPPORTED_MEDIA_TYPE`) in `server.ts`, and documented the honest `Browser -> Stateless Express Proxy -> Google Gemini API` data flow across the UI and README.
-5. **Evidence proving the improvement:** `tests/runTests.ts` (`Test 7.1`, `Test 7.2`, `Test 7.3`, `Test 7.4`) verifies `400`, `403`, `413`, `415`, `429` (ignoring spoofed `X-Forwarded-For`), `503`, and key redaction.
+3. **Verified weakness:** `POST /api/*` routes needed strict `Origin` header validation (`403`) that rejects missing, `"null"`, malformed, or hostile origins without relying on wildcard `.run.app` or `.google.com` suffix trust, alongside `Content-Type: application/json` enforcement (`415`).
+4. **Improvement selected:** Added `validateRequestOrigin(req, configuredTrustedOrigins, isProduction)` (`403 FORBIDDEN_ORIGIN` with explicit `MISSING_ORIGIN`, `MALFORMED_ORIGIN`, and `UNTRUSTED_ORIGIN` reasons) and `Content-Type` validation (`415 UNSUPPORTED_MEDIA_TYPE`) in `server.ts`, removed all `.run.app`/`.google.com` suffix wildcards, and documented the honest `Browser -> Stateless Express Proxy -> Google Gemini API` data flow across the UI and README.
+5. **Evidence proving the improvement:** `tests/runTests.ts` (`Test 7.1`–`7.4`, `Test 10.15`–`10.20`) verifies `400`, `403` (missing, malformed, hostile `.run.app`/`.google.com`), `200` (explicitly configured `trustedOrigins`), `413`, `415`, `429` (ignoring spoofed `X-Forwarded-For`), `503`, key redaction, and request cancellation cleanup.
 
 ### 2.12 Accessibility and Mobile UX
 1. **Competitor's demonstrated approach:** `Khana-Badosh/Rubric-AI-Resume-Matcher` demonstrates 3-viewport responsive layouts; Streamlit apps (`PriyamKeshri`, `tahsinac`) rely on default Streamlit widgets with limited claim-level drill-down.
 2. **InternPilot's current implementation:** Responsive React 19 + Tailwind CSS v4 interface with light/dark mode, ARIA `tablist`/`tab`/`checkbox`/`alert` roles, keyboard navigation (`Enter`/`Space` on checklist cards), and expandable evidence drawers.
-3. **Verified weakness:** The bullet evidence drawer needed to present all 5 audit layers clearly (`1. Exact Supporting CV Line`, `2. Generated Bullet Under Audit`, `3. Individual Atomic Claim Verification with Matched CV Span`, `4. Unsupported Details Removed`, `5. Final Approved Version`), plus visual export feedback.
-4. **Improvement selected:** Upgraded `src/components/AnalyzeView.tsx` with the 5-part atomic claim inspection drawer, export confirmation feedback, awarded points log, and LinkedIn sentence-by-sentence audit log.
+3. **Verified weakness:** The bullet evidence drawer needed to present all 5 audit layers plus strict evidence-binding fields (`claimId`, `sourceCvLineIds`, `entityGroup`, `extractedFactualTerms`, `numericMentions`) and visual export feedback.
+4. **Improvement selected:** Upgraded `src/components/AnalyzeView.tsx` with the 5-part atomic claim inspection drawer displaying bound CV line IDs, entity groups, extracted factual terms, numeric mentions, export confirmation feedback, awarded points log, and LinkedIn sentence-by-sentence audit log.
 5. **Evidence proving the improvement:** `tests/runTests.ts` (`Test 9.3`) and production Vite build verification confirm all ARIA landmarks and responsive layouts.
 
 ### 2.13 Testing and CI
 1. **Competitor's demonstrated approach:** `PriyamKeshri/Resume-ATS-Tracking` has `tests/test_resume_parser.py`; `DanushKumarM/Job-Copilot` has backend unit tests; 6 of 9 competitors have zero automated tests.
 2. **InternPilot's current implementation:** `tests/runTests.ts` + `.github/workflows/ci.yml`.
-3. **Verified weakness:** Needed explicit adversarial test suites covering cross-entity splicing, skills-list-only promotion, all 8 Critic injections, all 11 Fit Score edge cases, `403`/`415` API security checks, export hallucination exclusion, and a CI production startup smoke test.
-4. **Improvement selected:** Expanded `tests/runTests.ts` to 29 comprehensive deterministic & adversarial test suites and added a production server startup smoke check to `.github/workflows/ci.yml`.
-5. **Evidence proving the improvement:** Executing `npm test` runs all 29 test suites with `29 passed, 0 failed`.
+3. **Verified weakness:** Needed explicit Phase 2 adversarial test suites covering cross-project metric borrowing, cross-employer experience borrowing, skills-list-only promotion, fabricated degrees/certifications/dates, shared-word false positives, numeric unit/direction/subject mismatches, duplicate/irrelevant project inflation, Critic injections, smuggled greeting/closing claims, missing/malformed/hostile/trusted Origins, oversized payloads, and request cancellation cleanup.
+4. **Improvement selected:** Expanded `tests/runTests.ts` to 49 deterministic & adversarial test suites (with explicit `passed`, `failed`, and `skipped` counts) and added a production server startup smoke check to `.github/workflows/ci.yml`.
+5. **Evidence proving the improvement:** Executing `npm test` runs all 49 deterministic test suites with `49 passed, 0 failed, 1 skipped (optional live Gemini E2E)`.
 
 ### 2.14 Deployment and Demonstration Quality
 1. **Competitor's demonstrated approach:** `foverse/resumatch` bundles sample JSON profiles so evaluators can test the UI without typing from scratch.
