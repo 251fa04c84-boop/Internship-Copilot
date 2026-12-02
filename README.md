@@ -166,8 +166,8 @@ We document the actual frontend-to-backend-to-Gemini data flow and security boun
 | Deterministic 100-Point Fit Score Rubric (`45/25/15/15`, 4 evidence tiers, deduplication) | **Implemented & Tested locally** | `server/agents/schemas.ts`, `tests/runTests.ts` (`Tests 6.1–6.3`, `10.10–10.11`) |
 | API Security (Strict Serialized Origin & Config Closure, `415` RFC 9110 JSON, `413` Size, `429` Rate Limit, Abort cleanup) | **Implemented & Tested locally** | `server.ts`, `tests/runTests.ts` (`Tests 7.1–7.4`, `10.15–10.20`, `11.1–11.4`, `12.1–12.2`) |
 | Reproducible Lockfile Installation (`package-lock.json` + `npm ci`) | **Implemented & Tested locally** | `package-lock.json`, verified via clean `npm ci` (`0 vulnerabilities`) |
-| Production Static Build & `NODE_ENV=production node server.ts` Smoke Check | **Tested locally** | Verified via `npm run build` + `NODE_ENV=production PORT=3456 node server.ts` (`/api/health` & `/`) |
-| GitHub Actions CI Workflow (`.github/workflows/ci.yml`) | **Implemented** (runs on GitHub push/PR; remote execution pending branch push) | `.github/workflows/ci.yml` |
+| Production Static Build & `NODE_ENV=production node server.ts` Smoke Check | **Tested locally & Verified in CI** | Verified via `npm run build` + `NODE_ENV=production PORT=3456 node server.ts` (`/api/health` & `/`) |
+| GitHub Actions CI Workflow (`.github/workflows/ci.yml`) | **Implemented & Verified in CI** | `.github/workflows/ci.yml` (Passing on GitHub Actions run `46903032965`) |
 | Live Gemini E2E Inference (`RUN_LIVE_GEMINI_TEST=true`) | **Implemented** (skipped in offline test run when `GEMINI_API_KEY` is unset) | `tests/runTests.ts` (`1 skipped` in offline environment) |
 | Job-Post URL Fetcher, PDF CV Parsing, Weekly Reminder Agent | **Planned** | Documented in Section 10 (`Planned Improvements`) |
 
