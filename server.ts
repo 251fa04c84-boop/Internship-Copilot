@@ -80,28 +80,152 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
 }
 
 /**
- * Builds the normalized set of explicitly configured trusted origins from options and environment variables.
- * Never trusts wildcard suffixes like *.run.app or *.google.com.
+ * Parses and validates a strict RFC 6454 serialized HTTP Origin header value.
+ * - Rejects empty values, "null", non-HTTP/HTTPS schemes, credentials (user:pass@),
+ *   paths (including trailing slash), query strings (?x=1), fragments (#frag), and invalid ports.
+ * - Returns the canonical complete origin including scheme, lowercase hostname, and effective port
+ *   (e.g., "https://trusted.example:443" or "http://localhost:3000"), or null if malformed.
+ */
+export function parseStrictSerializedOrigin(rawOrigin: string): {
+  canonicalOrigin: string;
+  protocol: 'http:' | 'https:';
+  hostname: string;
+  effectivePort: number;
+} | null {
+  if (typeof rawOrigin !== 'string') return null;
+  const trimmed = rawOrigin.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'null') return null;
+
+  // A valid serialized ASCII Origin is strictly: scheme "://" host [ ":" port ]
+  // It must NEVER contain credentials (@), path (/ after ://), query (?), fragment (#), or whitespace.
+  const structuralMatch = /^(https?):\/\/([^/?#@\s]+)$/i.exec(trimmed);
+  if (!structuralMatch) {
+    return null;
+  }
+
+  const authority = structuralMatch[2];
+  // Reject trailing colon (e.g., "https://trusted.example:") or empty port
+  if (authority.endsWith(':')) {
+    return null;
+  }
+
+  // If an explicit port is present after hostname or IPv6 literal, validate 1..65535 without leading zeros
+  const colonIdx = authority.lastIndexOf(':');
+  const closeBracketIdx = authority.lastIndexOf(']');
+  if (colonIdx > closeBracketIdx) {
+    const portStr = authority.slice(colonIdx + 1);
+    if (!/^[1-9]\d{0,4}$/.test(portStr)) {
+      return null;
+    }
+    const portNum = Number(portStr);
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+      return null;
+    }
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return null;
+  }
+  if (parsed.username !== '' || parsed.password !== '') {
+    return null;
+  }
+  if (parsed.pathname !== '/' || parsed.search !== '' || parsed.hash !== '') {
+    return null;
+  }
+
+  const effectivePort = parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80;
+  const hostname = parsed.hostname.toLowerCase();
+  const protocol = parsed.protocol.toLowerCase() as 'http:' | 'https:';
+
+  return {
+    canonicalOrigin: `${protocol}//${hostname}:${effectivePort}`,
+    protocol,
+    hostname,
+    effectivePort,
+  };
+}
+
+/**
+ * Validates that a Content-Type header is strictly "application/json"
+ * with optional well-formed RFC 9110 parameters (such as "charset=utf-8").
+ * Rejects substring matches like "application/jsonp", "text/plain", missing headers, or malformed parameters.
+ */
+export function isValidJsonContentType(rawContentType: string | undefined): boolean {
+  if (typeof rawContentType !== 'string') return false;
+  const trimmed = rawContentType.trim();
+  if (!trimmed) return false;
+
+  const segments = trimmed.split(';');
+  const essence = segments[0].trim().toLowerCase();
+  if (essence !== 'application/json') {
+    return false;
+  }
+
+  for (let i = 1; i < segments.length; i++) {
+    const param = segments[i].trim();
+    if (!param) {
+      // Dangling semicolon or empty parameter segment
+      return false;
+    }
+    const paramMatch = /^([a-z0-9!#$%&'*+.^_`|~-]+)=(?:([a-z0-9!#$%&'*+.^_`|~-]+)|"([^"\\]*)")$/i.exec(param);
+    if (!paramMatch) {
+      return false;
+    }
+    const paramName = paramMatch[1].toLowerCase();
+    const paramValue = (paramMatch[2] ?? paramMatch[3] ?? '').toLowerCase();
+    if (paramName === 'charset' && paramValue !== 'utf-8' && paramValue !== 'utf8') {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Builds the normalized set of explicitly configured trusted origins (scheme + hostname + effective port)
+ * from options and documented environment variables.
+ * Never trusts wildcard suffixes (e.g., *.run.app or *.google.com) or attacker-controlled Host headers.
  */
 function buildConfiguredTrustedOrigins(options: AppConfigOptions): Set<string> {
-  const rawList: string[] = [...(options.trustedOrigins || [])];
-  if (process.env.TRUSTED_ORIGINS) {
-    rawList.push(...process.env.TRUSTED_ORIGINS.split(',').map((s) => s.trim()));
-  }
-  if (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL') {
-    rawList.push(process.env.APP_URL.trim());
-  }
-  if (process.env.SHARED_APP_URL && process.env.SHARED_APP_URL !== 'MY_SHARED_APP_URL') {
-    rawList.push(process.env.SHARED_APP_URL.trim());
+  const rawList: string[] = [];
+  if (options.trustedOrigins !== undefined) {
+    rawList.push(...options.trustedOrigins);
+  } else {
+    if (process.env.TRUSTED_ORIGINS) {
+      rawList.push(...process.env.TRUSTED_ORIGINS.split(',').map((s) => s.trim()));
+    }
+    if (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL') {
+      const appUrl = process.env.APP_URL.trim();
+      rawList.push(appUrl);
+      if (!process.env.SHARED_APP_URL && appUrl.startsWith('https://ais-dev-')) {
+        rawList.push(appUrl.replace('https://ais-dev-', 'https://ais-pre-'));
+      }
+    }
+    if (process.env.SHARED_APP_URL && process.env.SHARED_APP_URL !== 'MY_SHARED_APP_URL') {
+      rawList.push(process.env.SHARED_APP_URL.trim());
+    }
   }
 
   const trustedSet = new Set<string>();
   for (const item of rawList) {
     if (!item) continue;
+    const strictParsed = parseStrictSerializedOrigin(item);
+    if (strictParsed) {
+      trustedSet.add(strictParsed.canonicalOrigin);
+      continue;
+    }
     try {
       const parsed = new URL(item);
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        trustedSet.add(parsed.origin.toLowerCase());
+      if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && !parsed.username && !parsed.password) {
+        const effectivePort = parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80;
+        trustedSet.add(`${parsed.protocol.toLowerCase()}//${parsed.hostname.toLowerCase()}:${effectivePort}`);
       }
     } catch {
       // Ignore malformed env placeholder
@@ -112,12 +236,13 @@ function buildConfiguredTrustedOrigins(options: AppConfigOptions): Set<string> {
 
 /**
  * Strictly validates the Origin header on /api/* requests:
- * - State-changing requests (POST/PUT/PATCH/DELETE) require a non-empty, well-formed Origin header.
- * - Rejects missing, "null", or malformed Origin headers.
- * - Never trusts arbitrary *.run.app or *.google.com suffix wildcards.
- * - Trusts only explicitly configured origins, exact same-origin Host matches, or local loopback in non-production.
+ * - State-changing requests (POST/PUT/PATCH/DELETE) require a non-empty, well-formed serialized Origin header.
+ * - Rejects missing, "null", non-HTTP(S), or malformed Origin headers containing credentials, paths, queries, or fragments.
+ * - Compares complete canonical origin (scheme + hostname + effective port).
+ * - Never trusts attacker-controlled Host headers, forwarded headers, or wildcard domain suffixes.
+ * - Trusts only explicitly configured origins (or local loopback in non-production mode).
  */
-function validateRequestOrigin(
+export function validateRequestOrigin(
   req: Request,
   trustedOrigins: Set<string>,
   isProduction: boolean
@@ -132,35 +257,26 @@ function validateRequestOrigin(
     return { valid: true };
   }
 
-  if (typeof rawOrigin !== 'string' || !rawOrigin.trim() || rawOrigin.trim().toLowerCase() === 'null') {
+  if (typeof rawOrigin !== 'string') {
     return { valid: false, reason: 'MALFORMED_ORIGIN' };
   }
 
-  let parsedOrigin: URL;
-  try {
-    parsedOrigin = new URL(rawOrigin.trim());
-  } catch {
+  const parsedOrigin = parseStrictSerializedOrigin(rawOrigin);
+  if (!parsedOrigin) {
     return { valid: false, reason: 'MALFORMED_ORIGIN' };
   }
 
-  if (parsedOrigin.protocol !== 'http:' && parsedOrigin.protocol !== 'https:') {
-    return { valid: false, reason: 'MALFORMED_ORIGIN' };
-  }
-
-  const normalizedOrigin = parsedOrigin.origin.toLowerCase();
-  if (trustedOrigins.has(normalizedOrigin)) {
-    return { valid: true };
-  }
-
-  // Exact same-origin Host match (host includes hostname:port)
-  const reqHostHeader = (req.headers.host || '').trim().toLowerCase();
-  if (reqHostHeader && parsedOrigin.host.toLowerCase() === reqHostHeader) {
+  if (trustedOrigins.has(parsedOrigin.canonicalOrigin)) {
     return { valid: true };
   }
 
   // In non-production development only, allow local loopback origins
-  const originHostname = parsedOrigin.hostname.toLowerCase();
-  if (!isProduction && (originHostname === 'localhost' || originHostname === '127.0.0.1' || originHostname === '0.0.0.0')) {
+  if (
+    !isProduction &&
+    (parsedOrigin.hostname === 'localhost' ||
+      parsedOrigin.hostname === '127.0.0.1' ||
+      parsedOrigin.hostname === '0.0.0.0')
+  ) {
     return { valid: true };
   }
 
@@ -200,8 +316,8 @@ export function createApp(options: AppConfigOptions = {}) {
       }
 
       if (req.method === 'POST') {
-        const contentType = (req.headers['content-type'] || '').toLowerCase();
-        if (!contentType.includes('application/json')) {
+        const rawContentType = req.headers['content-type'];
+        if (!isValidJsonContentType(typeof rawContentType === 'string' ? rawContentType : undefined)) {
           res.status(415).json({
             error: 'Unsupported Content-Type. API requests must use application/json.',
             code: 'UNSUPPORTED_MEDIA_TYPE',

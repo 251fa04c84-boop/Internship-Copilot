@@ -1267,6 +1267,76 @@ export function verifyCommunicationSentencesAgainstCV(params: {
       }
     }
 
+    // 5b. Prevent cross-project or cross-employer fact/metric splicing within a single communication sentence
+    const expProjRecords = cvRecords.filter((r) => r.section === 'PROJECTS' || r.section === 'EXPERIENCE');
+    const allExpProjGroups = Array.from(new Set(expProjRecords.map((r) => r.entityGroup)));
+
+    const GENERIC_HEADER_DESCRIPTOR_WORDS = new Set([
+      'software', 'engineering', 'engineer', 'virtual', 'summer', 'winter', 'intern',
+      'internship', 'developer', 'student', 'research', 'assistant', 'full', 'stack',
+      'frontend', 'backend', 'real', 'time', 'academic', 'campus', 'hostel', 'issue',
+      'tracker', 'note', 'citation', 'checker', 'document', 'verifier', 'event',
+      'attendance', 'system', 'platform', 'application', 'project', 'labs', 'pvt',
+      'ltd', 'inc', 'corp', 'india', 'remote', 'bengaluru', 'pune', 'chennai', 'mumbai',
+      'hyderabad', 'delhi', 'may', 'june', 'july', 'aug', 'sep', 'oct', 'nov', 'dec',
+      'jan', 'feb', 'mar', 'apr', 'assisted',
+    ]);
+
+    // Identify which project/employer entities are explicitly named by their distinctive title token (e.g., "campuspulse", "docuverify", "finedge", "infosys")
+    const explicitlyNamedGroups = allExpProjGroups.filter((group) => {
+      const groupLines = expProjRecords.filter((r) => r.entityGroup === group);
+      const headerLine = groupLines[0]?.normalizedLine || '';
+      const distinctiveTokens = headerLine
+        .split(' ')
+        .map((t) => t.replace(/[^a-z0-9]/g, ''))
+        .filter(
+          (t) =>
+            t.length >= 4 &&
+            !STOP_WORDS.has(t) &&
+            !/^\d+$/.test(t) &&
+            !GENERIC_HEADER_DESCRIPTOR_WORDS.has(t) &&
+            !ALLOWED_OUTREACH_WORDS.has(t) &&
+            !KNOWN_TECH_AND_DOMAIN_TERMS.includes(t)
+        )
+        .slice(0, 2);
+      return distinctiveTokens.some((lt) =>
+        new RegExp(`(?<![a-z0-9])${lt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`, 'i').test(normSentence)
+      );
+    });
+
+    if (explicitlyNamedGroups.length > 1) {
+      unsupportedInSentence.push(
+        `Cross-entity claim splice in communication sentence: mixes multiple named CV entities (${explicitlyNamedGroups.join(' + ')})`
+      );
+    } else if (explicitlyNamedGroups.length === 1) {
+      const namedGroup = explicitlyNamedGroups[0];
+      const namedCorpus = cvRecords
+        .filter((r) => r.entityGroup === namedGroup)
+        .map((r) => r.cleanLine)
+        .join('\n');
+      const unverifiedInNamedEntity = findUnverifiedNumbersInText(sentence, namedCorpus);
+      for (const num of unverifiedInNamedEntity) {
+        unsupportedInSentence.push(
+          `Cross-entity metric splice in communication sentence: "${num}" does not belong to ${namedGroup}`
+        );
+      }
+    } else if (matchedCvRecordsForSentence.length > 0 && extractNumericMentionsWithContext(sentence).length > 0) {
+      // Ensure at least one matched entityGroup independently substantiates all numeric mentions in the sentence
+      const candidateGroups = Array.from(new Set(matchedCvRecordsForSentence.map((r) => r.entityGroup)));
+      const anyGroupVerifiesAllNumbers = candidateGroups.some((group) => {
+        const groupCorpus = cvRecords
+          .filter((r) => r.entityGroup === group)
+          .map((r) => r.cleanLine)
+          .join('\n');
+        return findUnverifiedNumbersInText(sentence, groupCorpus).length === 0;
+      });
+      if (!anyGroupVerifiesAllNumbers) {
+        unsupportedInSentence.push(
+          'Cross-entity metric splice in communication sentence: numbers come from different CV entities'
+        );
+      }
+    }
+
     // 6. If sentence mentions a technology and claims project/internship usage, ensure it is not skills-list-only
     for (const tech of KNOWN_TECH_AND_DOMAIN_TERMS) {
       if (tech.length < 2) continue;

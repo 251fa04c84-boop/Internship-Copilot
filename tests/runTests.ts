@@ -1918,6 +1918,249 @@ async function runAllTests() {
     }
   });
 
+  // ==========================================================================
+  // SECTION 11: PHASE 3 — STRICT SERIALIZED ORIGIN, CONTENT-TYPE & REGRESSION SUITES
+  // ==========================================================================
+
+  await test('11.1 [Phase 3 — Origin Path/Query/Fragment/Credentials] Rejects Origin values containing paths, query strings, fragments, or user credentials', async () => {
+    const app = createApp({
+      productionMode: true,
+      trustedOrigins: ['https://trusted.example'],
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      const malformedSerializedOrigins = [
+        'https://trusted.example/path',
+        'https://trusted.example/',
+        'https://trusted.example?x=1',
+        'https://trusted.example#fragment',
+        'https://user@trusted.example',
+        'https://user:pass@trusted.example',
+      ];
+      for (const badOrigin of malformedSerializedOrigins) {
+        const res = await sendHttpRequest(server, {
+          method: 'POST',
+          path: '/api/analyze',
+          headers: { 'Content-Type': 'application/json', Origin: badOrigin },
+          rawBody: JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+        });
+        assert.equal(res.status, 403, `Expected 403 for non-origin URL "${badOrigin}", got ${res.status}`);
+        assert.ok(res.body.includes('FORBIDDEN_ORIGIN'));
+        assert.ok(res.body.includes('MALFORMED_ORIGIN'));
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  await test('11.2 [Phase 3 — Origin Scheme Mismatch & Host Spoofing] Rejects HTTP Origin against HTTPS app, HTTPS Origin against HTTP app, and attacker-controlled Host header', async () => {
+    const httpsApp = createApp({
+      productionMode: true,
+      trustedOrigins: ['https://trusted.example'],
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const httpsServer = await new Promise<http.Server>((resolve) => {
+      const s = httpsApp.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      // 1. HTTP Origin against HTTPS application with same hostname (even with matching Host header) -> 403
+      const httpAgainstHttps = await sendHttpRequest(httpsServer, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://trusted.example',
+          Host: 'trusted.example',
+        },
+        rawBody: JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+      });
+      assert.equal(httpAgainstHttps.status, 403);
+      assert.ok(httpAgainstHttps.body.includes('UNTRUSTED_ORIGIN'));
+
+      // 2. Hostile Origin with matching attacker-controlled Host header -> 403
+      const spoofedHost = await sendHttpRequest(httpsServer, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://attacker.example',
+          Host: 'attacker.example',
+        },
+        rawBody: JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+      });
+      assert.equal(spoofedHost.status, 403);
+      assert.ok(spoofedHost.body.includes('UNTRUSTED_ORIGIN'));
+    } finally {
+      await new Promise<void>((resolve) => httpsServer.close(() => resolve()));
+    }
+
+    const httpApp = createApp({
+      productionMode: true,
+      trustedOrigins: ['http://trusted.example'],
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const httpServer = await new Promise<http.Server>((resolve) => {
+      const s = httpApp.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      // 3. HTTPS Origin against HTTP application with same hostname -> 403
+      const httpsAgainstHttp = await sendHttpRequest(httpServer, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://trusted.example',
+          Host: 'trusted.example',
+        },
+        rawBody: JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+      });
+      assert.equal(httpsAgainstHttp.status, 403);
+      assert.ok(httpsAgainstHttp.body.includes('UNTRUSTED_ORIGIN'));
+    } finally {
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    }
+  });
+
+  await test('11.3 [Phase 3 — Origin Default & Non-Default Ports] Compares complete expected origin including scheme and effective port', async () => {
+    const app = createApp({
+      productionMode: true,
+      trustedOrigins: ['https://trusted.example', 'https://customport.example:8443'],
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      // Default port 443 equivalence on https://trusted.example -> 200 OK
+      const defaultPortRes = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://trusted.example:443' },
+        rawBody: JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+      });
+      assert.equal(defaultPortRes.status, 200);
+
+      // Non-default port 8443 on https://trusted.example (not configured for 8443) -> 403
+      const wrongPortRes = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://trusted.example:8443' },
+        rawBody: JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+      });
+      assert.equal(wrongPortRes.status, 403);
+      assert.ok(wrongPortRes.body.includes('UNTRUSTED_ORIGIN'));
+
+      // Configured non-default port 8443 on https://customport.example:8443 -> 200 OK
+      const customPortOk = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://customport.example:8443' },
+        rawBody: JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+      });
+      assert.equal(customPortOk.status, 200);
+
+      // Default port 443 on https://customport.example (only 8443 is trusted) -> 403
+      const customPortMismatch = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://customport.example' },
+        rawBody: JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+      });
+      assert.equal(customPortMismatch.status, 403);
+      assert.ok(customPortMismatch.body.includes('UNTRUSTED_ORIGIN'));
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  await test('11.4 [Phase 3 — Strict Content-Type Media Type Parsing] Accepts application/json and application/json; charset=utf-8; rejects application/jsonp, text/plain, missing, and malformed Content-Type with 415', async () => {
+    const app = createApp({
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      const validBody = JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT });
+
+      // 1. "application/json" -> 200 OK
+      const okJson = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: { 'Content-Type': 'application/json', Origin: 'http://127.0.0.1:3000' },
+        rawBody: validBody,
+      });
+      assert.equal(okJson.status, 200);
+
+      // 2. "application/json; charset=utf-8" -> 200 OK
+      const okJsonCharset = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: { 'Content-Type': 'application/json; charset=utf-8', Origin: 'http://127.0.0.1:3000' },
+        rawBody: validBody,
+      });
+      assert.equal(okJsonCharset.status, 200);
+
+      // 3. Invalid Content-Type values -> 415 UNSUPPORTED_MEDIA_TYPE
+      const rejectedContentTypes = [
+        'application/jsonp',
+        'text/plain',
+        '',
+        'application/json;',
+        'application/json; malformed-param',
+        'application/json; charset=iso-8859-1',
+      ];
+      for (const badCt of rejectedContentTypes) {
+        const headers: Record<string, string> = { Origin: 'http://127.0.0.1:3000' };
+        if (badCt !== '') {
+          headers['Content-Type'] = badCt;
+        }
+        const res = await sendHttpRequest(server, {
+          method: 'POST',
+          path: '/api/analyze',
+          headers,
+          rawBody: validBody,
+        });
+        assert.equal(res.status, 415, `Expected 415 for Content-Type "${badCt}", got ${res.status}`);
+        assert.ok(res.body.includes('UNSUPPORTED_MEDIA_TYPE'));
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  await test('11.5 [Phase 3 — Communication Cross-Entity Splice Regression] Sentence-level verifier rejects email/LinkedIn sentences that splice metrics across two distinct CV projects', async () => {
+    const splicedEmail = [
+      'Dear Hiring Team,',
+      'In my DocuVerify citation checker project, I reduced average ticket query latency from 420ms to 145ms for 650+ hostel residents.',
+      'Thank you for your time.',
+    ].join('\n\n');
+
+    const check = verifyCommunicationSentencesAgainstCV({
+      text: splicedEmail,
+      originalCvText: SAMPLE_CV_TEXT,
+      companyName: 'Veridian Cloud Systems India',
+      roleTitle: 'Software Engineering Intern',
+    });
+
+    assert.equal(check.allVerified, false);
+    assert.ok(
+      check.unsupportedClaimsRemoved.some((r) => /Cross-entity/i.test(r)),
+      `Expected cross-entity splice detection in communication sentence, got: ${JSON.stringify(check.unsupportedClaimsRemoved)}`
+    );
+    const factualAudit = check.sentenceAudits.find((a) => a.isFactual);
+    assert.ok(factualAudit);
+    assert.notEqual(factualAudit.status, 'VERIFIED');
+  });
+
   // Optional Live Gemini Test (only runs when RUN_LIVE_GEMINI_TEST=true and live key exists)
   let skipped = 0;
   const rawApiKey = (process.env.GEMINI_API_KEY || '').trim();

@@ -6,10 +6,13 @@ on:
       - main
       - "feat/**"
       - "fix/**"
+      - "hardening/**"
   pull_request:
     branches:
       - main
       - "feat/**"
+      - "fix/**"
+      - "hardening/**"
 
 permissions:
   contents: read
@@ -28,32 +31,51 @@ jobs:
           node-version: "22.x"
           cache: "npm"
 
-      - name: Install dependencies reproducibly
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+      - name: Install dependencies reproducibly via lockfile
+        run: npm ci
 
       - name: Run TypeScript type-check & lint
         run: npm run lint
 
-      - name: Run deterministic & adversarial test suite (29 suites)
+      - name: Run deterministic & adversarial test suite (offline deterministic CI)
         run: npm test
         env:
           GEMINI_API_KEY: "MY_GEMINI_API_KEY"
+          RUN_LIVE_GEMINI_TEST: "false"
 
       - name: Build production frontend bundle
         run: npm run build
 
-      - name: Production server startup smoke check
+      - name: Production server startup & readiness smoke check
+        shell: bash
         run: |
+          set -euo pipefail
           NODE_ENV=production PORT=3456 node server.ts &
           SERVER_PID=$!
-          sleep 2
+          cleanup() {
+            if kill -0 "$SERVER_PID" 2>/dev/null; then
+              kill "$SERVER_PID" 2>/dev/null || true
+              wait "$SERVER_PID" 2>/dev/null || true
+            fi
+          }
+          trap cleanup EXIT INT TERM
+
+          READY=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3456/api/health >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            sleep 0.5
+          done
+
+          if [ "$READY" -ne 1 ]; then
+            echo "Production server failed to become ready within 15 seconds." >&2
+            exit 1
+          fi
+
           curl -fsS http://127.0.0.1:3456/api/health | grep -q '"status":"ok"'
           curl -fsS http://127.0.0.1:3456/ | grep -q 'InternPilot AI'
-          kill $SERVER_PID || true
         env:
           GEMINI_API_KEY: "MY_GEMINI_API_KEY"
+
