@@ -1,0 +1,6 @@
+{
+  "name": "InternPilot AI",
+  "description": "Evidence-first internship application intelligence platform powered by an 8-agent verification and critique workflow.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

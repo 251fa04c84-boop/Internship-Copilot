@@ -1,0 +1,1157 @@
+import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  BookmarkPlus,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+  FileText,
+  Loader2,
+  Play,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
+import {
+  AgentTimelineEvent,
+  FullAnalysisReport,
+  VerifiedBullet,
+} from '../types/internpilot';
+import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT, SAMPLE_LABEL } from '../data/sampleData';
+import { validateAnalysisInputs } from '../utils/validation';
+import { formatReportAsTxt, triggerTxtDownload } from '../utils/exportTxt';
+
+interface AnalyzeViewProps {
+  cvText: string;
+  setCvText: (val: string) => void;
+  jobDescriptionText: string;
+  setJobDescriptionText: (val: string) => void;
+  isSampleLoaded: boolean;
+  setIsSampleLoaded: (val: boolean) => void;
+  timeline: AgentTimelineEvent[];
+  isRunning: boolean;
+  error: string | null;
+  report: FullAnalysisReport | null;
+  onRunAnalysis: () => void;
+  onSaveToTracker: (company: string, role: string, score: number) => void;
+  savedSuccessMessage: string | null;
+}
+
+type ResultTab = 'fit_score' | 'tailored_bullets' | 'email_message' | 'checklist';
+
+export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
+  cvText,
+  setCvText,
+  jobDescriptionText,
+  setJobDescriptionText,
+  isSampleLoaded,
+  setIsSampleLoaded,
+  timeline,
+  isRunning,
+  error,
+  report,
+  onRunAnalysis,
+  onSaveToTracker,
+  savedSuccessMessage,
+}) => {
+  const [activeTab, setActiveTab] = useState<ResultTab>('fit_score');
+  const [expandedEvidenceIds, setExpandedEvidenceIds] = useState<Record<string, boolean>>({
+    bullet_1: true,
+    v_bullet_1: true,
+    rev_bullet_1: true,
+  });
+  const [showPassComparison, setShowPassComparison] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [checkedRecommendations, setCheckedRecommendations] = useState<Record<string, boolean>>({});
+  const [localValidationErrors, setLocalValidationErrors] = useState<{
+    cv?: string;
+    jobDescription?: string;
+  }>({});
+
+  const handleLoadSample = () => {
+    setCvText(SAMPLE_CV_TEXT);
+    setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
+    setIsSampleLoaded(true);
+    setLocalValidationErrors({});
+  };
+
+  const handleClearInputs = () => {
+    setCvText('');
+    setJobDescriptionText('');
+    setIsSampleLoaded(false);
+    setLocalValidationErrors({});
+  };
+
+  const handleValidateAndRun = () => {
+    const check = validateAnalysisInputs(cvText, jobDescriptionText);
+    if (!check.valid) {
+      setLocalValidationErrors(check.errors);
+      return;
+    }
+    setLocalValidationErrors({});
+    onRunAnalysis();
+  };
+
+  const handleCopyText = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => {
+        setCopiedId((prev) => (prev === id ? null : prev));
+      }, 2000);
+    } catch {
+      // Fallback if clipboard blocked in iframe
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setCopiedId(id);
+      setTimeout(() => {
+        setCopiedId((prev) => (prev === id ? null : prev));
+      }, 2000);
+    }
+  };
+
+  const toggleEvidence = (id: string) => {
+    setExpandedEvidenceIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleExportTxt = () => {
+    if (!report) return;
+    const content = formatReportAsTxt(report);
+    const safeCompany = report.jobAnalysis.companyName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    triggerTxtDownload(`internpilot-dossier-${safeCompany || 'report'}.txt`, content);
+  };
+
+  const completedSteps = timeline.filter((t) => t.status === 'completed').length;
+
+  return (
+    <div className="space-y-8 pb-16">
+      {/* Header & Privacy Banner */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100">
+            Analyze Internship Fit & Generate Verified Materials
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            <span>Your CV stays in your browser and is sent only to Gemini for analysis.</span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleLoadSample}
+            disabled={isRunning}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0 min-h-[40px] disabled:opacity-50"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+            <span>Load SAMPLE Data</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleClearInputs}
+            disabled={isRunning || (!cvText && !jobDescriptionText)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-400 transition-colors whitespace-nowrap shrink-0 min-h-[40px] disabled:opacity-50"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Clear</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleValidateAndRun}
+            disabled={isRunning}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition-colors whitespace-nowrap shrink-0 min-h-[40px] disabled:opacity-60"
+          >
+            {isRunning ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Running 8-Agent Pipeline...</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-4 h-4" />
+                <span>Run 8-Agent Analysis</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Clearly labeled SAMPLE banner when sample data is loaded */}
+      {isSampleLoaded && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 text-xs text-blue-900 dark:text-blue-200"
+        >
+          <div className="flex items-center gap-2 font-medium">
+            <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            <span>{SAMPLE_LABEL}</span>
+          </div>
+          <span className="font-mono text-blue-700 dark:text-blue-300">
+            Fictional Candidate: Aarav Sharma (IIIT Pune) → Veridian Cloud Systems India
+          </span>
+        </div>
+      )}
+
+      {/* Dual Input Forms: CV Text & Job Description Text */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* CV Input */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <label
+              htmlFor="cv-textarea"
+              className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100"
+            >
+              1. Candidate CV / Resume Text {isSampleLoaded && <span className="text-blue-600 dark:text-blue-400 font-mono text-xs ml-1">[SAMPLE]</span>}
+            </label>
+            <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+              {cvText.trim().length} chars
+            </span>
+          </div>
+          <textarea
+            id="cv-textarea"
+            rows={11}
+            value={cvText}
+            onChange={(e) => {
+              setCvText(e.target.value);
+              if (isSampleLoaded) setIsSampleLoaded(false);
+              if (localValidationErrors.cv) {
+                setLocalValidationErrors((prev) => ({ ...prev, cv: undefined }));
+              }
+            }}
+            disabled={isRunning}
+            placeholder="Paste your complete CV text here (Education, Technical Skills, Projects with metrics, Internships, Certifications)..."
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-3 text-xs sm:text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-60 leading-relaxed"
+          />
+          {localValidationErrors.cv && (
+            <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>{localValidationErrors.cv}</span>
+            </p>
+          )}
+        </div>
+
+        {/* Job Description Input */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <label
+              htmlFor="jd-textarea"
+              className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100"
+            >
+              2. Target Internship Job Description {isSampleLoaded && <span className="text-blue-600 dark:text-blue-400 font-mono text-xs ml-1">[SAMPLE]</span>}
+            </label>
+            <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+              {jobDescriptionText.trim().length} chars
+            </span>
+          </div>
+          <textarea
+            id="jd-textarea"
+            rows={11}
+            value={jobDescriptionText}
+            onChange={(e) => {
+              setJobDescriptionText(e.target.value);
+              if (isSampleLoaded) setIsSampleLoaded(false);
+              if (localValidationErrors.jobDescription) {
+                setLocalValidationErrors((prev) => ({ ...prev, jobDescription: undefined }));
+              }
+            }}
+            disabled={isRunning}
+            placeholder="Paste the internship job description here (Company, Role, Required Skills, Preferred Skills, Responsibilities)..."
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-3 text-xs sm:text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-60 leading-relaxed"
+          />
+          {localValidationErrors.jobDescription && (
+            <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>{localValidationErrors.jobDescription}</span>
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Error Alert with Retry Option */}
+      {error && (
+        <div
+          role="alert"
+          className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold text-red-900 dark:text-red-200">
+                Analysis Pipeline Interrupted
+              </h3>
+              <p className="text-xs text-red-800 dark:text-red-300 leading-relaxed">{error}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleValidateAndRun}
+            disabled={isRunning}
+            className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-medium whitespace-nowrap shrink-0 min-h-[38px]"
+          >
+            Retry Analysis
+          </button>
+        </div>
+      )}
+
+      {/* Eight-Agent Live Execution Timeline */}
+      {(isRunning || report || timeline.some((t) => t.status !== 'pending')) && (
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+            <div>
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                Eight-Agent Live Execution Timeline
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Real-time structured JSON verification workflow with post-critic re-verification
+              </p>
+            </div>
+            <div className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
+              {completedSteps} / {timeline.length} stages completed
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {timeline.map((step, idx) => {
+              const isCompleted = step.status === 'completed';
+              const isStepRunning = step.status === 'running';
+              const isFailed = step.status === 'failed';
+
+              return (
+                <div
+                  key={step.agentId}
+                  className={`p-3.5 rounded-lg border text-xs transition-colors ${
+                    isCompleted
+                      ? 'border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/40 dark:bg-emerald-950/20'
+                      : isStepRunning
+                      ? 'border-blue-400 dark:border-blue-600 bg-blue-50/50 dark:bg-blue-950/30'
+                      : isFailed
+                      ? 'border-red-300 dark:border-red-800 bg-red-50/50 dark:bg-red-950/30'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+                      0{idx + 1}. {step.agentCode}
+                    </span>
+                    <span className="font-mono text-[11px] tabular-nums">
+                      {isCompleted && (
+                        <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                          DONE {step.durationMs ? `(${(step.durationMs / 1000).toFixed(1)}s)` : ''}
+                        </span>
+                      )}
+                      {isStepRunning && (
+                        <span className="text-blue-600 dark:text-blue-400 font-medium inline-flex items-center gap-1">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          RUNNING
+                        </span>
+                      )}
+                      {isFailed && <span className="text-red-600 dark:text-red-400 font-medium">FAILED</span>}
+                      {step.status === 'pending' && (
+                        <span className="text-slate-400 dark:text-slate-600">QUEUED</span>
+                      )}
+                    </span>
+                  </div>
+                  <div className="font-medium text-slate-900 dark:text-slate-100 mb-1">
+                    {step.agentName}
+                  </div>
+                  {step.summary && (
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+                      {step.summary}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Empty State when no report is active */}
+      {!report && !isRunning && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center space-y-4">
+          <div className="max-w-lg mx-auto space-y-2">
+            <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+              Ready to Audit & Tailor Your Application
+            </h3>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Paste your CV and target internship description above, or load the fictional judge sample to inspect explainable Fit Scores, verbatim CV evidence badges, Critic before/after scores, and post-critic verification.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={handleLoadSample}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+            >
+              <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <span>Load SAMPLE CV & Job Description</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Results Dashboard with Four Required Tabs */}
+      {report && (
+        <section className="space-y-6">
+          {/* Action & Summary Toolbar */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2">
+                <span>Candidate: <strong className="text-slate-800 dark:text-slate-200">{report.cvExtraction.candidateName}</strong></span>
+                <span aria-hidden="true">·</span>
+                <span>Target: <strong className="text-slate-800 dark:text-slate-200">{report.jobAnalysis.roleTitle}</strong> at <strong className="text-slate-800 dark:text-slate-200">{report.jobAnalysis.companyName}</strong></span>
+              </div>
+              <div className="text-xs text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  Dual-Pass Independent Verification Complete ({report.finalVerification.verifiedClaimsCount} verified items, {report.finalVerification.rewrittenOrRemovedCount} auto-corrected/sanitized)
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {savedSuccessMessage ? (
+                <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400 px-3 py-2">
+                  {savedSuccessMessage}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSaveToTracker(
+                      report.jobAnalysis.companyName,
+                      report.jobAnalysis.roleTitle,
+                      report.fitScore.overallScore
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+                >
+                  <BookmarkPlus className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  <span>Save to Application Tracker</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleExportTxt}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-900 text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+              >
+                <Download className="w-4 h-4" />
+                <span>Export Verified Dossier (.TXT)</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 4 Segmented Result Tabs */}
+          <div
+            role="tablist"
+            aria-label="Analysis Result Tabs"
+            className="flex flex-wrap items-center gap-1.5 p-1.5 bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'fit_score'}
+              onClick={() => setActiveTab('fit_score')}
+              className={`px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 min-h-[40px] ${
+                activeTab === 'fit_score'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Fit Score ({report.fitScore.overallScore}/100)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'tailored_bullets'}
+              onClick={() => setActiveTab('tailored_bullets')}
+              className={`px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 min-h-[40px] ${
+                activeTab === 'tailored_bullets'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Tailored Bullets ({report.finalVerification.bullets.filter((b) => b.status !== 'REMOVED').length} Verified)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'email_message'}
+              onClick={() => setActiveTab('email_message')}
+              className={`px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 min-h-[40px] ${
+                activeTab === 'email_message'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Email / Message
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'checklist'}
+              onClick={() => setActiveTab('checklist')}
+              className={`px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 min-h-[40px] ${
+                activeTab === 'checklist'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Checklist (5 Recommendations)
+            </button>
+          </div>
+
+          {/* TAB 1: FIT SCORE */}
+          {activeTab === 'fit_score' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* Score & Rubric Breakdown */}
+                <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
+                  <div className="flex items-baseline justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+                    <div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        Explainable Requirement Alignment
+                      </div>
+                      <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+                        Transparent Rubric Score
+                      </h3>
+                    </div>
+                    <div className="font-display text-4xl font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400">
+                      {report.fitScore.overallScore}
+                      <span className="text-lg text-slate-400 dark:text-slate-500">/100</span>
+                    </div>
+                  </div>
+
+                  {/* Weighted Breakdown Bars */}
+                  <div className="space-y-3 text-xs">
+                    <div>
+                      <div className="flex justify-between mb-1 font-medium">
+                        <span>Required Skills Alignment</span>
+                        <span className="font-mono tabular-nums">
+                          {report.fitScore.scoreBreakdown.requiredSkillsScore} / 45 pts
+                        </span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full bg-blue-600 dark:bg-blue-500"
+                          style={{
+                            width: `${Math.min(100, (report.fitScore.scoreBreakdown.requiredSkillsScore / 45) * 100)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between mb-1 font-medium">
+                        <span>Projects & Practical Experience Depth</span>
+                        <span className="font-mono tabular-nums">
+                          {report.fitScore.scoreBreakdown.projectsAndExperienceScore} / 25 pts
+                        </span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full bg-blue-600 dark:bg-blue-500"
+                          style={{
+                            width: `${Math.min(100, (report.fitScore.scoreBreakdown.projectsAndExperienceScore / 25) * 100)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between mb-1 font-medium">
+                        <span>Preferred Skills Alignment</span>
+                        <span className="font-mono tabular-nums">
+                          {report.fitScore.scoreBreakdown.preferredSkillsScore} / 15 pts
+                        </span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full bg-blue-600 dark:bg-blue-500"
+                          style={{
+                            width: `${Math.min(100, (report.fitScore.scoreBreakdown.preferredSkillsScore / 15) * 100)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between mb-1 font-medium">
+                        <span>Education & Foundations</span>
+                        <span className="font-mono tabular-nums">
+                          {report.fitScore.scoreBreakdown.educationAndFoundationsScore} / 15 pts
+                        </span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full bg-blue-600 dark:bg-blue-500"
+                          style={{
+                            width: `${Math.min(100, (report.fitScore.scoreBreakdown.educationAndFoundationsScore / 15) * 100)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pt-2 border-t border-slate-200 dark:border-slate-800">
+                    {report.fitScore.scoreExplanation}
+                  </p>
+
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                    <strong>Methodology Notice:</strong> {report.fitScore.disclaimer}
+                  </div>
+                </div>
+
+                {/* Strengths & Gaps */}
+                <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="space-y-3">
+                      <h3 className="font-display text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                        Verified Candidate Strengths ({report.fitScore.strengths.length})
+                      </h3>
+                      <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-300">
+                        {report.fitScore.strengths.map((str, i) => (
+                          <li key={i} className="leading-relaxed border-b border-slate-100 dark:border-slate-800/70 pb-2">
+                            {str}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="space-y-3">
+                      <h3 className="font-display text-sm font-semibold text-amber-700 dark:text-amber-400">
+                        Genuine Requirement Gaps ({report.fitScore.gaps.length})
+                      </h3>
+                      <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-300">
+                        {report.fitScore.gaps.map((gap, i) => (
+                          <li key={i} className="leading-relaxed border-b border-slate-100 dark:border-slate-800/70 pb-2">
+                            {gap}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+
+                  {/* Skill Evidence Matrix */}
+                  <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+                    <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      Skill-by-Skill Evidence Audit (Keywords vs. Demonstrated Experience)
+                    </h3>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                      {/* Matched */}
+                      <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                        <div className="font-semibold text-emerald-700 dark:text-emerald-400">
+                          Matched Skills ({report.fitScore.matchedSkills.length})
+                        </div>
+                        {report.fitScore.matchedSkills.length === 0 ? (
+                          <p className="text-slate-400">None detected</p>
+                        ) : (
+                          <ul className="space-y-2">
+                            {report.fitScore.matchedSkills.map((item, i) => (
+                              <li key={i} className="space-y-0.5 border-b border-slate-200/70 dark:border-slate-800 pb-2 last:border-0">
+                                <div className="font-semibold text-slate-900 dark:text-slate-100">{item.skill}</div>
+                                <div className="text-slate-600 dark:text-slate-400 text-[11px]">{item.rationale}</div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+
+                      {/* Partially Matched */}
+                      <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                        <div className="font-semibold text-amber-700 dark:text-amber-400">
+                          Partially Matched ({report.fitScore.partiallyMatchedSkills.length})
+                        </div>
+                        {report.fitScore.partiallyMatchedSkills.length === 0 ? (
+                          <p className="text-slate-400">None detected</p>
+                        ) : (
+                          <ul className="space-y-2">
+                            {report.fitScore.partiallyMatchedSkills.map((item, i) => (
+                              <li key={i} className="space-y-0.5 border-b border-slate-200/70 dark:border-slate-800 pb-2 last:border-0">
+                                <div className="font-semibold text-slate-900 dark:text-slate-100">{item.skill}</div>
+                                <div className="text-slate-600 dark:text-slate-400 text-[11px]">{item.rationale}</div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+
+                      {/* Missing */}
+                      <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                        <div className="font-semibold text-red-700 dark:text-red-400">
+                          Missing Skills ({report.fitScore.missingSkills.length})
+                        </div>
+                        {report.fitScore.missingSkills.length === 0 ? (
+                          <p className="text-slate-400">None detected</p>
+                        ) : (
+                          <ul className="space-y-2">
+                            {report.fitScore.missingSkills.map((item, i) => (
+                              <li key={i} className="space-y-0.5 border-b border-slate-200/70 dark:border-slate-800 pb-2 last:border-0">
+                                <div className="font-semibold text-slate-900 dark:text-slate-100">{item.skill}</div>
+                                <div className="text-slate-600 dark:text-slate-400 text-[11px]">{item.rationale}</div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: TAILORED BULLETS (With VERIFIED badges, Expandable Evidence, Critic Scores, Copy) */}
+          {activeTab === 'tailored_bullets' && (
+            <div className="space-y-6">
+              {/* Critic Before/After Impact Banner */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+                  <div>
+                    <div className="text-xs text-blue-600 dark:text-blue-400 font-medium">
+                      Agent H (Critic) + Agent G (Pass 2 Post-Critic Re-Verification)
+                    </div>
+                    <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+                      Evidence-Verified CV Bullets & Critic Quality Audit
+                    </h3>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-6 font-mono text-xs tabular-nums">
+                    <div>
+                      <span className="text-slate-500 dark:text-slate-400 block">Critic Relevance</span>
+                      <span className="text-base font-bold text-slate-900 dark:text-slate-100">
+                        {report.criticEvaluation.relevanceScoreBefore} →{' '}
+                        <span className="text-emerald-600 dark:text-emerald-400">
+                          {report.criticEvaluation.relevanceScoreAfter}/100
+                        </span>
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 dark:text-slate-400 block">Critic Clarity</span>
+                      <span className="text-base font-bold text-slate-900 dark:text-slate-100">
+                        {report.criticEvaluation.clarityScoreBefore} →{' '}
+                        <span className="text-emerald-600 dark:text-emerald-400">
+                          {report.criticEvaluation.clarityScoreAfter}/100
+                        </span>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopyText(
+                          'all_bullets',
+                          report.finalVerification.bullets
+                            .filter((b) => b.status !== 'REMOVED')
+                            .map((b) => `• ${b.finalBulletText}`)
+                            .join('\n')
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-sans font-medium transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+                    >
+                      {copiedId === 'all_bullets' ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Copied All Bullets</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copy All Verified Bullets</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200 block mb-1">
+                      Weaknesses Identified by Critic (Before Revision):
+                    </span>
+                    <ul className="list-disc list-inside space-y-1 text-slate-600 dark:text-slate-400">
+                      {report.criticEvaluation.weaknessesIdentified.map((w, i) => (
+                        <li key={i}>{w}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200 block mb-1">
+                      Single-Pass Revision & Final Verification Summary:
+                    </span>
+                    <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                      {report.criticEvaluation.revisionSummary}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowPassComparison(!showPassComparison)}
+                      className="mt-2 text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                    >
+                      {showPassComparison
+                        ? 'Hide Pass 1 (Pre-Critic) vs. Pass 2 (Post-Critic) Comparison'
+                        : 'Compare Pass 1 (Pre-Critic) vs. Pass 2 (Post-Critic) Verification →'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Final Verified Bullets List */}
+              <div className="space-y-4">
+                {report.finalVerification.bullets.map((bullet: VerifiedBullet, idx: number) => {
+                  const isExpanded = Boolean(expandedEvidenceIds[bullet.id]);
+                  const pass1Match = report.initialVerification.bullets[idx];
+
+                  return (
+                    <div
+                      key={bullet.id}
+                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                            0{idx + 1}
+                          </span>
+                          {bullet.status === 'VERIFIED' && (
+                            <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>VERIFIED AGAINST CV</span>
+                            </span>
+                          )}
+                          {bullet.status === 'REWRITTEN' && (
+                            <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-400">
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              <span>AUTO-REWRITTEN TO CV EVIDENCE & VERIFIED</span>
+                            </span>
+                          )}
+                          {bullet.status === 'REMOVED' && (
+                            <span className="inline-flex items-center gap-1 font-semibold text-red-700 dark:text-red-400">
+                              <AlertTriangle className="w-3.5 h-3.5" />
+                              <span>UNSUPPORTED CLAIM REMOVED</span>
+                            </span>
+                          )}
+                          <span aria-hidden="true" className="text-slate-400">·</span>
+                          <span className="text-slate-600 dark:text-slate-400">
+                            Target Requirement: <strong className="text-slate-800 dark:text-slate-200">{bullet.targetRequirement}</strong>
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {bullet.status !== 'REMOVED' && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopyText(bullet.id, bullet.finalBulletText)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors whitespace-nowrap shrink-0"
+                            >
+                              {copiedId === bullet.id ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span>Copied</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5" />
+                                  <span>Copy Bullet</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => toggleEvidence(bullet.id)}
+                            aria-expanded={isExpanded}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-blue-600 dark:text-blue-400 transition-colors whitespace-nowrap shrink-0"
+                          >
+                            <span>{isExpanded ? 'Hide CV Evidence' : 'Inspect CV Evidence'}</span>
+                            {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      {bullet.status === 'REMOVED' ? (
+                        <div className="text-sm text-red-700 dark:text-red-400 line-through">
+                          {bullet.originalBulletText}
+                        </div>
+                      ) : (
+                        <p className="text-sm sm:text-base font-medium text-slate-900 dark:text-slate-100 leading-relaxed">
+                          • {bullet.finalBulletText}
+                        </p>
+                      )}
+
+                      {/* Expandable Verbatim CV Evidence Panel */}
+                      {isExpanded && (
+                        <div className="mt-3 p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+                          <div className="font-semibold text-slate-800 dark:text-slate-200">
+                            Exact Supporting Line(s) from Original CV:
+                          </div>
+                          {bullet.supportingCvLines.length > 0 ? (
+                            <ul className="space-y-1.5 font-mono text-slate-700 dark:text-slate-300">
+                              {bullet.supportingCvLines.map((line, lIdx) => (
+                                <li
+                                  key={lIdx}
+                                  className="p-2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+                                >
+                                  &quot;{line}&quot;
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-red-600 dark:text-red-400">
+                              No verbatim supporting line found in original CV.
+                            </p>
+                          )}
+
+                          {bullet.unsupportedClaimsFound.length > 0 && (
+                            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-amber-800 dark:text-amber-300">
+                              <strong>Unsupported Claims Auto-Corrected:</strong>{' '}
+                              {bullet.unsupportedClaimsFound.join('; ')}
+                            </div>
+                          )}
+
+                          <div className="text-slate-500 dark:text-slate-400">
+                            <strong>Verifier Audit Note:</strong> {bullet.verificationNote}
+                          </div>
+
+                          {showPassComparison && pass1Match && (
+                            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 space-y-1">
+                              <div>
+                                <strong>Pass 1 (Pre-Critic Verified Draft):</strong> {pass1Match.finalBulletText}
+                              </div>
+                              <div>
+                                <strong>Pass 2 (Post-Critic Final Verified):</strong> {bullet.finalBulletText}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: EMAIL / LINKEDIN MESSAGE */}
+          {activeTab === 'email_message' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Personalized Application Email */}
+              <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-4">
+                  <div>
+                    <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400 font-semibold">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>
+                        {report.finalVerification.communication.status === 'VERIFIED'
+                          ? 'VERIFIED APPLICATION EMAIL'
+                          : 'AUTO-SANITIZED & VERIFIED APPLICATION EMAIL'}
+                      </span>
+                    </div>
+                    <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
+                      Personalized Internship Application Email
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCopyText(
+                        'email_copy',
+                        `Subject: ${report.finalVerification.communication.emailSubject}\n\n${report.finalVerification.communication.finalEmailBody}`
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+                  >
+                    {copiedId === 'email_copy' ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Copied Email</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy Email</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="space-y-3 text-sm">
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block">
+                      Subject Line
+                    </span>
+                    <span className="font-medium text-slate-900 dark:text-slate-100">
+                      {report.finalVerification.communication.emailSubject}
+                    </span>
+                  </div>
+
+                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 whitespace-pre-line text-slate-800 dark:text-slate-200 leading-relaxed">
+                    {report.finalVerification.communication.finalEmailBody}
+                  </div>
+                </div>
+              </div>
+
+              {/* LinkedIn Message & Supporting Evidence */}
+              <div className="lg:col-span-5 space-y-6">
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+                    <div>
+                      <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                        VERIFIED LINKEDIN NOTE
+                      </div>
+                      <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                        Concise Recruiter / Engineering Outreach
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopyText(
+                          'linkedin_copy',
+                          report.finalVerification.communication.finalLinkedinMessage
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0 min-h-[36px]"
+                    >
+                      {copiedId === 'linkedin_copy' ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copy Note</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-line">
+                    {report.finalVerification.communication.finalLinkedinMessage}
+                  </div>
+                </div>
+
+                {/* Verbatim CV Evidence for Outreach */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-3 text-xs">
+                  <h4 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Outreach Verification Audit
+                  </h4>
+                  <p className="text-slate-600 dark:text-slate-400">
+                    {report.finalVerification.communication.verificationNote}
+                  </p>
+                  <div className="space-y-1.5 pt-2">
+                    <div className="font-semibold text-slate-700 dark:text-slate-300">
+                      Supporting Verbatim CV Lines:
+                    </div>
+                    {report.finalVerification.communication.supportingCvLines.map((line, i) => (
+                      <div
+                        key={i}
+                        className="p-2 rounded bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-slate-700 dark:text-slate-300"
+                      >
+                        &quot;{line}&quot;
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: CHECKLIST (EXACTLY 5 IMPROVEMENT RECOMMENDATIONS) */}
+          {activeTab === 'checklist' && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+                <div>
+                  <div className="text-xs text-blue-600 dark:text-blue-400 font-medium">
+                    Agent F (Improvement Advisor) · Gap-Grounded Action Plan
+                  </div>
+                  <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+                    Five Concrete Improvement Recommendations
+                  </h3>
+                </div>
+                <div className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                  {Object.values(checkedRecommendations).filter(Boolean).length} / {report.improvements.length} completed
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                {report.improvements.map((rec, idx) => {
+                  const isChecked = Boolean(checkedRecommendations[rec.id]);
+                  return (
+                    <div
+                      key={rec.id}
+                      onClick={() =>
+                        setCheckedRecommendations((prev) => ({
+                          ...prev,
+                          [rec.id]: !prev[rec.id],
+                        }))
+                      }
+                      role="checkbox"
+                      aria-checked={isChecked}
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setCheckedRecommendations((prev) => ({
+                            ...prev,
+                            [rec.id]: !prev[rec.id],
+                          }));
+                        }
+                      }}
+                      className={`p-5 rounded-xl border transition-colors cursor-pointer ${
+                        isChecked
+                          ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900'
+                          : 'bg-slate-50/60 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {}}
+                          className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        />
+                        <div className="space-y-2 flex-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                              RECOMMENDATION 0{idx + 1} · PRIORITY: {rec.priority}
+                            </span>
+                            <span className="text-slate-600 dark:text-slate-400">
+                              Addresses Gap: <strong className="text-slate-900 dark:text-slate-100">{rec.gapAddressed}</strong>
+                            </span>
+                          </div>
+                          <h4
+                            className={`font-display text-base font-semibold ${
+                              isChecked
+                                ? 'line-through text-slate-500 dark:text-slate-500'
+                                : 'text-slate-900 dark:text-slate-100'
+                            }`}
+                          >
+                            {rec.recommendation}
+                          </h4>
+                          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            <strong className="text-slate-800 dark:text-slate-200">Concrete Action:</strong>{' '}
+                            {rec.concreteAction}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+};

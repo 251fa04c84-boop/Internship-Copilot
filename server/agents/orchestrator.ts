@@ -1,0 +1,407 @@
+import { GoogleGenAI, Schema, ThinkingLevel } from '@google/genai';
+import {
+  AgentId,
+  AgentTimelineEvent,
+  CVExtractionResult,
+  JobAnalysisResult,
+  FitScoreResult,
+  TailoredBulletDraft,
+  CommunicationDraft,
+  ImprovementRecommendation,
+  VerificationPassResult,
+  CriticEvaluationResult,
+  FullAnalysisReport,
+} from '../../src/types/internpilot';
+import {
+  cvExtractorSchema,
+  jobAnalystSchema,
+  fitScorerSchema,
+  resumeWriterSchema,
+  communicationWriterSchema,
+  improvementAdvisorSchema,
+  independentVerifierSchema,
+  criticSchema,
+  parseAndValidateJson,
+  validateCVExtractionRuntime,
+  validateJobAnalysisRuntime,
+  validateFitScoreRuntime,
+  validateResumeBulletsRuntime,
+  validateCommunicationRuntime,
+  validateImprovementsRuntime,
+  enforceDeterministicVerificationGate,
+  validateCriticRuntime,
+} from './schemas';
+
+export const MODEL_NAME = 'gemini-4-hydrogen';
+
+export interface StructuredLLMGenerator {
+  generateJson<T>(params: {
+    agentId: AgentId;
+    agentName: string;
+    systemInstruction: string;
+    prompt: string;
+    schema: Schema;
+    validator: (raw: unknown) => T;
+  }): Promise<T>;
+}
+
+/**
+ * Exponential backoff with non-zero floor jitter for resilient Gemini calls
+ * (learned from PriyamKeshri/Resume-ATS-Tracking llm_retry.py).
+ */
+async function withBoundedRetry<T>(fn: () => Promise<T>, maxAttempts = 2): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      const msg = String((err as Error)?.message || err);
+      const isRetryable =
+        msg.includes('503') ||
+        msg.includes('UNAVAILABLE') ||
+        msg.includes('429') ||
+        msg.includes('RESOURCE_EXHAUSTED') ||
+        msg.includes('malformed JSON');
+      if (!isRetryable || attempt === maxAttempts) {
+        throw err;
+      }
+      const delayMs = 450 * attempt + Math.floor(Math.random() * 250);
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+  throw lastError;
+}
+
+export function createGeminiStructuredGenerator(apiKey?: string): StructuredLLMGenerator {
+  const resolvedKey = (apiKey ?? process.env.GEMINI_API_KEY ?? '').trim();
+  if (!resolvedKey || resolvedKey === 'MY_GEMINI_API_KEY') {
+    throw new Error(
+      'GEMINI_API_KEY is not configured. Please check or select your API key in the Settings > Secrets panel.'
+    );
+  }
+
+  const ai = new GoogleGenAI({
+    apiKey: resolvedKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+
+  return {
+    async generateJson<T>({
+      agentName,
+      systemInstruction,
+      prompt,
+      schema,
+      validator,
+    }: {
+      agentId: AgentId;
+      agentName: string;
+      systemInstruction: string;
+      prompt: string;
+      schema: Schema;
+      validator: (raw: unknown) => T;
+    }): Promise<T> {
+      return withBoundedRetry(async () => {
+        const response = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: schema,
+            thinkingConfig: {
+              thinkingLevel: ThinkingLevel.LOW,
+            },
+          },
+        });
+        const parsed = parseAndValidateJson<unknown>(response.text, agentName);
+        return validator(parsed);
+      });
+    },
+  };
+}
+
+export type TimelineUpdateCallback = (event: AgentTimelineEvent, fullTimeline: AgentTimelineEvent[]) => void;
+
+export const INITIAL_TIMELINE_STEPS: AgentTimelineEvent[] = [
+  { agentId: 'cv_extractor', agentCode: 'Agent A', agentName: 'CV Extractor', status: 'pending' },
+  { agentId: 'job_analyst', agentCode: 'Agent B', agentName: 'Job Analyst', status: 'pending' },
+  { agentId: 'fit_scorer', agentCode: 'Agent C', agentName: 'Fit Scorer', status: 'pending' },
+  { agentId: 'resume_writer', agentCode: 'Agent D', agentName: 'Resume Writer', status: 'pending' },
+  { agentId: 'communication_writer', agentCode: 'Agent E', agentName: 'Communication Writer', status: 'pending' },
+  { agentId: 'improvement_advisor', agentCode: 'Agent F', agentName: 'Improvement Advisor', status: 'pending' },
+  {
+    agentId: 'independent_verifier_initial',
+    agentCode: 'Agent G (Pass 1)',
+    agentName: 'Independent Verifier — Initial Audit',
+    status: 'pending',
+  },
+  { agentId: 'critic', agentCode: 'Agent H', agentName: 'Critic & Single-Pass Reviser', status: 'pending' },
+  {
+    agentId: 'independent_verifier_final',
+    agentCode: 'Agent G (Pass 2)',
+    agentName: 'Independent Verifier — Post-Critic Final Audit',
+    status: 'pending',
+  },
+];
+
+/**
+ * Executes the complete 8-Agent (9-step including Post-Critic Verification) InternPilot AI pipeline.
+ */
+export async function runInternPilotPipeline(params: {
+  cvText: string;
+  jobDescriptionText: string;
+  generator: StructuredLLMGenerator;
+  onTimelineUpdate?: TimelineUpdateCallback;
+}): Promise<FullAnalysisReport> {
+  const { cvText, jobDescriptionText, generator, onTimelineUpdate } = params;
+  const timeline: AgentTimelineEvent[] = INITIAL_TIMELINE_STEPS.map((s) => ({ ...s }));
+
+  const updateStep = (
+    agentId: AgentId,
+    status: AgentTimelineEvent['status'],
+    summary?: string,
+    durationMs?: number
+  ) => {
+    const idx = timeline.findIndex((t) => t.agentId === agentId);
+    if (idx !== -1) {
+      timeline[idx] = {
+        ...timeline[idx],
+        status,
+        summary: summary ?? timeline[idx].summary,
+        durationMs: durationMs ?? timeline[idx].durationMs,
+      };
+      if (onTimelineUpdate) {
+        onTimelineUpdate(timeline[idx], [...timeline]);
+      }
+    }
+  };
+
+  async function runStep<T>(
+    agentId: AgentId,
+    runner: () => Promise<{ result: T; summary: string }>
+  ): Promise<T> {
+    const start = Date.now();
+    updateStep(agentId, 'running', 'Executing structured analysis...');
+    try {
+      const { result, summary } = await runner();
+      updateStep(agentId, 'completed', summary, Date.now() - start);
+      return result;
+    } catch (err) {
+      updateStep(agentId, 'failed', (err as Error).message, Date.now() - start);
+      throw err;
+    }
+  }
+
+  // PHASE 1: Agent A (CV Extractor) & Agent B (Job Analyst) in parallel
+  const [cvExtraction, jobAnalysis] = await Promise.all([
+    runStep<CVExtractionResult>('cv_extractor', async () => {
+      const result = await generator.generateJson({
+        agentId: 'cv_extractor',
+        agentName: 'Agent A: CV Extractor',
+        systemInstruction:
+          'You are Agent A (CV Extractor) of InternPilot AI. Extract skills, education, projects, experience, certifications, and achievements from the CV. Every extracted claim MUST include the exact verbatim supporting line from the CV. Do not infer or invent any skill not written in the CV.',
+        prompt: `Extract structured CV evidence from the following CV text:\n\n--- ORIGINAL CV START ---\n${cvText}\n--- ORIGINAL CV END ---`,
+        schema: cvExtractorSchema,
+        validator: validateCVExtractionRuntime,
+      });
+      return {
+        result,
+        summary: `Extracted ${result.skills.length} skills, ${result.projects.length} projects, and ${result.experience.length} experience entries with verbatim CV quotes.`,
+      };
+    }),
+    runStep<JobAnalysisResult>('job_analyst', async () => {
+      const result = await generator.generateJson({
+        agentId: 'job_analyst',
+        agentName: 'Agent B: Job Analyst',
+        systemInstruction:
+          'You are Agent B (Job Analyst) of InternPilot AI. Extract required skills, preferred skills, education requirements, experience requirements, key responsibilities, and technical keywords from the internship job description.',
+        prompt: `Analyze the following internship job description:\n\n--- JOB DESCRIPTION START ---\n${jobDescriptionText}\n--- JOB DESCRIPTION END ---`,
+        schema: jobAnalystSchema,
+        validator: validateJobAnalysisRuntime,
+      });
+      return {
+        result,
+        summary: `Identified ${result.requiredSkills.length} required skills and ${result.preferredSkills.length} preferred skills for ${result.roleTitle} at ${result.companyName}.`,
+      };
+    }),
+  ]);
+
+  // PHASE 2: Agent C (Fit Scorer)
+  const fitScore = await runStep<FitScoreResult>('fit_scorer', async () => {
+    const result = await generator.generateJson({
+      agentId: 'fit_scorer',
+      agentName: 'Agent C: Fit Scorer',
+      systemInstruction: `You are Agent C (Fit Scorer) of InternPilot AI.
+Calculate an explainable, transparent 0-100 rubric score comparing the extracted CV evidence against the job requirements:
+- Required Skills Alignment: 0 to 45 points
+- Preferred Skills Alignment: 0 to 15 points
+- Projects & Practical Experience Depth: 0 to 25 points
+- Education & Technical Foundations: 0 to 15 points
+RULES:
+1. Do NOT treat a bare keyword in a skills list as full proof of deep experience; if a skill is only listed as a keyword without project/experience usage, classify it as PARTIAL or note the nuance.
+2. Never present the score as hiring probability.
+3. Attach exact supporting CV lines for matched and partially matched skills.`,
+      prompt: `Extracted CV Evidence:\n${JSON.stringify(cvExtraction, null, 2)}\n\nExtracted Job Requirements:\n${JSON.stringify(jobAnalysis, null, 2)}\n\nOriginal CV Text:\n${cvText}`,
+      schema: fitScorerSchema,
+      validator: validateFitScoreRuntime,
+    });
+    return {
+      result,
+      summary: `Calculated ${result.overallScore}/100 rubric alignment (${result.matchedSkills.length} matched, ${result.partiallyMatchedSkills.length} partial, ${result.missingSkills.length} missing).`,
+    };
+  });
+
+  // PHASE 3: Agent D (Resume Writer), Agent E (Communication Writer), Agent F (Improvement Advisor) in parallel
+  const [initialBullets, initialCommunication, improvements] = await Promise.all([
+    runStep<TailoredBulletDraft[]>('resume_writer', async () => {
+      const result = await generator.generateJson({
+        agentId: 'resume_writer',
+        agentName: 'Agent D: Resume Writer',
+        systemInstruction: `You are Agent D (Resume Writer) of InternPilot AI.
+Generate between 4 and 6 tailored CV bullets that highlight how the candidate's verified projects and internship experience align with the target job description.
+STRICT ANTI-HALLUCINATION RULES:
+1. Use ONLY facts, technologies, and numbers explicitly present in the original CV.
+2. NEVER invent metrics, percentages, team sizes, latency numbers, or technologies from the job description that are not in the CV.
+3. For every bullet, include the exact verbatim line from the original CV in "claimedEvidenceLine".`,
+        prompt: `Original CV:\n${cvText}\n\nExtracted CV Evidence:\n${JSON.stringify(cvExtraction, null, 2)}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}`,
+        schema: resumeWriterSchema,
+        validator: validateResumeBulletsRuntime,
+      });
+      return {
+        result,
+        summary: `Drafted ${result.length} evidence-linked CV bullets mapped to core role requirements.`,
+      };
+    }),
+    runStep<CommunicationDraft>('communication_writer', async () => {
+      const result = await generator.generateJson({
+        agentId: 'communication_writer',
+        agentName: 'Agent E: Communication Writer',
+        systemInstruction: `You are Agent E (Communication Writer) of InternPilot AI.
+Generate a personalized internship application email and a concise LinkedIn message for ${jobAnalysis.roleTitle} at ${jobAnalysis.companyName}.
+STRICT RULES:
+1. NEVER invent recruiter names (use "Hiring Team at ${jobAnalysis.companyName}" if no name is in the job description).
+2. NEVER invent prior relationships, mutual connections, or unverified qualifications.
+3. Reference only authentic projects, degree details, and achievements from the candidate's CV.
+4. Provide exact supporting CV lines in "claimedEvidenceLines".`,
+        prompt: `Original CV:\n${cvText}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}\n\nFit Strengths:\n${JSON.stringify(fitScore.strengths)}`,
+        schema: communicationWriterSchema,
+        validator: validateCommunicationRuntime,
+      });
+      return {
+        result,
+        summary: `Generated application email and LinkedIn outreach grounded in ${result.claimedEvidenceLines.length} CV evidence lines.`,
+      };
+    }),
+    runStep<ImprovementRecommendation[]>('improvement_advisor', async () => {
+      const result = await generator.generateJson({
+        agentId: 'improvement_advisor',
+        agentName: 'Agent F: Improvement Advisor',
+        systemInstruction: `You are Agent F (Improvement Advisor) of InternPilot AI.
+Generate EXACTLY FIVE (5) actionable, concrete recommendations for the candidate based on genuine skill and experience gaps identified between their CV and the target internship job description.
+Each recommendation must name the specific gap addressed and prescribe a concrete project, test suite, or portfolio evidence step.`,
+        prompt: `Fit Score & Gaps:\n${JSON.stringify({ missingSkills: fitScore.missingSkills, partiallyMatchedSkills: fitScore.partiallyMatchedSkills, gaps: fitScore.gaps }, null, 2)}\n\nCV Summary:\n${JSON.stringify(cvExtraction, null, 2)}\n\nJob Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}`,
+        schema: improvementAdvisorSchema,
+        validator: validateImprovementsRuntime,
+      });
+      return {
+        result,
+        summary: `Generated exactly 5 prioritized gap-closure recommendations.`,
+      };
+    }),
+  ]);
+
+  // PHASE 4: Agent G — Pass 1 (Independent Verifier)
+  const initialVerification = await runStep<VerificationPassResult>('independent_verifier_initial', async () => {
+    const result = await generator.generateJson({
+      agentId: 'independent_verifier_initial',
+      agentName: 'Agent G: Independent Verifier (Pass 1)',
+      systemInstruction: `You are Agent G (Independent Verifier) of InternPilot AI.
+Your sole duty is to audit every factual claim in the generated CV bullets and outreach messages against the ORIGINAL CV text.
+RULES:
+1. For each bullet and message, return the exact verbatim supporting line(s) copied directly from the original CV.
+2. Do NOT treat a bare keyword in a skills list as proof of hands-on experience.
+3. If a bullet or message contains ANY unsupported technology, exaggerated role, or invented metric not in the original CV, mark its status as "REWRITTEN" (and rewrite it to state ONLY verified CV facts) or "REMOVED" if it has no CV basis.
+4. If every claim in the bullet is 100% supported by the original CV, mark status as "VERIFIED".`,
+      prompt: `--- ORIGINAL CV (GROUND TRUTH) ---\n${cvText}\n\n--- GENERATED BULLETS TO AUDIT ---\n${JSON.stringify(initialBullets, null, 2)}\n\n--- GENERATED COMMUNICATION TO AUDIT ---\n${JSON.stringify(initialCommunication, null, 2)}`,
+      schema: independentVerifierSchema,
+      validator: (raw) => enforceDeterministicVerificationGate(raw, cvText, 1),
+    });
+    return {
+      result,
+      summary: `Audited ${result.totalClaimsChecked} items: ${result.verifiedClaimsCount} verified, ${result.rewrittenOrRemovedCount} rewritten/corrected.`,
+    };
+  });
+
+  // PHASE 5: Agent H (Critic — Single Revision Pass)
+  const criticEvaluation = await runStep<CriticEvaluationResult>('critic', async () => {
+    const activeBullets = initialVerification.bullets
+      .filter((b) => b.status !== 'REMOVED')
+      .map((b) => ({
+        id: b.id,
+        bulletText: b.finalBulletText,
+        targetRequirement: b.targetRequirement,
+        claimedEvidenceLine: b.supportingCvLines[0] || '',
+      }));
+
+    const verifiedComm: CommunicationDraft = {
+      emailSubject: initialVerification.communication.emailSubject,
+      emailBody: initialVerification.communication.finalEmailBody,
+      linkedinMessage: initialVerification.communication.finalLinkedinMessage,
+      claimedEvidenceLines: initialVerification.communication.supportingCvLines,
+    };
+
+    const result = await generator.generateJson({
+      agentId: 'critic',
+      agentName: 'Agent H: Critic',
+      systemInstruction: `You are Agent H (Critic) of InternPilot AI.
+Evaluate the verified CV bullets and application messages for Relevance (0-100) and Clarity (0-100).
+Identify concrete weaknesses (passive phrasing, buried metrics, wordiness, or weak alignment with job responsibilities).
+Revise the bullets and communication ONCE to improve relevance and clarity.
+CRITICAL CONSTRAINT: You are STRICTLY FORBIDDEN from introducing any new facts, technologies, numbers, or achievements not present in the original CV. Every revised bullet must remain 100% faithful to the original CV lines.`,
+      prompt: `--- ORIGINAL CV (STRICT FACT BOUNDARY) ---\n${cvText}\n\n--- TARGET JOB REQUIREMENTS ---\n${JSON.stringify(jobAnalysis, null, 2)}\n\n--- PASS-1 VERIFIED BULLETS ---\n${JSON.stringify(activeBullets, null, 2)}\n\n--- PASS-1 VERIFIED COMMUNICATION ---\n${JSON.stringify(verifiedComm, null, 2)}`,
+      schema: criticSchema,
+      validator: validateCriticRuntime,
+    });
+    return {
+      result,
+      summary: `Relevance improved ${result.relevanceScoreBefore} → ${result.relevanceScoreAfter}; Clarity improved ${result.clarityScoreBefore} → ${result.clarityScoreAfter}.`,
+    };
+  });
+
+  // PHASE 6: Agent G — Pass 2 (Post-Critic Final Verification)
+  const finalVerification = await runStep<VerificationPassResult>('independent_verifier_final', async () => {
+    const result = await generator.generateJson({
+      agentId: 'independent_verifier_final',
+      agentName: 'Agent G: Independent Verifier (Pass 2 — Post-Critic)',
+      systemInstruction: `You are Agent G (Independent Verifier — Pass 2) of InternPilot AI.
+Audit the Critic-revised CV bullets and outreach messages against the ORIGINAL CV text to guarantee the Critic did not introduce any new unverified facts, numbers, or skills during stylistic revision.
+Return exact verbatim supporting CV lines for every item. Automatically rewrite or remove any claim that drifted from the original CV.`,
+      prompt: `--- ORIGINAL CV (GROUND TRUTH) ---\n${cvText}\n\n--- CRITIC-REVISED BULLETS TO AUDIT ---\n${JSON.stringify(criticEvaluation.revisedBullets, null, 2)}\n\n--- CRITIC-REVISED COMMUNICATION TO AUDIT ---\n${JSON.stringify(criticEvaluation.revisedCommunication, null, 2)}`,
+      schema: independentVerifierSchema,
+      validator: (raw) => enforceDeterministicVerificationGate(raw, cvText, 2),
+    });
+    return {
+      result,
+      summary: `Final post-critic verification complete: ${result.verifiedClaimsCount} verified, ${result.rewrittenOrRemovedCount} auto-corrected.`,
+    };
+  });
+
+  return {
+    cvExtraction,
+    jobAnalysis,
+    fitScore,
+    initialBullets,
+    initialCommunication,
+    improvements,
+    initialVerification,
+    criticEvaluation,
+    finalVerification,
+    timeline,
+    generatedAt: new Date().toISOString(),
+  };
+}

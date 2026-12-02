@@ -1,0 +1,375 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useEffect, useState } from 'react';
+import {
+  AgentTimelineEvent,
+  ApplicationStatus,
+  FullAnalysisReport,
+  TrackedApplication,
+} from './types/internpilot';
+import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT } from './data/sampleData';
+import {
+  addTrackedApplication,
+  deleteTrackedApplication,
+  loadTrackedApplications,
+  resetCorruptedTrackerStorage,
+  updateTrackedApplicationStatus,
+} from './utils/trackerStorage';
+import { HomeView } from './components/HomeView';
+import { AnalyzeView } from './components/AnalyzeView';
+import { TrackerView } from './components/TrackerView';
+import { AboutView } from './components/AboutView';
+
+type ScreenId = 'home' | 'analyze' | 'tracker' | 'about';
+
+const DEFAULT_TIMELINE: AgentTimelineEvent[] = [
+  { agentId: 'cv_extractor', agentCode: 'Agent A', agentName: 'CV Extractor', status: 'pending' },
+  { agentId: 'job_analyst', agentCode: 'Agent B', agentName: 'Job Analyst', status: 'pending' },
+  { agentId: 'fit_scorer', agentCode: 'Agent C', agentName: 'Fit Scorer', status: 'pending' },
+  { agentId: 'resume_writer', agentCode: 'Agent D', agentName: 'Resume Writer', status: 'pending' },
+  { agentId: 'communication_writer', agentCode: 'Agent E', agentName: 'Communication Writer', status: 'pending' },
+  { agentId: 'improvement_advisor', agentCode: 'Agent F', agentName: 'Improvement Advisor', status: 'pending' },
+  {
+    agentId: 'independent_verifier_initial',
+    agentCode: 'Agent G (Pass 1)',
+    agentName: 'Independent Verifier — Initial Audit',
+    status: 'pending',
+  },
+  { agentId: 'critic', agentCode: 'Agent H', agentName: 'Critic & Single-Pass Reviser', status: 'pending' },
+  {
+    agentId: 'independent_verifier_final',
+    agentCode: 'Agent G (Pass 2)',
+    agentName: 'Independent Verifier — Post-Critic Final Audit',
+    status: 'pending',
+  },
+];
+
+export default function App() {
+  const [activeScreen, setActiveScreen] = useState<ScreenId>('home');
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem('internpilot_theme');
+      if (saved === 'dark' || saved === 'light') return saved === 'dark';
+    }
+    return false;
+  });
+
+  // Analyze state
+  const [cvText, setCvText] = useState<string>(SAMPLE_CV_TEXT);
+  const [jobDescriptionText, setJobDescriptionText] = useState<string>(SAMPLE_JOB_DESCRIPTION_TEXT);
+  const [isSampleLoaded, setIsSampleLoaded] = useState<boolean>(true);
+  const [timeline, setTimeline] = useState<AgentTimelineEvent[]>(DEFAULT_TIMELINE);
+  const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [report, setReport] = useState<FullAnalysisReport | null>(null);
+  const [savedSuccessMessage, setSavedSuccessMessage] = useState<string | null>(null);
+
+  // Tracker state
+  const [trackedApplications, setTrackedApplications] = useState<TrackedApplication[]>([]);
+  const [corruptedStorageError, setCorruptedStorageError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isDark) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      window.localStorage.setItem('internpilot_theme', isDark ? 'dark' : 'light');
+    } catch {
+      // ignore storage errors
+    }
+  }, [isDark]);
+
+  useEffect(() => {
+    const loaded = loadTrackedApplications();
+    setTrackedApplications(loaded.items);
+    setCorruptedStorageError(loaded.corrupted ? loaded.errorMessage || 'Corrupted storage detected.' : null);
+  }, []);
+
+  const handleNavigateAnalyze = (loadSample?: boolean) => {
+    if (loadSample) {
+      setCvText(SAMPLE_CV_TEXT);
+      setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
+      setIsSampleLoaded(true);
+    }
+    setActiveScreen('analyze');
+  };
+
+  const handleRunAnalysis = async () => {
+    setIsRunning(true);
+    setAnalysisError(null);
+    setSavedSuccessMessage(null);
+    setTimeline(
+      DEFAULT_TIMELINE.map((s, idx) => ({
+        ...s,
+        status: idx < 2 ? 'running' : 'pending',
+        summary: idx < 2 ? 'Starting structured extraction...' : undefined,
+        durationMs: undefined,
+      }))
+    );
+
+    try {
+      const response = await fetch('/api/analyze/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cvText,
+          jobDescriptionText,
+        }),
+      });
+
+      if (!response.ok) {
+        let errorPayload: { error?: string } = {};
+        try {
+          errorPayload = await response.json();
+        } catch {
+          // ignore
+        }
+        throw new Error(
+          errorPayload.error || `Server returned status ${response.status}. Please check your inputs and retry.`
+        );
+      }
+
+      if (!response.body) {
+        throw new Error('Streaming response body unavailable.');
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          let eventData: {
+            type: 'timeline' | 'complete' | 'error';
+            timeline?: AgentTimelineEvent[];
+            report?: FullAnalysisReport;
+            error?: string;
+          };
+          try {
+            eventData = JSON.parse(trimmed);
+          } catch {
+            throw new Error('Received malformed JSON stream from analysis server.');
+          }
+
+          if (eventData.type === 'timeline' && Array.isArray(eventData.timeline)) {
+            setTimeline(eventData.timeline);
+          } else if (eventData.type === 'complete' && eventData.report) {
+            setReport(eventData.report);
+            setTimeline(eventData.report.timeline);
+          } else if (eventData.type === 'error') {
+            throw new Error(eventData.error || 'Analysis failed during agent execution.');
+          }
+        }
+      }
+    } catch (err) {
+      const message = (err as Error).message || 'Network or Gemini execution error occurred.';
+      setAnalysisError(message);
+    } finally {
+      setIsRunning(false);
+    }
+  };
+
+  const handleSaveToTracker = (company: string, role: string, score: number, status: ApplicationStatus = 'Saved') => {
+    const updated = addTrackedApplication({ company, role, score, status });
+    setTrackedApplications(updated);
+    setCorruptedStorageError(null);
+    setSavedSuccessMessage(`Saved "${role}" at ${company} to Tracker`);
+  };
+
+  const handleUpdateTrackerStatus = (id: string, status: ApplicationStatus) => {
+    const updated = updateTrackedApplicationStatus(id, status);
+    setTrackedApplications(updated);
+  };
+
+  const handleDeleteTrackerApp = (id: string) => {
+    const updated = deleteTrackedApplication(id);
+    setTrackedApplications(updated);
+  };
+
+  const handleResetCorruptedTracker = () => {
+    resetCorruptedTrackerStorage();
+    setTrackedApplications([]);
+    setCorruptedStorageError(null);
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      {/* Strict 3-Zone Top Bar Contract */}
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-8 px-4 sm:px-8 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
+        {/* Zone 1: Single text element wordmark */}
+        <a
+          href="#home"
+          onClick={(e) => {
+            e.preventDefault();
+            setActiveScreen('home');
+          }}
+          className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0"
+        >
+          InternPilot AI
+        </a>
+
+        {/* Zone 2: 4 concise single-line text navigation links */}
+        <nav aria-label="Primary Navigation" className="flex items-center gap-4 sm:gap-7 text-sm font-medium">
+          <a
+            href="#home"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveScreen('home');
+            }}
+            className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+              activeScreen === 'home'
+                ? 'text-blue-600 dark:text-blue-400 underline underline-offset-8 decoration-2'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            Home
+          </a>
+          <a
+            href="#analyze"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveScreen('analyze');
+            }}
+            className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+              activeScreen === 'analyze'
+                ? 'text-blue-600 dark:text-blue-400 underline underline-offset-8 decoration-2'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            Analyze
+          </a>
+          <a
+            href="#tracker"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveScreen('tracker');
+            }}
+            className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+              activeScreen === 'tracker'
+                ? 'text-blue-600 dark:text-blue-400 underline underline-offset-8 decoration-2'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            Tracker
+          </a>
+          <a
+            href="#about"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveScreen('about');
+            }}
+            className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+              activeScreen === 'about'
+                ? 'text-blue-600 dark:text-blue-400 underline underline-offset-8 decoration-2'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            About
+          </a>
+        </nav>
+
+        {/* Zone 3: 1 primary action */}
+        <div className="flex items-center shrink-0">
+          <button
+            type="button"
+            onClick={() => handleNavigateAnalyze(false)}
+            className="px-4 py-2 text-xs sm:text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+          >
+            New Analysis
+          </button>
+        </div>
+      </header>
+
+      {/* Main Content Container (1440px baseline centered) */}
+      <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-8 pt-6">
+        {activeScreen === 'home' && (
+          <HomeView
+            onNavigateAnalyze={handleNavigateAnalyze}
+            onNavigateAbout={() => setActiveScreen('about')}
+            onNavigateTracker={() => setActiveScreen('tracker')}
+            isDark={isDark}
+            onToggleTheme={() => setIsDark(!isDark)}
+            trackedCount={trackedApplications.length}
+          />
+        )}
+
+        {activeScreen === 'analyze' && (
+          <AnalyzeView
+            cvText={cvText}
+            setCvText={setCvText}
+            jobDescriptionText={jobDescriptionText}
+            setJobDescriptionText={setJobDescriptionText}
+            isSampleLoaded={isSampleLoaded}
+            setIsSampleLoaded={setIsSampleLoaded}
+            timeline={timeline}
+            isRunning={isRunning}
+            error={analysisError}
+            report={report}
+            onRunAnalysis={handleRunAnalysis}
+            onSaveToTracker={(company, role, score) => handleSaveToTracker(company, role, score, 'Saved')}
+            savedSuccessMessage={savedSuccessMessage}
+          />
+        )}
+
+        {activeScreen === 'tracker' && (
+          <TrackerView
+            applications={trackedApplications}
+            corruptedStorageError={corruptedStorageError}
+            onAddApplication={(company, role, score, status) =>
+              handleSaveToTracker(company, role, score, status)
+            }
+            onUpdateStatus={handleUpdateTrackerStatus}
+            onDeleteApplication={handleDeleteTrackerApp}
+            onResetCorruptedStorage={handleResetCorruptedTracker}
+            onNavigateAnalyze={() => setActiveScreen('analyze')}
+          />
+        )}
+
+        {activeScreen === 'about' && (
+          <AboutView onNavigateAnalyze={handleNavigateAnalyze} />
+        )}
+      </main>
+
+      {/* Quiet Footer with Privacy Guarantee & Theme Switcher */}
+      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-6 px-4 sm:px-8 mt-auto">
+        <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
+          <div>
+            InternPilot AI · Your CV stays in your browser and is sent only to Gemini for analysis.
+          </div>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setIsDark(!isDark)}
+              className="hover:text-slate-900 dark:hover:text-slate-100 underline"
+            >
+              Switch to {isDark ? 'Light' : 'Dark'} Mode
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setActiveScreen('about')}
+              className="hover:text-slate-900 dark:hover:text-slate-100 underline"
+            >
+              Verification & Privacy Methodology
+            </button>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

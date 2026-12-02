@@ -1,0 +1,198 @@
+import { ApplicationStatus, TrackedApplication } from '../types/internpilot';
+
+export const TRACKER_STORAGE_KEY = 'internpilot_tracker_v1';
+
+export const VALID_STATUSES: ApplicationStatus[] = [
+  'Saved',
+  'Applied',
+  'Interview',
+  'Rejected',
+  'Offer',
+];
+
+export interface TrackerLoadResult {
+  items: TrackedApplication[];
+  corrupted: boolean;
+  errorMessage?: string;
+}
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+function getDefaultStorage(): StorageLike | null {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    return window.localStorage;
+  }
+  return null;
+}
+
+function isValidTrackedItem(item: unknown): item is TrackedApplication {
+  if (!item || typeof item !== 'object') return false;
+  const candidate = item as Record<string, unknown>;
+  return (
+    typeof candidate.id === 'string' &&
+    candidate.id.trim().length > 0 &&
+    typeof candidate.company === 'string' &&
+    candidate.company.trim().length > 0 &&
+    typeof candidate.role === 'string' &&
+    candidate.role.trim().length > 0 &&
+    typeof candidate.score === 'number' &&
+    Number.isFinite(candidate.score) &&
+    candidate.score >= 0 &&
+    candidate.score <= 100 &&
+    typeof candidate.status === 'string' &&
+    VALID_STATUSES.includes(candidate.status as ApplicationStatus) &&
+    typeof candidate.createdAt === 'string' &&
+    typeof candidate.updatedAt === 'string'
+  );
+}
+
+/**
+ * Loads tracked applications from localStorage.
+ * Handles corrupted JSON or invalid schemas gracefully without crashing.
+ * Privacy guarantee: only stores company, role, score, status, createdAt, updatedAt.
+ * Never persists raw CVs or job descriptions.
+ */
+export function loadTrackedApplications(storage: StorageLike | null = getDefaultStorage()): TrackerLoadResult {
+  if (!storage) {
+    return { items: [], corrupted: false };
+  }
+
+  try {
+    const raw = storage.getItem(TRACKER_STORAGE_KEY);
+    if (!raw) {
+      return { items: [], corrupted: false };
+    }
+
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return {
+        items: [],
+        corrupted: true,
+        errorMessage: 'Stored tracker data was not a valid list. You can reset the tracker storage to continue.',
+      };
+    }
+
+    const validItems: TrackedApplication[] = [];
+    let hadInvalid = false;
+
+    for (const entry of parsed) {
+      if (isValidTrackedItem(entry)) {
+        // Strictly sanitize to ensure raw CV or JD fields are never kept even if injected
+        validItems.push({
+          id: entry.id.trim(),
+          company: entry.company.trim(),
+          role: entry.role.trim(),
+          score: Math.round(Math.min(100, Math.max(0, entry.score))),
+          status: entry.status,
+          createdAt: entry.createdAt,
+          updatedAt: entry.updatedAt,
+        });
+      } else {
+        hadInvalid = true;
+      }
+    }
+
+    return {
+      items: validItems,
+      corrupted: hadInvalid,
+      errorMessage: hadInvalid
+        ? 'Some corrupted entries in browser storage were skipped to protect data integrity.'
+        : undefined,
+    };
+  } catch {
+    return {
+      items: [],
+      corrupted: true,
+      errorMessage: 'Browser storage contained malformed JSON for application tracker. Reset storage to clear corruption.',
+    };
+  }
+}
+
+export function saveTrackedApplications(
+  items: TrackedApplication[],
+  storage: StorageLike | null = getDefaultStorage()
+): void {
+  if (!storage) return;
+  const sanitized: TrackedApplication[] = items.map((item) => ({
+    id: item.id.trim(),
+    company: item.company.trim(),
+    role: item.role.trim(),
+    score: Math.round(Math.min(100, Math.max(0, item.score))),
+    status: item.status,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+  }));
+  storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(sanitized));
+}
+
+export function addTrackedApplication(
+  params: { company: string; role: string; score: number; status?: ApplicationStatus },
+  storage: StorageLike | null = getDefaultStorage()
+): TrackedApplication[] {
+  const { items } = loadTrackedApplications(storage);
+  const now = new Date().toISOString();
+  const newItem: TrackedApplication = {
+    id: `app_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    company: params.company.trim() || 'Unspecified Company',
+    role: params.role.trim() || 'Internship Role',
+    score: Math.round(Math.min(100, Math.max(0, params.score))),
+    status: params.status && VALID_STATUSES.includes(params.status) ? params.status : 'Saved',
+    createdAt: now,
+    updatedAt: now,
+  };
+  const updated = [newItem, ...items];
+  saveTrackedApplications(updated, storage);
+  return updated;
+}
+
+export function updateTrackedApplicationStatus(
+  id: string,
+  newStatus: ApplicationStatus,
+  storage: StorageLike | null = getDefaultStorage()
+): TrackedApplication[] {
+  if (!VALID_STATUSES.includes(newStatus)) {
+    throw new Error(`Invalid status: ${newStatus}`);
+  }
+  const { items } = loadTrackedApplications(storage);
+  const now = new Date().toISOString();
+  const updated = items.map((item) =>
+    item.id === id ? { ...item, status: newStatus, updatedAt: now } : item
+  );
+  saveTrackedApplications(updated, storage);
+  return updated;
+}
+
+export function deleteTrackedApplication(
+  id: string,
+  storage: StorageLike | null = getDefaultStorage()
+): TrackedApplication[] {
+  const { items } = loadTrackedApplications(storage);
+  const updated = items.filter((item) => item.id !== id);
+  saveTrackedApplications(updated, storage);
+  return updated;
+}
+
+export function filterTrackedApplications(
+  items: TrackedApplication[],
+  statusFilter: ApplicationStatus | 'ALL',
+  searchQuery: string = ''
+): TrackedApplication[] {
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  return items.filter((item) => {
+    const matchesStatus = statusFilter === 'ALL' || item.status === statusFilter;
+    const matchesQuery =
+      !normalizedQuery ||
+      item.company.toLowerCase().includes(normalizedQuery) ||
+      item.role.toLowerCase().includes(normalizedQuery);
+    return matchesStatus && matchesQuery;
+  });
+}
+
+export function resetCorruptedTrackerStorage(storage: StorageLike | null = getDefaultStorage()): void {
+  if (!storage) return;
+  storage.removeItem(TRACKER_STORAGE_KEY);
+}

@@ -1,0 +1,360 @@
+import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  Plus,
+  Search,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
+import { ApplicationStatus, TrackedApplication } from '../types/internpilot';
+import {
+  VALID_STATUSES,
+  filterTrackedApplications,
+} from '../utils/trackerStorage';
+
+interface TrackerViewProps {
+  applications: TrackedApplication[];
+  corruptedStorageError: string | null;
+  onAddApplication: (company: string, role: string, score: number, status: ApplicationStatus) => void;
+  onUpdateStatus: (id: string, status: ApplicationStatus) => void;
+  onDeleteApplication: (id: string) => void;
+  onResetCorruptedStorage: () => void;
+  onNavigateAnalyze: () => void;
+}
+
+export const TrackerView: React.FC<TrackerViewProps> = ({
+  applications,
+  corruptedStorageError,
+  onAddApplication,
+  onUpdateStatus,
+  onDeleteApplication,
+  onResetCorruptedStorage,
+  onNavigateAnalyze,
+}) => {
+  const [statusFilter, setStatusFilter] = useState<ApplicationStatus | 'ALL'>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showAddForm, setShowAddForm] = useState(false);
+
+  // Manual entry form fields
+  const [companyInput, setCompanyInput] = useState('');
+  const [roleInput, setRoleInput] = useState('');
+  const [scoreInput, setScoreInput] = useState('80');
+  const [statusInput, setStatusInput] = useState<ApplicationStatus>('Saved');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const filteredApps = filterTrackedApplications(applications, statusFilter, searchQuery);
+
+  const handleManualSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedCompany = companyInput.trim();
+    const trimmedRole = roleInput.trim();
+    const numScore = Number(scoreInput);
+
+    if (!trimmedCompany || !trimmedRole) {
+      setFormError('Both Company Name and Internship Role are required.');
+      return;
+    }
+    if (!Number.isFinite(numScore) || numScore < 0 || numScore > 100) {
+      setFormError('Fit Score must be a number between 0 and 100.');
+      return;
+    }
+
+    onAddApplication(trimmedCompany, trimmedRole, Math.round(numScore), statusInput);
+    setCompanyInput('');
+    setRoleInput('');
+    setScoreInput('80');
+    setStatusInput('Saved');
+    setFormError(null);
+    setShowAddForm(false);
+  };
+
+  const formatDate = (iso: string) => {
+    try {
+      return new Date(iso).toLocaleDateString('en-IN', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+      });
+    } catch {
+      return iso;
+    }
+  };
+
+  return (
+    <div className="space-y-8 pb-16">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100">
+            Internship Application Tracker
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            <span>
+              Privacy-First Storage: Only company, role, fit score, status, and dates are stored in browser localStorage. Original CVs and job descriptions are never persisted.
+            </span>
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowAddForm(!showAddForm)}
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+        >
+          <Plus className="w-4 h-4" />
+          <span>{showAddForm ? 'Close Form' : 'Log Application'}</span>
+        </button>
+      </div>
+
+      {/* Corrupted localStorage Warning Banner */}
+      {corruptedStorageError && (
+        <div
+          role="alert"
+          className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-900 dark:text-amber-200">
+              <strong className="block font-semibold">Storage Integrity Warning</strong>
+              <span>{corruptedStorageError}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onResetCorruptedStorage}
+            className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium whitespace-nowrap shrink-0"
+          >
+            Reset Tracker Storage
+          </button>
+        </div>
+      )}
+
+      {/* Optional Manual Add Form */}
+      {showAddForm && (
+        <form
+          onSubmit={handleManualSubmit}
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+        >
+          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+            Add Internship Application Entry
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Company Name
+              </label>
+              <input
+                type="text"
+                value={companyInput}
+                onChange={(e) => setCompanyInput(e.target.value)}
+                placeholder="e.g. Veridian Cloud Systems"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Internship Role
+              </label>
+              <input
+                type="text"
+                value={roleInput}
+                onChange={(e) => setRoleInput(e.target.value)}
+                placeholder="e.g. Software Engineering Intern"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Fit Score (0–100)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={scoreInput}
+                onChange={(e) => setScoreInput(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-mono text-slate-900 dark:text-slate-100"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Status
+              </label>
+              <select
+                value={statusInput}
+                onChange={(e) => setStatusInput(e.target.value as ApplicationStatus)}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+              >
+                {VALID_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {formError && <p className="text-xs text-red-600 dark:text-red-400">{formError}</p>}
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAddForm(false)}
+              className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-600 dark:text-slate-400"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium"
+            >
+              Save Application
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Filter Bar & Search */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg">
+          <button
+            type="button"
+            onClick={() => setStatusFilter('ALL')}
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[34px] ${
+              statusFilter === 'ALL'
+                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            All ({applications.length})
+          </button>
+          {VALID_STATUSES.map((st) => {
+            const count = applications.filter((a) => a.status === st).length;
+            return (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[34px] ${
+                  statusFilter === st
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {st} ({count})
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative w-full md:w-72">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Filter by company or role..."
+            aria-label="Filter applications by company or role"
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+          />
+        </div>
+      </div>
+
+      {/* Applications Data Grid or Empty State */}
+      {filteredApps.length === 0 ? (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center space-y-4">
+          <div className="max-w-md mx-auto space-y-1.5">
+            <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+              {applications.length === 0
+                ? 'No Tracked Internship Applications Yet'
+                : 'No Applications Match Current Filter'}
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              {applications.length === 0
+                ? 'Run an 8-agent analysis and click "Save to Application Tracker", or log an entry manually above.'
+                : 'Try switching the status filter tab to "All" or clearing your search query.'}
+            </p>
+          </div>
+          {applications.length === 0 && (
+            <button
+              type="button"
+              onClick={onNavigateAnalyze}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors"
+            >
+              Analyze an Internship Post →
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-950/50">
+                  <th className="py-3.5 px-4">Company</th>
+                  <th className="py-3.5 px-4">Role</th>
+                  <th className="py-3.5 px-4 text-right">Fit Score</th>
+                  <th className="py-3.5 px-4">Status</th>
+                  <th className="py-3.5 px-4">Created</th>
+                  <th className="py-3.5 px-4">Updated</th>
+                  <th className="py-3.5 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
+                {filteredApps.map((app) => (
+                  <tr
+                    key={app.id}
+                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                  >
+                    <td className="py-3.5 px-4 font-medium text-slate-900 dark:text-slate-100">
+                      {app.company}
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-700 dark:text-slate-300">
+                      {app.role}
+                    </td>
+                    <td className="py-3.5 px-4 text-right font-mono font-semibold tabular-nums text-blue-600 dark:text-blue-400">
+                      {app.score}/100
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <select
+                        aria-label={`Change status for ${app.company}`}
+                        value={app.status}
+                        onChange={(e) =>
+                          onUpdateStatus(app.id, e.target.value as ApplicationStatus)
+                        }
+                        className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      >
+                        {VALID_STATUSES.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="py-3.5 px-4 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      {formatDate(app.createdAt)}
+                    </td>
+                    <td className="py-3.5 px-4 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      {formatDate(app.updatedAt)}
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => onDeleteApplication(app.id)}
+                        aria-label={`Delete application for ${app.company}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
