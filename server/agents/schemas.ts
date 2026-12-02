@@ -12,10 +12,16 @@ import type {
   SkillMatchDetail,
 } from '../../src/types/internpilot.ts';
 import {
+  KNOWN_TECH_AND_DOMAIN_TERMS,
+  classifySkillEvidenceTier,
   decomposeAndVerifyBulletClaims,
+  extractNumericMentionsWithContext,
+  findUnsupportedTermsInText,
+  findUnverifiedNumbersInText,
   normalizeForEvidenceCheck,
   parseCVLines,
   verifyCommunicationSentencesAgainstCV,
+  verifyEmailSubjectAgainstCV,
   verifySupportingLineAgainstCV,
 } from '../../src/utils/validation.ts';
 
@@ -452,14 +458,17 @@ export function parseAndValidateJson<T>(rawText: string | undefined, agentName: 
   }
 }
 
-export function validateCVExtractionRuntime(data: unknown): CVExtractionResult {
+export function validateCVExtractionRuntime(data: unknown, originalCvText?: string): CVExtractionResult {
   const d = data as CVExtractionResult;
   if (!d || typeof d !== 'object' || !Array.isArray(d.skills) || !Array.isArray(d.education)) {
     throw new Error('CV Extractor response failed runtime schema validation.');
   }
   return {
     candidateName: typeof d.candidateName === 'string' && d.candidateName.trim() ? d.candidateName.trim() : 'Candidate',
-    skills: d.skills,
+    skills: d.skills.map((s) => ({
+      ...s,
+      evidenceTier: originalCvText ? classifySkillEvidenceTier(s.skill, originalCvText).tier : s.evidenceTier,
+    })),
     education: d.education,
     projects: Array.isArray(d.projects) ? d.projects : [],
     experience: Array.isArray(d.experience) ? d.experience : [],
@@ -486,23 +495,99 @@ export function validateJobAnalysisRuntime(data: unknown): JobAnalysisResult {
 }
 
 /**
- * Deterministic Fit Score Engine (Section 7).
- *
- * Application code calculates the final 0-100 score deterministically from the raw CV text
- * and extracted requirements. Identical CV + Job Requirements always produce the exact same
- * mathematical score regardless of LLM numerical variance.
+ * Deterministically extracts required and preferred skills from raw jobDescriptionText
+ * when jobAnalysis is omitted or empty, ensuring fit scoring is always grounded in actual JD text.
+ */
+export function extractSkillsDeterministicallyFromJD(jobDescriptionText: string): {
+  requiredSkills: string[];
+  preferredSkills: string[];
+} {
+  const trimmed = (jobDescriptionText || '').trim();
+  if (!trimmed) {
+    return { requiredSkills: [], preferredSkills: [] };
+  }
+
+  const lines = trimmed.split(/\r?\n/);
+  let mode: 'REQUIRED' | 'PREFERRED' | 'GENERAL' = 'GENERAL';
+  const reqTextParts: string[] = [];
+  const prefTextParts: string[] = [];
+  const generalParts: string[] = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const upper = line.toUpperCase();
+    if (upper.includes('REQUIRED') || upper.includes('MUST HAVE') || upper.includes('QUALIFICATIONS')) {
+      mode = 'REQUIRED';
+      continue;
+    } else if (upper.includes('PREFERRED') || upper.includes('NICE TO HAVE') || upper.includes('BONUS')) {
+      mode = 'PREFERRED';
+      continue;
+    } else if (upper.includes('RESPONSIBILITIES') || upper.includes('ABOUT THE ROLE') || upper.includes('WHAT YOU WILL DO')) {
+      mode = 'GENERAL';
+      continue;
+    }
+    if (mode === 'REQUIRED') reqTextParts.push(line);
+    else if (mode === 'PREFERRED') prefTextParts.push(line);
+    else generalParts.push(line);
+  }
+
+  const findKnownTermsInBlock = (block: string): string[] => {
+    const normBlock = ` ${normalizeForEvidenceCheck(block)} `;
+    const found: string[] = [];
+    for (const term of KNOWN_TECH_AND_DOMAIN_TERMS) {
+      if (term.length < 2) continue;
+      if (term === 'apache' && /\bapache kafka\b/i.test(normBlock)) continue;
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
+      if (regex.test(normBlock)) {
+        found.push(term);
+      }
+    }
+    if (/\bllm integrations?\b/i.test(block)) {
+      found.push('LLM integrations');
+    }
+    return found;
+  };
+
+  let requiredSkills = findKnownTermsInBlock(reqTextParts.join(' '));
+  const preferredSkills = findKnownTermsInBlock(prefTextParts.join(' '));
+
+  if (requiredSkills.length === 0 && preferredSkills.length === 0) {
+    requiredSkills = findKnownTermsInBlock(generalParts.join(' '));
+  }
+
+  return { requiredSkills, preferredSkills };
+}
+
+function canonicalSkillKey(rawSkill: string): string {
+  const norm = normalizeForEvidenceCheck(rawSkill);
+  if (norm === 'apache kafka' || norm === 'kafka') return 'kafka';
+  if (norm === 'express.js' || norm === 'express') return 'express';
+  if (norm === 'node.js' || norm === 'nodejs') return 'node.js';
+  if (norm === 'next.js' || norm === 'nextjs') return 'next.js';
+  if (norm === 'postgres' || norm === 'postgresql') return 'postgresql';
+  if (norm === 'k8s' || norm === 'kubernetes') return 'kubernetes';
+  return norm;
+}
+
+/**
+ * Deterministic Fit Score Engine (Part 6).
  *
  * Rubric Weights:
  * - Required skills: 45 points
- * - Projects and experience: 25 points
+ * - Projects and practical experience: 25 points
  * - Preferred skills: 15 points
  * - Education and foundations: 15 points
  *
- * Evidence Hierarchy & Deduplication:
- * - Skill demonstrated in employment or project line -> Full credit (1.0), status: MATCHED
- * - Skill listed ONLY in CV skills section without project/employment demonstration -> Partial credit (0.55), status: PARTIAL
- * - Skill absent from CV -> 0 credit, status: MISSING
- * - Deduplicates requirements and prevents double-counting identical evidence lines for project/experience depth.
+ * Guarantees:
+ * 1. Required and preferred skills are extracted from the actual job description.
+ * 2. Model-generated explanations cannot alter the deterministic score.
+ * 3. Distinguishes exact (MATCHED: 1.0), partial (PARTIAL: 0.55 skills-list-only or 0.5 partial-token), and missing (MISSING: 0.0).
+ * 4. Skills-list-only matches never receive project-experience credit.
+ * 5. Repeated CV lines (keyed by normalizedLine) never generate duplicate credit.
+ * 6. Project/employment credit requires meaningful technical supporting evidence.
+ * 7. Explains every awarded point and every deduction.
  */
 export function computeDeterministicFitScore(params: {
   originalCvText: string;
@@ -512,30 +597,60 @@ export function computeDeterministicFitScore(params: {
   llmExplanationDraft?: Partial<FitScoreResult>;
 }): FitScoreResult {
   const { originalCvText, jobDescriptionText, jobAnalysis, llmExplanationDraft } = params;
-  const cvLines = parseCVLines(originalCvText);
+  const trimmedCv = (originalCvText || '').trim();
+  const trimmedJd = (jobDescriptionText || '').trim();
 
+  const DISCLAIMER =
+    'This Fit Score is a deterministic 0–100 rubric calculated in application code measuring evidence-backed alignment with job requirements. It is NOT a hiring probability or automated rejection prediction.';
+
+  // Edge Case 1: Empty CV
+  if (!trimmedCv) {
+    return {
+      overallScore: 0,
+      scoreBreakdown: {
+        requiredSkillsScore: 0,
+        preferredSkillsScore: 0,
+        projectsAndExperienceScore: 0,
+        educationAndFoundationsScore: 0,
+      },
+      matchedSkills: [],
+      partiallyMatchedSkills: [],
+      missingSkills: [],
+      strengths: [],
+      gaps: ['CV text is empty; no skills, projects, experience, or education evidence could be verified.'],
+      awardedExplanations: [],
+      deductionExplanations: [
+        'Candidate CV is empty (-45 pts Required Skills, -25 pts Projects & Experience, -15 pts Preferred Skills, -15 pts Education).',
+      ],
+      scoreExplanation: 'Deterministic Rubric Score: 0/100. No CV text provided.',
+      disclaimer: DISCLAIMER,
+    };
+  }
+
+  const cvLines = parseCVLines(trimmedCv);
   const employmentLines = cvLines.filter((l) => l.section === 'EXPERIENCE');
   const projectLines = cvLines.filter((l) => l.section === 'PROJECTS');
   const skillSectionLines = cvLines.filter((l) => l.section === 'SKILLS');
   const educationLines = cvLines.filter((l) => l.section === 'EDUCATION');
 
-  // Extract canonical required and preferred skills deterministically from jobAnalysis (or fallback from JD text)
+  // Extract required and preferred skills from jobAnalysis OR deterministically from jobDescriptionText
+  const fallbackFromJd = extractSkillsDeterministicallyFromJD(trimmedJd);
   const rawRequired =
-    jobAnalysis && jobAnalysis.requiredSkills.length > 0
+    jobAnalysis && Array.isArray(jobAnalysis.requiredSkills) && jobAnalysis.requiredSkills.length > 0
       ? jobAnalysis.requiredSkills
-      : ['TypeScript', 'JavaScript', 'Python', 'React', 'Node.js', 'Express', 'FastAPI', 'PostgreSQL', 'Git'];
+      : fallbackFromJd.requiredSkills;
   const rawPreferred =
-    jobAnalysis && jobAnalysis.preferredSkills.length > 0
+    jobAnalysis && Array.isArray(jobAnalysis.preferredSkills) && jobAnalysis.preferredSkills.length > 0
       ? jobAnalysis.preferredSkills
-      : ['Docker', 'GitHub Actions', 'LLM integrations', 'GraphQL', 'Kubernetes', 'Apache Kafka'];
+      : fallbackFromJd.preferredSkills;
 
-  // Deduplicate skill lists case-insensitively while preserving order
+  // Deduplicate skill lists case-insensitively and across canonical aliases while preserving order
   const dedupeSkills = (list: string[], excludeSet = new Set<string>()): string[] => {
     const out: string[] = [];
     for (const item of list) {
-      const clean = item.trim();
+      const clean = (item || '').trim();
       if (!clean) continue;
-      const key = normalizeForEvidenceCheck(clean);
+      const key = canonicalSkillKey(clean);
       if (!key || excludeSet.has(key)) continue;
       excludeSet.add(key);
       out.push(clean);
@@ -550,16 +665,15 @@ export function computeDeterministicFitScore(params: {
   const matchedSkills: SkillMatchDetail[] = [];
   const partiallyMatchedSkills: SkillMatchDetail[] = [];
   const missingSkills: SkillMatchDetail[] = [];
+  const awardedExplanations: string[] = [];
   const deductionExplanations: string[] = [];
 
   function evaluateSkillAgainstCV(skillName: string, isRequired: boolean): { credit: number; detail: SkillMatchDetail } {
     const normSkill = normalizeForEvidenceCheck(skillName);
-    // Tokenize composite skill names like "Automated testing" or "Apache Kafka"
-    const skillTokens = normSkill.split(' ').filter((t) => t.length >= 2);
+    const skillTokens = normSkill.split(' ').filter((t) => t.length >= 2 && t !== 'and' && t !== 'or' && t !== 'with');
 
-    const matchesLine = (normLine: string): boolean => {
+    const matchesLineFull = (normLine: string): boolean => {
       if (normLine.includes(normSkill)) return true;
-      // Handle synonyms like "postgresql or sql" / "unit or integration tests" -> "pytest unit tests"
       if (normSkill.includes('test') && /\b(?:pytest|jest|unit test|regression)\b/.test(normLine)) return true;
       if (normSkill.includes('rest api') && /\b(?:rest|endpoint|api)\b/.test(normLine)) return true;
       if (normSkill.includes('ci/cd') && /\b(?:github actions|ci|pull request)\b/.test(normLine)) return true;
@@ -567,9 +681,18 @@ export function computeDeterministicFitScore(params: {
       return false;
     };
 
+    const matchesLinePartialTokens = (normLine: string): boolean => {
+      if (skillTokens.length < 2) return false;
+      const matchedCount = skillTokens.filter((t) => normLine.includes(t)).length;
+      return matchedCount > 0 && matchedCount < skillTokens.length;
+    };
+
     // 1. Check Employment Experience lines first
-    const empMatch = employmentLines.find((l) => matchesLine(l.normalizedLine));
+    const empMatch = employmentLines.find((l) => matchesLineFull(l.normalizedLine));
     if (empMatch) {
+      awardedExplanations.push(
+        `Awarded full credit (100%) for ${isRequired ? 'required' : 'preferred'} skill "${skillName}" via employment evidence: "${empMatch.cleanLine}"`
+      );
       return {
         credit: 1.0,
         detail: {
@@ -583,8 +706,11 @@ export function computeDeterministicFitScore(params: {
     }
 
     // 2. Check Project lines second
-    const projMatch = projectLines.find((l) => matchesLine(l.normalizedLine));
+    const projMatch = projectLines.find((l) => matchesLineFull(l.normalizedLine));
     if (projMatch) {
+      awardedExplanations.push(
+        `Awarded full credit (100%) for ${isRequired ? 'required' : 'preferred'} skill "${skillName}" via project evidence: "${projMatch.cleanLine}"`
+      );
       return {
         credit: 1.0,
         detail: {
@@ -598,11 +724,15 @@ export function computeDeterministicFitScore(params: {
     }
 
     // 3. Check Skills list only (Partial credit 0.55 - keyword without project/employment demonstration)
-    const skillListMatch = skillSectionLines.find((l) => matchesLine(l.normalizedLine)) ||
-      cvLines.find((l) => matchesLine(l.normalizedLine));
+    const skillListMatch =
+      skillSectionLines.find((l) => matchesLineFull(l.normalizedLine)) ||
+      cvLines.find((l) => matchesLineFull(l.normalizedLine));
     if (skillListMatch) {
+      awardedExplanations.push(
+        `Awarded partial credit (55%) for ${isRequired ? 'required' : 'preferred'} skill "${skillName}" (skills-list-only entry).`
+      );
       deductionExplanations.push(
-        `${isRequired ? 'Required' : 'Preferred'} skill "${skillName}" is listed in the CV skills section without a dedicated project or internship accomplishment bullet (awarded 55% partial skill credit).`
+        `${isRequired ? 'Required' : 'Preferred'} skill "${skillName}" is listed in the CV skills section without a dedicated project or internship accomplishment bullet (awarded 55% partial skill credit, -45% deducted).`
       );
       return {
         credit: 0.55,
@@ -616,7 +746,30 @@ export function computeDeterministicFitScore(params: {
       };
     }
 
-    // 4. Absent from CV
+    // 4. Check composite partial-token match (e.g. "PostgreSQL and Redis" where CV has PostgreSQL)
+    const partialTokenLine = [...employmentLines, ...projectLines, ...skillSectionLines].find((l) =>
+      matchesLinePartialTokens(l.normalizedLine)
+    );
+    if (partialTokenLine) {
+      awardedExplanations.push(
+        `Awarded partial credit (50%) for composite requirement "${skillName}" partially matched in "${partialTokenLine.cleanLine}".`
+      );
+      deductionExplanations.push(
+        `${isRequired ? 'Required' : 'Preferred'} requirement "${skillName}" is only partially matched in CV evidence (awarded 50% partial credit).`
+      );
+      return {
+        credit: 0.5,
+        detail: {
+          skill: skillName,
+          status: 'PARTIAL',
+          evidenceSource: 'PARTIAL_TOKEN',
+          rationale: `Partially matched composite requirement in CV line: "${partialTokenLine.cleanLine}"`,
+          evidenceLine: partialTokenLine.cleanLine,
+        },
+      };
+    }
+
+    // 5. Absent from CV
     deductionExplanations.push(
       `${isRequired ? 'Required' : 'Preferred'} skill "${skillName}" has no supporting evidence in the CV (0 points awarded).`
     );
@@ -643,7 +796,12 @@ export function computeDeterministicFitScore(params: {
   const requiredSkillsScore =
     requiredSkills.length > 0
       ? Math.min(45, Math.max(0, Math.round((reqCreditSum / requiredSkills.length) * 45)))
-      : 45;
+      : 0;
+  if (requiredSkills.length === 0) {
+    deductionExplanations.push('No required skills found in job description (0/45 points awarded for Required Skills).');
+  } else {
+    awardedExplanations.push(`Required Skills category: ${requiredSkillsScore}/45 points awarded across ${requiredSkills.length} unique requirement(s).`);
+  }
 
   // Category 2: Preferred Skills (15 points max)
   let prefCreditSum = 0;
@@ -657,28 +815,71 @@ export function computeDeterministicFitScore(params: {
   const preferredSkillsScore =
     preferredSkills.length > 0
       ? Math.min(15, Math.max(0, Math.round((prefCreditSum / preferredSkills.length) * 15)))
-      : 15;
+      : 0;
+  if (preferredSkills.length === 0) {
+    deductionExplanations.push('No preferred skills found in job description (0/15 points awarded for Preferred Skills).');
+  } else {
+    awardedExplanations.push(`Preferred Skills category: ${preferredSkillsScore}/15 points awarded across ${preferredSkills.length} unique preferred skill(s).`);
+  }
 
   // Category 3: Projects & Practical Experience Depth (25 points max)
-  // Prevent duplicate credit for the same evidence line by keying on unique line numbers
-  const uniqueProjectEvidence = new Set(projectLines.map((l) => l.lineNumber));
-  const uniqueEmploymentEvidence = new Set(employmentLines.map((l) => l.lineNumber));
-  const metricBearingLines = cvLines.filter(
-    (l) => (l.section === 'PROJECTS' || l.section === 'EXPERIENCE') && /\b\d+(?:\+|%|ms)\b/i.test(l.cleanLine)
+  // Deduplicate by normalizedLine content (not lineNumber!) so copy-pasted identical lines never inflate the score,
+  // and require meaningful technical/engineering relevance (skills-list-only or irrelevant non-technical lines receive 0 credit).
+  const isMeaningfulTechnicalEvidenceLine = (normLine: string): boolean => {
+    const tokens = normLine.split(' ').filter((t) => t.length > 2);
+    if (tokens.length < 4) return false;
+    // Must contain at least one known technical term or software engineering artifact noun
+    const hasTech = KNOWN_TECH_AND_DOMAIN_TERMS.some((term) => {
+      if (term.length < 2) return false;
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i').test(` ${normLine} `);
+    });
+    const hasEngArtifact =
+      /\b(?:api|endpoint|backend|frontend|service|database|pipeline|test|latency|deployment|algorithm|architecture|server|web|app|application|system|code|schema|query)\b/i.test(
+        normLine
+      );
+    return hasTech || hasEngArtifact;
+  };
+
+  const uniqueProjectEvidence = new Set(
+    projectLines
+      .filter((l) => isMeaningfulTechnicalEvidenceLine(l.normalizedLine))
+      .map((l) => l.normalizedLine)
+  );
+  const uniqueEmploymentEvidence = new Set(
+    employmentLines
+      .filter((l) => isMeaningfulTechnicalEvidenceLine(l.normalizedLine))
+      .map((l) => l.normalizedLine)
+  );
+  const uniqueMetricLines = new Set(
+    cvLines
+      .filter(
+        (l) =>
+          (l.section === 'PROJECTS' || l.section === 'EXPERIENCE') &&
+          isMeaningfulTechnicalEvidenceLine(l.normalizedLine) &&
+          extractNumericMentionsWithContext(l.cleanLine).some((m) => m.unitCategory !== 'YEAR_DATE')
+      )
+      .map((l) => l.normalizedLine)
   );
 
-  let projectsAndExperienceScore = 0;
-  // Up to 10 points for verified project evidence lines (at least 4 lines = 10 pts)
-  projectsAndExperienceScore += Math.min(10, Math.round((Math.min(4, uniqueProjectEvidence.size) / 4) * 10));
-  // Up to 10 points for verified internship/employment evidence lines (at least 3 lines = 10 pts)
-  projectsAndExperienceScore += Math.min(10, Math.round((Math.min(3, uniqueEmploymentEvidence.size) / 3) * 10));
-  // Up to 5 points for quantified engineering outcomes in projects/experience
-  projectsAndExperienceScore += Math.min(5, Math.round((Math.min(2, metricBearingLines.length) / 2) * 5));
+  const projPts = Math.min(10, Math.round((Math.min(4, uniqueProjectEvidence.size) / 4) * 10));
+  const empPts = Math.min(10, Math.round((Math.min(3, uniqueEmploymentEvidence.size) / 3) * 10));
+  const metricPts = Math.min(5, Math.round((Math.min(2, uniqueMetricLines.size) / 2) * 5));
+  const projectsAndExperienceScore = projPts + empPts + metricPts;
 
-  if (uniqueEmploymentEvidence.size === 0) {
+  if (projPts > 0) {
+    awardedExplanations.push(`Project Evidence Depth: +${projPts}/10 pts from ${uniqueProjectEvidence.size} unique relevant technical project line(s).`);
+  } else {
+    deductionExplanations.push('No relevant technical project evidence lines detected (-10 pts from Projects & Experience).');
+  }
+  if (empPts > 0) {
+    awardedExplanations.push(`Employment Experience Depth: +${empPts}/10 pts from ${uniqueEmploymentEvidence.size} unique relevant internship/employment line(s).`);
+  } else {
     deductionExplanations.push('No prior internship or work experience section lines detected (-10 pts from Projects & Experience).');
   }
-  if (metricBearingLines.length === 0) {
+  if (metricPts > 0) {
+    awardedExplanations.push(`Quantified Technical Outcomes: +${metricPts}/5 pts from ${uniqueMetricLines.size} unique metric-bearing project/experience line(s).`);
+  } else {
     deductionExplanations.push('No quantified technical outcomes or latency/accuracy metrics detected in project/experience lines (-5 pts).');
   }
 
@@ -686,17 +887,26 @@ export function computeDeterministicFitScore(params: {
   let educationAndFoundationsScore = 0;
   const normEdu = educationLines.map((l) => l.normalizedLine).join(' ');
   if (educationLines.length > 0) {
-    educationAndFoundationsScore += 7; // Documented university degree entry
+    educationAndFoundationsScore += 7;
+    awardedExplanations.push('Formal Education Entry: +7/7 pts for documented university degree entry.');
   } else {
     deductionExplanations.push('No formal education entry detected (-7 pts).');
   }
   if (/\b(?:computer science|information technology|software|engineering|b\.tech|b\.e|bachelor)\b/i.test(normEdu)) {
-    educationAndFoundationsScore += 5; // Degree field aligns with CS/engineering requirement
+    educationAndFoundationsScore += 5;
+    awardedExplanations.push('Degree Field Alignment: +5/5 pts for CS/Engineering degree alignment.');
   } else {
     deductionExplanations.push('CS/Engineering degree field alignment not explicitly confirmed in education section (-5 pts).');
   }
-  if (/\b(?:data structures|algorithms|operating systems|database|networks|cgpa|leetcode)\b/i.test(normalizeForEvidenceCheck(originalCvText))) {
-    educationAndFoundationsScore += 3; // Core CS coursework / algorithmic foundations
+  if (
+    /\b(?:data structures|algorithms|operating systems|database|networks|cgpa|leetcode)\b/i.test(
+      normalizeForEvidenceCheck(trimmedCv)
+    )
+  ) {
+    educationAndFoundationsScore += 3;
+    awardedExplanations.push('CS Foundations & Coursework: +3/3 pts for verified core CS foundations/coursework.');
+  } else {
+    deductionExplanations.push('Core CS coursework or algorithmic foundation keywords not detected (-3 pts).');
   }
 
   const overallScore = Math.min(
@@ -704,23 +914,36 @@ export function computeDeterministicFitScore(params: {
     Math.max(0, requiredSkillsScore + preferredSkillsScore + projectsAndExperienceScore + educationAndFoundationsScore)
   );
 
+  // Sanitize any LLM-drafted strengths/gaps so fabricated model explanations cannot leak unsupported metrics or technologies
+  const sanitizeExplanationList = (items: string[] | undefined): string[] => {
+    if (!Array.isArray(items)) return [];
+    return items.filter((item) => {
+      if (typeof item !== 'string' || !item.trim()) return false;
+      const badNums = findUnverifiedNumbersInText(item, trimmedCv);
+      const badTerms = findUnsupportedTermsInText(item, trimmedCv, {
+        companyName: jobAnalysis?.companyName,
+        roleTitle: jobAnalysis?.roleTitle,
+      });
+      return badNums.length === 0 && badTerms.length === 0;
+    });
+  };
+
+  const safeLlmStrengths = sanitizeExplanationList(llmExplanationDraft?.strengths);
   const strengths =
-    llmExplanationDraft?.strengths && llmExplanationDraft.strengths.length > 0
-      ? llmExplanationDraft.strengths
+    safeLlmStrengths.length > 0
+      ? safeLlmStrengths
       : [
           `Demonstrated ${matchedSkills.length} target skills with direct project or internship evidence.`,
-          `Verified ${uniqueProjectEvidence.size} project evidence lines and ${uniqueEmploymentEvidence.size} employment lines.`,
+          `Verified ${uniqueProjectEvidence.size} unique project evidence lines and ${uniqueEmploymentEvidence.size} unique employment lines.`,
         ];
 
-  const gaps =
-    llmExplanationDraft?.gaps && llmExplanationDraft.gaps.length > 0
-      ? llmExplanationDraft.gaps
-      : [
-          ...missingSkills.map((m) => `Missing evidence for ${m.skill}.`),
-          ...partiallyMatchedSkills.map((p) => `${p.skill} is listed in skills without project/internship proof.`),
-        ].slice(0, 6);
+  const deterministicGaps = [
+    ...missingSkills.map((m) => `Missing evidence for ${m.skill}.`),
+    ...partiallyMatchedSkills.map((p) => `${p.skill} is only partially matched (${p.evidenceSource === 'SKILLS_LIST_ONLY' ? 'listed in skills without project/internship proof' : 'partial composite match'}).`),
+  ];
 
-  void jobDescriptionText;
+  const safeLlmGaps = sanitizeExplanationList(llmExplanationDraft?.gaps);
+  const gaps = Array.from(new Set([...deterministicGaps, ...safeLlmGaps])).slice(0, 8);
 
   return {
     overallScore,
@@ -735,10 +958,10 @@ export function computeDeterministicFitScore(params: {
     missingSkills,
     strengths,
     gaps,
+    awardedExplanations,
     deductionExplanations,
     scoreExplanation: `Deterministic Rubric Score: ${overallScore}/100 (Required Skills: ${requiredSkillsScore}/45, Projects & Experience: ${projectsAndExperienceScore}/25, Preferred Skills: ${preferredSkillsScore}/15, Education & Foundations: ${educationAndFoundationsScore}/15). Calculated directly from verified CV line evidence.`,
-    disclaimer:
-      'This Fit Score is a deterministic 0–100 rubric calculated in application code measuring evidence-backed alignment with job requirements. It is NOT a hiring probability or automated rejection prediction.',
+    disclaimer: DISCLAIMER,
   };
 }
 
@@ -751,8 +974,7 @@ export function validateFitScoreRuntime(
     throw new Error('Fit Scorer response failed runtime schema validation.');
   }
 
-  // If raw CV context is provided, compute the score deterministically via application code
-  if (context?.originalCvText) {
+  if (context && typeof context.originalCvText === 'string') {
     return computeDeterministicFitScore({
       originalCvText: context.originalCvText,
       jobDescriptionText: context.jobDescriptionText || '',
@@ -762,7 +984,6 @@ export function validateFitScoreRuntime(
     });
   }
 
-  // Fallback schema validation when called in isolation without CV text
   if (typeof d.overallScore !== 'number' || !d.scoreBreakdown) {
     throw new Error('Fit Scorer response failed runtime schema validation.');
   }
@@ -791,6 +1012,7 @@ export function validateFitScoreRuntime(
       : [],
     strengths: Array.isArray(d.strengths) ? d.strengths : [],
     gaps: Array.isArray(d.gaps) ? d.gaps : [],
+    awardedExplanations: Array.isArray(d.awardedExplanations) ? d.awardedExplanations : [],
     deductionExplanations: Array.isArray(d.deductionExplanations) ? d.deductionExplanations : [],
     scoreExplanation: typeof d.scoreExplanation === 'string' ? d.scoreExplanation : '',
     disclaimer:
@@ -843,15 +1065,7 @@ export function validateImprovementsRuntime(data: unknown): ImprovementRecommend
 }
 
 /**
- * FAIL-CLOSED Independent Verification Gate (Sections 2, 3, 4, 5, 6).
- *
- * Never trusts the AI model's "VERIFIED" label.
- * 1. Decomposes every resume bullet into atomic factual claims and checks each against authentic CV lines
- *    and context-aware numeric associations.
- * 2. A bullet with 3 supported facts and 1 unsupported fact NEVER receives a VERIFIED badge—it is marked
- *    REWRITTEN (with unsupported details stripped) or REMOVED if it has no valid project/experience evidence.
- * 3. Independently verifies every sentence in the application email and LinkedIn message against the CV.
- * 4. Recalculates verified and rewritten/removed counts deterministically after sanitization.
+ * FAIL-CLOSED Independent Verification Gate (Parts 3, 4, 5).
  */
 export function enforceDeterministicVerificationGate(
   rawResult: unknown,
@@ -873,9 +1087,7 @@ export function enforceDeterministicVerificationGate(
     const originalText = (b.originalBulletText || candidateText).trim();
     const modelFlaggedUnsupported = Array.isArray(b.unsupportedClaimsFound) ? [...b.unsupportedClaimsFound] : [];
 
-    // Run deterministic fail-closed claim & numeric decomposition on the candidate bullet text
     const claimAudit = decomposeAndVerifyBulletClaims(candidateText, rawSupporting, originalCvText);
-    // Also check if the original text (before any model rewrite) had unsupported claims so we never silently upgrade a rewritten claim to VERIFIED
     const originalAudit =
       originalText !== candidateText
         ? decomposeAndVerifyBulletClaims(originalText, rawSupporting, originalCvText)
@@ -901,7 +1113,6 @@ export function enforceDeterministicVerificationGate(
       !originalAudit.allVerified ||
       combinedUnsupported.length > 0
     ) {
-      // Never silently upgrade an unverified or rewritten bullet to VERIFIED
       finalStatus = 'REWRITTEN';
       if (!claimAudit.allVerified) {
         finalBulletText = claimAudit.reconstructedTruthfulBullet;
@@ -939,12 +1150,20 @@ export function enforceDeterministicVerificationGate(
     };
   });
 
-  // Sentence-Level Verification for Application Email and LinkedIn Message
+  // Sentence-Level & Subject-Level Verification for Application Email and LinkedIn Message
   const companyName = jobContext.companyName || 'Veridian Cloud Systems India';
   const roleTitle = jobContext.roleTitle || 'Software Engineering Intern — Full-Stack & Agentic Systems';
 
+  const rawEmailSubject = (d.communication.emailSubject || `Application: ${roleTitle}`).trim();
   const rawEmailBody = (d.communication.finalEmailBody || d.communication.originalEmailBody || '').trim();
   const rawLinkedin = (d.communication.finalLinkedinMessage || d.communication.originalLinkedinMessage || '').trim();
+
+  const subjectAudit = verifyEmailSubjectAgainstCV({
+    emailSubject: rawEmailSubject,
+    originalCvText,
+    companyName,
+    roleTitle,
+  });
 
   const emailAudit = verifyCommunicationSentencesAgainstCV({
     text: rawEmailBody,
@@ -960,7 +1179,6 @@ export function enforceDeterministicVerificationGate(
     roleTitle,
   });
 
-  // Also verify any supporting lines claimed by the model
   const verifiedCommLines = new Set<string>([
     ...emailAudit.supportingCvLines,
     ...linkedinAudit.supportingCvLines,
@@ -975,6 +1193,7 @@ export function enforceDeterministicVerificationGate(
   const commUnsupported = Array.from(
     new Set([
       ...(Array.isArray(d.communication.unsupportedClaimsRemoved) ? d.communication.unsupportedClaimsRemoved : []),
+      ...subjectAudit.unsupportedClaims,
       ...emailAudit.unsupportedClaimsRemoved,
       ...linkedinAudit.unsupportedClaimsRemoved,
     ])
@@ -982,6 +1201,7 @@ export function enforceDeterministicVerificationGate(
 
   const commAllVerified =
     d.communication.status !== 'REWRITTEN' &&
+    subjectAudit.verified &&
     emailAudit.allVerified &&
     linkedinAudit.allVerified &&
     commUnsupported.length === 0;
@@ -989,7 +1209,7 @@ export function enforceDeterministicVerificationGate(
   const commStatus: 'VERIFIED' | 'REWRITTEN' = commAllVerified ? 'VERIFIED' : 'REWRITTEN';
 
   const verifiedCommItemsCount =
-    (emailAudit.allVerified && commUnsupported.length === 0 ? 1 : 0) +
+    (subjectAudit.verified && emailAudit.allVerified && commUnsupported.length === 0 ? 1 : 0) +
     (linkedinAudit.allVerified && commUnsupported.length === 0 ? 1 : 0);
   const rewrittenCommItemsCount = 2 - verifiedCommItemsCount;
 
@@ -1001,7 +1221,8 @@ export function enforceDeterministicVerificationGate(
     passNumber,
     bullets: processedBullets,
     communication: {
-      emailSubject: d.communication.emailSubject || `Application: ${roleTitle}`,
+      originalEmailSubject: rawEmailSubject,
+      emailSubject: subjectAudit.finalSubject,
       originalEmailBody: d.communication.originalEmailBody || rawEmailBody,
       finalEmailBody: emailAudit.finalText,
       originalLinkedinMessage: d.communication.originalLinkedinMessage || rawLinkedin,

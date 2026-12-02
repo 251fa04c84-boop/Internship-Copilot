@@ -151,29 +151,29 @@ We document the actual frontend-to-backend-to-Gemini data flow transparently:
 
 ---
 
-## 9. Judge Demonstration Guide
+## 9. Judge Demonstration Guide & Competitive Engineering Matrix
+
+- **Detailed 12-Point Judge Walkthrough:** [`docs/JUDGE_DEMO_GUIDE.md`](./docs/JUDGE_DEMO_GUIDE.md)
+- **12-Repository Source-Code Competitive Matrix:** [`docs/COMPETITIVE_ENGINEERING_MATRIX.md`](./docs/COMPETITIVE_ENGINEERING_MATRIX.md)
 
 Judges can evaluate InternPilot AI in under 3 minutes using both the live UI and the deterministic adversarial test suite:
 
-1. **Instant Sample Workflow (Live UI):**
-   - Open the application and click **Try Judge Sample Demo** on the Home screen (or navigate to **Analyze** where the clearly labeled `SAMPLE` data for *Aarav Sharma, IIIT Pune* and *Veridian Cloud Systems India* is preloaded).
-   - Click **Run 8-Agent Analysis** to watch the **Eight-Agent Live Execution Timeline** progress through Agents A–H and Pass 2 Post-Critic verification.
-2. **Inspect Deterministic Fit Score & Deduction Log (Tab 1 — Fit Score):**
+1. **Instant Sample & 12-Point Adversarial Proof Workflow (Web UI):**
+   - Open the application and click **Analyze** in the top navigation bar (where the clearly labeled `SAMPLE` data for *Aarav Sharma, IIIT Pune* and *Veridian Cloud Systems India* is preloaded).
+   - Click **Load 12-Point Judge Adversarial Proof** to inspect the complete deterministic 8-agent (9-stage) execution report, or click **Run 8-Agent Analysis** to execute the live Gemini streaming pipeline.
+2. **Inspect Deterministic Fit Score, Awarded Points & Deduction Log (Tab 1 — Fit Score):**
    - View the `0–100` score breakdown across Required Skills (`/45`), Projects & Experience (`/25`), Preferred Skills (`/15`), and Education (`/15`).
-   - Observe the **Transparent Rubric Deduction Log** and **Skill-by-Skill Evidence Audit**, which labels skills demonstrated in projects/employment (`[PROJECT]`, `[EMPLOYMENT]`) as `MATCHED` (`100%` credit), while skills listed only in the skills section (`Docker` -> `[SKILLS_LIST_ONLY]`) receive `PARTIAL` (`55%` credit), and absent skills (`Kubernetes`, `GraphQL`, `Apache Kafka`) receive `MISSING` (`0%` credit).
-3. **Inspect Claim-Level Bullet Verification & Critic Pass 1 vs. Pass 2 (Tab 2 — Tailored Bullets):**
-   - Click **Inspect CV Evidence** on any bullet to view the exact verbatim supporting line(s) from the CV, the **Claim-Level Verification Breakdown** per clause, and the **Pass 1 (Pre-Critic) vs. Pass 2 (Post-Critic)** comparison.
+   - Observe the **Transparent Awarded Points Log**, **Transparent Rubric Deduction Log**, and **Skill-by-Skill Evidence Audit**, which labels skills demonstrated in projects/employment (`[PROJECT]`, `[EMPLOYMENT]`) as `MATCHED` (`100%` credit), while skills listed only in the skills section (`Docker` -> `[SKILLS_LIST_ONLY]`) receive `PARTIAL` (`55%` credit), and absent skills (`Kubernetes`, `GraphQL`, `Apache Kafka`) receive `MISSING` (`0%` credit).
+3. **Inspect 5-Part Atomic Claim Verification & Critic Pass 1 vs. Pass 2 (Tab 2 — Tailored Bullets):**
+   - Click **Inspect CV Evidence** on any bullet to view: (1) Exact Supporting CV Line(s), (2) Generated/Submitted Bullet Under Audit, (3) Individual Atomic Claim Verification with `Matched CV Span`, (4) Unsupported Details Removed, and (5) Final Approved Version.
    - Verify the Critic's Before/After Relevance and Clarity scores at the top of the tab.
 4. **Inspect Sentence-by-Sentence Email & LinkedIn Verification (Tab 3 — Email / Message):**
-   - Review the personalized email and LinkedIn message alongside the **Sentence-by-Sentence Email Verification Log**, showing how greetings/closings are tagged `NON_FACTUAL` and factual sentences are mapped to exact CV lines.
+   - Review the personalized email and LinkedIn message alongside the **Sentence-by-Sentence Email Verification Log** and **Sentence-by-Sentence LinkedIn Verification Log**.
 5. **Inspect Gap-Grounded Checklist & Privacy-First Tracker (Tab 4 & Tracker Screen):**
    - Check off items in the **Checklist** tab (5 concrete recommendations).
-   - Click **Save to Application Tracker**, navigate to **Tracker**, filter by status (`Saved`, `Applied`, `Interview`, `Rejected`, `Offer`), update a status, or export the `.TXT` dossier.
-6. **Verify Adversarial Hallucination & Numeric Rejection (CLI):**
-   - Run `npm test` to observe deterministic adversarial proofs for:
-     - Fabricated CV lines, reverse-substring attacks, and token-overlap false positives rejected.
-     - Same number with different unit (`420ms` vs `420%`) or unrelated context (`420ms latency` vs `420 revenue`) rejected.
-     - Critic attempting to sneak in Kubernetes, inflated metrics, or changed employers caught and stripped in Pass 2.
+   - Click **Save to Application Tracker**, navigate to **Tracker**, filter by status (`Saved`, `Applied`, `Interview`, `Rejected`, `Offer`), update a status, or export the verified `.TXT` dossier.
+6. **Verify 29 Adversarial Hallucination & Security Suites (CLI):**
+   - Run `npm test` to execute all 29 deterministic and adversarial test suites offline.
 
 ---
 

@@ -22,6 +22,7 @@ import { HomeView } from './components/HomeView';
 import { AnalyzeView } from './components/AnalyzeView';
 import { TrackerView } from './components/TrackerView';
 import { AboutView } from './components/AboutView';
+import { buildDeterministicJudgeDemoReport } from './utils/judgeDemoProof';
 
 type ScreenId = 'home' | 'analyze' | 'tracker' | 'about';
 
@@ -321,6 +322,15 @@ export default function App() {
             error={analysisError}
             report={report}
             onRunAnalysis={handleRunAnalysis}
+            onLoadJudgeDemoProof={() => {
+              setCvText(SAMPLE_CV_TEXT);
+              setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
+              setIsSampleLoaded(true);
+              setAnalysisError(null);
+              const demoReport = buildDeterministicJudgeDemoReport();
+              setReport(demoReport);
+              setTimeline(demoReport.timeline);
+            }}
             onSaveToTracker={(company, role, score) => handleSaveToTracker(company, role, score, 'Saved')}
             savedSuccessMessage={savedSuccessMessage}
           />

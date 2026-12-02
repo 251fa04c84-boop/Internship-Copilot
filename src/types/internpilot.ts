@@ -1,7 +1,15 @@
+export type SkillEvidenceTier =
+  | 'EMPLOYMENT_EVIDENCE'
+  | 'PROJECT_EVIDENCE'
+  | 'QUANTIFIED_EVIDENCE'
+  | 'SKILLS_LIST_ONLY'
+  | 'ABSENT';
+
 export interface EvidenceSkill {
   skill: string;
   category: string;
   evidenceLine: string;
+  evidenceTier?: SkillEvidenceTier;
 }
 
 export interface EvidenceEducation {
@@ -63,7 +71,7 @@ export interface JobAnalysisResult {
 export interface SkillMatchDetail {
   skill: string;
   status: 'MATCHED' | 'PARTIAL' | 'MISSING';
-  evidenceSource?: 'EMPLOYMENT' | 'PROJECT' | 'SKILLS_LIST_ONLY' | 'ABSENT';
+  evidenceSource?: 'EMPLOYMENT' | 'PROJECT' | 'SKILLS_LIST_ONLY' | 'PARTIAL_TOKEN' | 'ABSENT';
   rationale: string;
   evidenceLine?: string;
 }
@@ -83,6 +91,7 @@ export interface FitScoreResult {
   missingSkills: SkillMatchDetail[];
   strengths: string[];
   gaps: string[];
+  awardedExplanations?: string[];
   deductionExplanations: string[];
   scoreExplanation: string;
   disclaimer: string;
@@ -116,6 +125,9 @@ export type ClaimCategory =
   | 'PROJECT_OR_EMPLOYER'
   | 'RESPONSIBILITY'
   | 'NUMERIC_RESULT'
+  | 'BEFORE_AFTER_METRIC'
+  | 'ACADEMIC_STATUS'
+  | 'DEGREE_OR_INSTITUTION'
   | 'TIME_PERIOD'
   | 'TEAM_SIZE'
   | 'QUALIFICATION'
@@ -130,12 +142,18 @@ export type VerificationMethod =
   | 'FAIL_CLOSED_REJECTION';
 
 export interface StructuredClaimVerificationResult {
+  originalGeneratedText?: string;
+  atomicClaimText?: string;
   claimText: string;
   category?: ClaimCategory;
   verificationStatus: 'VERIFIED' | 'REWRITTEN' | 'REMOVED';
+  exactSupportingCvLine?: string;
   exactSupportingCvLines: string[];
+  exactSourceSpan?: string;
   unsupportedPortions: string[];
+  verificationReason?: string;
   reasonForRejection?: string;
+  finalAcceptedText?: string;
   verificationMethod: VerificationMethod;
 }
 
@@ -159,12 +177,14 @@ export interface SentenceVerificationAudit {
   isFactual: boolean;
   status: 'VERIFIED' | 'REWRITTEN' | 'REMOVED' | 'NON_FACTUAL';
   exactSupportingCvLines: string[];
+  exactSourceSpan?: string;
   unsupportedPortions: string[];
   reasonForRejection?: string;
   verificationMethod: VerificationMethod;
 }
 
 export interface VerifiedCommunication {
+  originalEmailSubject?: string;
   emailSubject: string;
   originalEmailBody: string;
   finalEmailBody: string;

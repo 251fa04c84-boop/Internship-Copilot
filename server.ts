@@ -17,6 +17,7 @@ const __dirname = path.dirname(__filename);
 export interface AppConfigOptions {
   maxRequestsPerWindow?: number;
   rateWindowMs?: number;
+  requestTimeoutMs?: number;
   customGeneratorFactory?: () => StructuredLLMGenerator;
 }
 
@@ -54,6 +55,13 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
       status: 429,
     };
   }
+  if (scrubbed.includes('timed out')) {
+    return {
+      userMessage: 'Analysis request timed out. Please retry.',
+      code: 'REQUEST_TIMEOUT',
+      status: 504,
+    };
+  }
   if (scrubbed.includes('cancelled by client')) {
     return {
       userMessage: 'Analysis request was cancelled.',
@@ -69,6 +77,40 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
   };
 }
 
+/**
+ * Validates Origin header on state-changing /api/* POST requests to block cross-site request forgery
+ * and unauthorized cross-origin calls without wildcard CORS.
+ */
+function isTrustedOrigin(req: Request): boolean {
+  const originHeader = req.headers.origin;
+  if (!originHeader || typeof originHeader !== 'string') {
+    // Same-origin non-CORS or server-to-server requests without Origin header are permitted
+    return true;
+  }
+  try {
+    const parsedOrigin = new URL(originHeader);
+    const originHost = parsedOrigin.hostname.toLowerCase();
+    const reqHostHeader = (req.headers.host || '').split(':')[0].toLowerCase();
+
+    if (reqHostHeader && originHost === reqHostHeader) return true;
+    if (originHost === 'localhost' || originHost === '127.0.0.1' || originHost === '0.0.0.0') return true;
+    if (originHost.endsWith('.run.app') || originHost.endsWith('.google.com')) return true;
+
+    const configuredAppUrl = process.env.APP_URL;
+    if (configuredAppUrl && configuredAppUrl !== 'MY_APP_URL') {
+      try {
+        const appUrlHost = new URL(configuredAppUrl).hostname.toLowerCase();
+        if (originHost === appUrlHost) return true;
+      } catch {
+        // Ignore invalid APP_URL env placeholder
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function createApp(options: AppConfigOptions = {}) {
   const app = express();
 
@@ -76,17 +118,37 @@ export function createApp(options: AppConfigOptions = {}) {
   app.set('trust proxy', false);
   app.disable('x-powered-by');
 
-  // Baseline security headers & same-origin API protection
+  // Baseline security headers, Origin validation & Content-Type enforcement
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-DNS-Prefetch-Control', 'off');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
 
-    // Reject cross-origin browser requests with wildcard CORS on API mutations
-    if (req.path.startsWith('/api/') && req.method === 'OPTIONS') {
-      res.status(204).end();
-      return;
+    if (req.path.startsWith('/api/')) {
+      if (!isTrustedOrigin(req)) {
+        res.status(403).json({
+          error: 'Cross-origin request rejected by Origin security policy.',
+          code: 'FORBIDDEN_ORIGIN',
+        });
+        return;
+      }
+
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+
+      if (req.method === 'POST') {
+        const contentType = (req.headers['content-type'] || '').toLowerCase();
+        if (!contentType.includes('application/json')) {
+          res.status(415).json({
+            error: 'Unsupported Content-Type. API requests must use application/json.',
+            code: 'UNSUPPORTED_MEDIA_TYPE',
+          });
+          return;
+        }
+      }
     }
     next();
   });
@@ -124,6 +186,7 @@ export function createApp(options: AppConfigOptions = {}) {
   const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
   const RATE_WINDOW_MS = options.rateWindowMs ?? 5 * 60 * 1000;
   const MAX_REQUESTS_PER_WINDOW = options.maxRequestsPerWindow ?? 30;
+  const REQUEST_TIMEOUT_MS = options.requestTimeoutMs ?? 90_000;
 
   function getSafeClientIp(req: Request): string {
     // Use socket.remoteAddress directly so untrusted X-Forwarded-For headers cannot bypass rate limits
@@ -132,7 +195,6 @@ export function createApp(options: AppConfigOptions = {}) {
 
   function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec?: number } {
     const now = Date.now();
-    // Periodic cleanup of expired windows to prevent unbounded Map growth
     if (rateLimitMap.size > 1000) {
       for (const [k, v] of rateLimitMap.entries()) {
         if (now > v.resetAt) rateLimitMap.delete(k);
@@ -165,7 +227,7 @@ export function createApp(options: AppConfigOptions = {}) {
     });
   });
 
-  // Streaming NDJSON 8-Agent Analysis Endpoint (provides live timeline updates + final report)
+  // Streaming NDJSON 8-Agent Analysis Endpoint
   app.post('/api/analyze/stream', async (req: Request, res: Response) => {
     const clientIp = getSafeClientIp(req);
     const rate = checkRateLimit(clientIp);
@@ -208,12 +270,17 @@ export function createApp(options: AppConfigOptions = {}) {
     }
 
     const abortController = new AbortController();
-    req.on('Aborted', () => abortController.abort());
+    // Standard Node.js http.IncomingMessage event is lowercase 'aborted'
+    req.on('aborted', () => abortController.abort());
     res.on('close', () => {
       if (!res.writableEnded) {
         abortController.abort();
       }
     });
+
+    const timeoutHandle = setTimeout(() => {
+      abortController.abort();
+    }, REQUEST_TIMEOUT_MS);
 
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -258,10 +325,12 @@ export function createApp(options: AppConfigOptions = {}) {
         code: sanitized.code,
       });
       res.end();
+    } finally {
+      clearTimeout(timeoutHandle);
     }
   });
 
-  // Standard JSON POST /api/analyze endpoint for programmatic / test verification
+  // Standard JSON POST /api/analyze endpoint
   app.post('/api/analyze', async (req: Request, res: Response) => {
     const clientIp = getSafeClientIp(req);
     const rate = checkRateLimit(clientIp);
@@ -290,12 +359,17 @@ export function createApp(options: AppConfigOptions = {}) {
     }
 
     const abortController = new AbortController();
-    req.on('Aborted', () => abortController.abort());
+    // Standard Node.js http.IncomingMessage event is lowercase 'aborted'
+    req.on('aborted', () => abortController.abort());
     res.on('close', () => {
       if (!res.writableEnded) {
         abortController.abort();
       }
     });
+
+    const timeoutHandle = setTimeout(() => {
+      abortController.abort();
+    }, REQUEST_TIMEOUT_MS);
 
     try {
       const generator = options.customGeneratorFactory
@@ -317,6 +391,8 @@ export function createApp(options: AppConfigOptions = {}) {
         error: sanitized.userMessage,
         code: sanitized.code,
       });
+    } finally {
+      clearTimeout(timeoutHandle);
     }
   });
 

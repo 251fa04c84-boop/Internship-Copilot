@@ -234,7 +234,7 @@ export async function runInternPilotPipeline(params: {
           'You are Agent A (CV Extractor) of InternPilot AI. Extract skills, education, projects, experience, certifications, and achievements from the CV. Every extracted claim MUST include the exact verbatim supporting line from the CV. Do not infer or invent any skill not written in the CV.',
         prompt: `Extract structured CV evidence from the following CV text:\n\n--- ORIGINAL CV START ---\n${cvText}\n--- ORIGINAL CV END ---`,
         schema: cvExtractorSchema,
-        validator: validateCVExtractionRuntime,
+        validator: (raw) => validateCVExtractionRuntime(raw, cvText),
         abortSignal,
       });
       return {

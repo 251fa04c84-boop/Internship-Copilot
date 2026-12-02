@@ -1,5 +1,9 @@
-import { FullAnalysisReport } from '../types/internpilot.ts';
+import type { FullAnalysisReport } from '../types/internpilot.ts';
 
+/**
+ * Formats the verified analysis report as a clean, readable plain-text (.TXT) dossier.
+ * Guarantees that only final verified/sanitized content is exported (never rejected raw hallucinations).
+ */
 export function formatReportAsTxt(report: FullAnalysisReport): string {
   const lines: string[] = [];
   const divider = '='.repeat(76);
@@ -23,6 +27,10 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   lines.push(`Note: ${report.fitScore.disclaimer}`);
   lines.push('');
   lines.push(`Summary: ${report.fitScore.scoreExplanation}`);
+  if (report.fitScore.awardedExplanations && report.fitScore.awardedExplanations.length > 0) {
+    lines.push('Awarded Points:');
+    report.fitScore.awardedExplanations.forEach((a) => lines.push(`  + ${a}`));
+  }
   if (report.fitScore.deductionExplanations && report.fitScore.deductionExplanations.length > 0) {
     lines.push('Deductions:');
     report.fitScore.deductionExplanations.forEach((d) => lines.push(`  - ${d}`));
@@ -39,7 +47,7 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   );
   lines.push('');
 
-  // 2. TAILORED & VERIFIED CV BULLETS (POST-CRITIC FINAL PASS)
+  // 2. TAILORED & VERIFIED CV BULLETS (POST-CRITIC FINAL PASS — ONLY FINAL APPROVED CONTENT)
   lines.push('2. FINAL VERIFIED TAILORED CV BULLETS (POST-CRITIC PASS 2)');
   lines.push(subDivider);
   lines.push(
@@ -47,21 +55,17 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   );
   lines.push('');
 
-  report.finalVerification.bullets.forEach((b, idx) => {
-    lines.push(`[Bullet ${idx + 1}] [${b.status}] (Target: ${b.targetRequirement})`);
-    if (b.status === 'REMOVED') {
-      lines.push(`  Removed Claim: ${b.originalBulletText}`);
-      lines.push(`  Reason: ${b.verificationNote}`);
-    } else {
-      lines.push(`  • ${b.finalBulletText}`);
-      lines.push(`  Supporting CV Evidence:`);
-      b.supportingCvLines.forEach((ev) => {
-        lines.push(`    "${ev}"`);
-      });
-      if (b.unsupportedClaimsFound.length > 0) {
-        lines.push(`  Auto-Corrected Unsupported Claims: ${b.unsupportedClaimsFound.join('; ')}`);
-      }
-    }
+  const approvedBullets = report.finalVerification.bullets.filter(
+    (b) => b.status !== 'REMOVED' && b.finalBulletText.trim().length > 0
+  );
+
+  approvedBullets.forEach((b, idx) => {
+    lines.push(`[Bullet ${idx + 1}] [Verification Status: ${b.status}] (Target: ${b.targetRequirement})`);
+    lines.push(`  • ${b.finalBulletText}`);
+    lines.push(`  Supporting CV Evidence:`);
+    b.supportingCvLines.forEach((ev) => {
+      lines.push(`    "${ev}"`);
+    });
     lines.push('');
   });
 
@@ -95,7 +99,7 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
 
   lines.push(divider);
   lines.push(
-    'Privacy Guarantee: Your CV stays in your browser and is sent only to Gemini for analysis (via stateless Express proxy with zero database or disk persistence).'
+    'Data Flow & Privacy Notice: Browser -> Stateless Express Verification Proxy -> Google Gemini API. Zero server database or disk persistence.'
   );
   lines.push(divider);
 

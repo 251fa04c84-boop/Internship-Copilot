@@ -3,14 +3,16 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT, SAMPLE_LABEL } from '../src/data/sampleData.ts';
 import {
+  classifySkillEvidenceTier,
   decomposeAndVerifyBulletClaims,
   findUnverifiedNumbersInText,
   validateAnalysisInputs,
   verifyCommunicationSentencesAgainstCV,
+  verifyEmailSubjectAgainstCV,
   verifySupportingLineAgainstCV,
 } from '../src/utils/validation.ts';
 import {
-  StorageLike,
+  type StorageLike,
   TRACKER_STORAGE_KEY,
   addTrackedApplication,
   deleteTrackedApplication,
@@ -28,13 +30,15 @@ import {
   validateResumeBulletsRuntime,
 } from '../server/agents/schemas.ts';
 import {
-  StructuredLLMGenerator,
+  type StructuredLLMGenerator,
   createGeminiStructuredGenerator,
   runInternPilotPipeline,
 } from '../server/agents/orchestrator.ts';
 import { createApp, sanitizeErrorMessage } from '../server.ts';
 import { formatReportAsTxt } from '../src/utils/exportTxt.ts';
-import { AgentId, CriticEvaluationResult } from '../src/types/internpilot.ts';
+import { buildDeterministicJudgeDemoReport } from '../src/utils/judgeDemoProof.ts';
+import type { AgentId, CriticEvaluationResult } from '../src/types/internpilot.ts';
+import fs from 'node:fs';
 
 class InMemoryStorage implements StorageLike {
   private store = new Map<string, string>();
@@ -886,7 +890,7 @@ async function runAllTests() {
       jobAnalysis: {
         companyName: 'Veridian',
         roleTitle: 'Intern',
-        requiredSkills: ['TypeScript', 'typescript', 'TYPESCRIPT', 'Python', 'React', 'Node.js', 'Express', 'FastAPI', 'PostgreSQL', 'Git'],
+        requiredSkills: ['TypeScript', 'typescript', 'TYPESCRIPT', 'JavaScript', 'javascript', 'Python', 'React', 'Node.js', 'Express', 'FastAPI', 'PostgreSQL', 'Git'],
         preferredSkills: ['Docker', 'docker', 'GitHub Actions', 'LLM integrations', 'GraphQL', 'Kubernetes', 'Apache Kafka'],
         educationRequirements: [],
         experienceRequirements: [],
@@ -1079,6 +1083,366 @@ async function runAllTests() {
 
     const txt = formatReportAsTxt(report);
     assert.ok(txt.includes('DETERMINISTIC EXPLAINABLE FIT SCORE'));
+  });
+
+  await test('2.7 Claim verifier blocks cross-section/cross-entity fact splicing and skills-list-only promotion inside project bullets', () => {
+    // 1. Splicing FinEdge Labs (EXPERIENCE) with CampusPulse 420ms->145ms (PROJECTS)
+    const splicedBullet =
+      'During my internship at FinEdge Labs, reduced average ticket query latency from 420ms to 145ms for 650+ hostel residents.';
+    const spliceAudit = decomposeAndVerifyBulletClaims(
+      splicedBullet,
+      [
+        'Migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.',
+      ],
+      SAMPLE_CV_TEXT
+    );
+    assert.equal(spliceAudit.allVerified, false);
+    assert.equal(spliceAudit.status, 'REWRITTEN');
+    assert.ok(
+      spliceAudit.unsupportedClaimsFound.some((u) => u.includes('Cross-entity') || u.includes('cross-entity')),
+      'Must detect cross-entity metric/fact splicing across different CV sections'
+    );
+
+    // 2. Promoting Docker (listed ONLY in TECHNICAL SKILLS) into a CampusPulse project bullet
+    const skillsListPromotionBullet =
+      'Engineered REST API endpoints with Express, PostgreSQL, and Docker, reducing average ticket query latency from 420ms to 145ms.';
+    const promotionAudit = decomposeAndVerifyBulletClaims(
+      skillsListPromotionBullet,
+      [
+        'Engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms.',
+      ],
+      SAMPLE_CV_TEXT
+    );
+    assert.equal(promotionAudit.allVerified, false);
+    assert.equal(promotionAudit.status, 'REWRITTEN');
+    assert.ok(
+      promotionAudit.unsupportedClaimsFound.some((u) => u.toLowerCase().includes('skills-list-only') && u.toLowerCase().includes('docker')),
+      'Must reject promoting a skills-list-only technology (Docker) into a project achievement'
+    );
+
+    // 3. Verify classifySkillEvidenceTier distinguishes all 5 tiers
+    assert.equal(classifySkillEvidenceTier('React', SAMPLE_CV_TEXT).tier, 'QUANTIFIED_EVIDENCE');
+    assert.equal(classifySkillEvidenceTier('Docker', SAMPLE_CV_TEXT).tier, 'SKILLS_LIST_ONLY');
+    assert.equal(classifySkillEvidenceTier('Kubernetes', SAMPLE_CV_TEXT).tier, 'ABSENT');
+  });
+
+  await test('2.8 Atomic claim decomposition populates required fields and rejects seniority/leadership inflation', () => {
+    const inflatedLeadershipBullet =
+      'Spearheaded and led a team as Senior Engineer to migrate 14 legacy dashboard components from plain JavaScript to typed React and TypeScript.';
+    const audit = decomposeAndVerifyBulletClaims(
+      inflatedLeadershipBullet,
+      [
+        'Migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.',
+      ],
+      SAMPLE_CV_TEXT
+    );
+    assert.equal(audit.allVerified, false);
+    assert.equal(audit.status, 'REWRITTEN');
+    assert.ok(audit.claimBreakdown.length >= 1);
+    const firstClaim = audit.claimBreakdown[0];
+    assert.ok(firstClaim.originalGeneratedText);
+    assert.ok(firstClaim.atomicClaimText);
+    assert.ok(firstClaim.exactSupportingCvLine);
+    assert.ok(firstClaim.exactSourceSpan);
+    assert.ok(firstClaim.verificationReason);
+    assert.ok(firstClaim.finalAcceptedText);
+  });
+
+  await test('5.2 Pass 2 catches all 8 adversarial Critic injections (Kubernetes, 14->40, 9->95%, Stripe, research paper, leadership, project metric 650->6500, and unsupported company Razorpay in email subject)', async () => {
+    const rawPass2Input = {
+      bullets: [
+        {
+          id: 'c_1',
+          originalBulletText:
+            'Built a full-stack maintenance ticketing web app with Kubernetes serving 6,500+ hostel residents and led a team of engineers.',
+          finalBulletText:
+            'Built a full-stack maintenance ticketing web app with Kubernetes serving 6,500+ hostel residents and led a team of engineers.',
+          targetRequirement: 'Full-Stack & Leadership',
+          status: 'VERIFIED',
+          supportingCvLines: [
+            'Built a full-stack maintenance ticketing web app serving 650+ hostel residents across 3 campus blocks.',
+          ],
+          unsupportedClaimsFound: [],
+          verificationNote: '',
+        },
+        {
+          id: 'c_2',
+          originalBulletText:
+            'During my internship at Stripe and Razorpay, migrated 40 legacy dashboard components with 95% uptime and published a research paper in IEEE.',
+          finalBulletText:
+            'During my internship at Stripe and Razorpay, migrated 40 legacy dashboard components with 95% uptime and published a research paper in IEEE.',
+          targetRequirement: 'Frontend & Research',
+          status: 'VERIFIED',
+          supportingCvLines: [
+            'Migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.',
+          ],
+          unsupportedClaimsFound: [],
+          verificationNote: '',
+        },
+      ],
+      communication: {
+        emailSubject: 'Application from Former Stripe & Razorpay Lead Engineer (95% Uptime / Kubernetes)',
+        originalEmailBody:
+          'Dear Hiring Team at Veridian Cloud Systems India,\n\nI led a team at Razorpay and published a research paper in IEEE while serving 6,500+ residents.',
+        finalEmailBody:
+          'Dear Hiring Team at Veridian Cloud Systems India,\n\nI led a team at Razorpay and published a research paper in IEEE while serving 6,500+ residents.',
+        originalLinkedinMessage:
+          'Hi Veridian Cloud Systems Hiring Team, I interned at Stripe and deployed Kubernetes across 40 dashboard components.',
+        finalLinkedinMessage:
+          'Hi Veridian Cloud Systems Hiring Team, I interned at Stripe and deployed Kubernetes across 40 dashboard components.',
+        status: 'VERIFIED',
+        supportingCvLines: [],
+        unsupportedClaimsRemoved: [],
+        verificationNote: '',
+      },
+      totalClaimsChecked: 4,
+      verifiedClaimsCount: 4,
+      rewrittenOrRemovedCount: 0,
+      summary: '',
+    };
+
+    const sanitizedPass2 = enforceDeterministicVerificationGate(rawPass2Input, SAMPLE_CV_TEXT, 2, {
+      companyName: 'Veridian Cloud Systems India',
+      roleTitle: 'Software Engineering Intern',
+    });
+
+    assert.equal(sanitizedPass2.bullets[0].status, 'REWRITTEN');
+    assert.ok(!sanitizedPass2.bullets[0].finalBulletText.includes('Kubernetes'));
+    assert.ok(!sanitizedPass2.bullets[0].finalBulletText.includes('6,500+'));
+    assert.ok(!sanitizedPass2.bullets[0].finalBulletText.includes('led a team'));
+    assert.ok(sanitizedPass2.bullets[0].finalBulletText.includes('650+ hostel residents'));
+
+    assert.equal(sanitizedPass2.bullets[1].status, 'REWRITTEN');
+    assert.ok(!sanitizedPass2.bullets[1].finalBulletText.includes('Stripe'));
+    assert.ok(!sanitizedPass2.bullets[1].finalBulletText.includes('Razorpay'));
+    assert.ok(!sanitizedPass2.bullets[1].finalBulletText.includes('40'));
+    assert.ok(!sanitizedPass2.bullets[1].finalBulletText.includes('95%'));
+    assert.ok(!sanitizedPass2.bullets[1].finalBulletText.includes('IEEE'));
+
+    // Email subject, body, and LinkedIn must all be sanitized of Stripe, Razorpay, Kubernetes, and 95%
+    assert.ok(!sanitizedPass2.communication.emailSubject.includes('Stripe'));
+    assert.ok(!sanitizedPass2.communication.emailSubject.includes('Razorpay'));
+    assert.ok(!sanitizedPass2.communication.emailSubject.includes('Kubernetes'));
+    assert.ok(!sanitizedPass2.communication.finalEmailBody.includes('Razorpay'));
+    assert.ok(!sanitizedPass2.communication.finalLinkedinMessage.includes('Stripe'));
+
+    const directSubjectCheck = verifyEmailSubjectAgainstCV({
+      emailSubject: 'Application — Stripe Kubernetes Lead (95% SLA)',
+      originalCvText: SAMPLE_CV_TEXT,
+      companyName: 'Veridian Cloud Systems India',
+      roleTitle: 'Software Engineering Intern',
+    });
+    assert.equal(directSubjectCheck.verified, false);
+    assert.ok(!directSubjectCheck.finalSubject.includes('Stripe'));
+  });
+
+  await test('6.3 Deterministic Fit Scorer handles all 11 edge cases (duplicate CV lines, empty CV, empty JD, no employment, skills-list-only, irrelevant projects, partial composite match, fabricated model explanations)', () => {
+    // 1. Empty CV -> 0/100
+    const emptyCvScore = computeDeterministicFitScore({
+      originalCvText: '   ',
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+    });
+    assert.equal(emptyCvScore.overallScore, 0);
+
+    // 2. Empty JD -> 0 required skills pts, 0 preferred skills pts
+    const emptyJdScore = computeDeterministicFitScore({
+      originalCvText: SAMPLE_CV_TEXT,
+      jobDescriptionText: '   ',
+    });
+    assert.equal(emptyJdScore.scoreBreakdown.requiredSkillsScore, 0);
+    assert.equal(emptyJdScore.scoreBreakdown.preferredSkillsScore, 0);
+
+    // 3. Duplicate CV evidence lines copy-pasted multiple times -> no extra project/experience points
+    const singleLineCv = [
+      'EDUCATION',
+      '- B.Tech in Computer Science and Engineering, IIIT Pune',
+      'PROJECTS',
+      '- Built a full-stack maintenance ticketing web app using React and TypeScript serving 650+ residents.',
+    ].join('\n');
+    const repeatedLineCv = [
+      'EDUCATION',
+      '- B.Tech in Computer Science and Engineering, IIIT Pune',
+      'PROJECTS',
+      '- Built a full-stack maintenance ticketing web app using React and TypeScript serving 650+ residents.',
+      '- Built a full-stack maintenance ticketing web app using React and TypeScript serving 650+ residents.',
+      '- Built a full-stack maintenance ticketing web app using React and TypeScript serving 650+ residents.',
+      '- Built a full-stack maintenance ticketing web app using React and TypeScript serving 650+ residents.',
+    ].join('\n');
+    const scoreSingleLine = computeDeterministicFitScore({
+      originalCvText: singleLineCv,
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+    });
+    const scoreRepeatedLine = computeDeterministicFitScore({
+      originalCvText: repeatedLineCv,
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+    });
+    assert.equal(
+      scoreSingleLine.scoreBreakdown.projectsAndExperienceScore,
+      scoreRepeatedLine.scoreBreakdown.projectsAndExperienceScore,
+      'Repeating identical CV project lines must not inflate projectsAndExperienceScore'
+    );
+
+    // 4. Skills-list-only CV with no employment and irrelevant non-technical projects
+    const skillsOnlyAndIrrelevantProjCv = [
+      'EDUCATION',
+      '- Bachelor of Arts in History',
+      'TECHNICAL SKILLS',
+      '- TypeScript, Python, React, PostgreSQL, Docker',
+      'PROJECTS',
+      '- Baked 50 sourdough loaves for the campus culinary festival.',
+      '- Organized a neighborhood poetry reading club.',
+    ].join('\n');
+    const skillsOnlyScore = computeDeterministicFitScore({
+      originalCvText: skillsOnlyAndIrrelevantProjCv,
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+    });
+    assert.equal(
+      skillsOnlyScore.scoreBreakdown.projectsAndExperienceScore,
+      0,
+      'Skills-list-only entries and irrelevant non-technical projects must receive 0 project/experience points'
+    );
+    assert.equal(skillsOnlyScore.matchedSkills.length, 0, 'Skills-list-only matches must be PARTIAL, not MATCHED');
+    assert.ok(skillsOnlyScore.partiallyMatchedSkills.length >= 3);
+
+    // 5. Partial composite skill match ("PostgreSQL and Cassandra")
+    const compositeScore = computeDeterministicFitScore({
+      originalCvText: SAMPLE_CV_TEXT,
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+      jobAnalysis: {
+        companyName: 'Veridian',
+        roleTitle: 'Intern',
+        requiredSkills: ['PostgreSQL and Cassandra'],
+        preferredSkills: [],
+        educationRequirements: [],
+        experienceRequirements: [],
+        responsibilities: [],
+        keywords: [],
+      },
+    });
+    assert.equal(compositeScore.partiallyMatchedSkills[0]?.evidenceSource, 'PARTIAL_TOKEN');
+
+    // 6. Fabricated LLM explanation draft cannot alter score or inject unverified claims into strengths
+    const poisonedExplanationScore = computeDeterministicFitScore({
+      originalCvText: SAMPLE_CV_TEXT,
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+      llmExplanationDraft: {
+        overallScore: 100,
+        strengths: [
+          'Architected Kubernetes clusters at Stripe with 420% ROI.',
+          'Demonstrated TypeScript and React component migration experience.',
+        ],
+      },
+    });
+    assert.ok(!poisonedExplanationScore.strengths.some((s) => s.includes('Stripe') || s.includes('Kubernetes')));
+    assert.ok((poisonedExplanationScore.awardedExplanations?.length || 0) > 0);
+    assert.ok(poisonedExplanationScore.deductionExplanations.length > 0);
+  });
+
+  await test('7.4 API enforces Content-Type application/json (415) and rejects untrusted cross-origin POST requests (403)', async () => {
+    const app = createApp({
+      maxRequestsPerWindow: 10,
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      // 1. Missing or non-JSON Content-Type -> 415
+      const textPlainRes = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: { 'Content-Type': 'text/plain' },
+        rawBody: 'plain text payload',
+      });
+      assert.equal(textPlainRes.status, 415);
+      assert.ok(textPlainRes.body.includes('UNSUPPORTED_MEDIA_TYPE'));
+
+      // 2. Untrusted third-party Origin -> 403
+      const untrustedOriginRes = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://evil-attacker.example.com',
+        },
+        rawBody: JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+      });
+      assert.equal(untrustedOriginRes.status, 403);
+      assert.ok(untrustedOriginRes.body.includes('FORBIDDEN_ORIGIN'));
+
+      // 3. Trusted localhost Origin -> 200
+      const trustedOriginRes = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://127.0.0.1:3000',
+        },
+        rawBody: JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+      });
+      assert.equal(trustedOriginRes.status, 200);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  await test('9.2 Export quality omits REMOVED unverified claims and 12-point Judge Demonstration Proof executes deterministically', () => {
+    const judgeReport = buildDeterministicJudgeDemoReport();
+    assert.equal(judgeReport.timeline.length, 9);
+    assert.ok(judgeReport.timeline.every((t) => t.status === 'completed'));
+
+    // Pass 1 caught fabricated Kubernetes and 420% in Bullet 2
+    const pass1Bullet2 = judgeReport.initialVerification.bullets[1];
+    assert.equal(pass1Bullet2.status, 'REWRITTEN');
+    assert.ok(!pass1Bullet2.finalBulletText.includes('Kubernetes'));
+    assert.ok(!pass1Bullet2.finalBulletText.includes('420%'));
+    assert.ok(pass1Bullet2.finalBulletText.includes('420ms to 145ms'));
+
+    // Pass 2 caught Critic injecting Stripe, 40 components, and 95% uptime in Bullet 1
+    const pass2Bullet1 = judgeReport.finalVerification.bullets[0];
+    assert.equal(pass2Bullet1.status, 'REWRITTEN');
+    assert.ok(!pass2Bullet1.finalBulletText.includes('Stripe'));
+    assert.ok(!pass2Bullet1.finalBulletText.includes('40'));
+    assert.ok(!pass2Bullet1.finalBulletText.includes('95%'));
+    assert.ok(pass2Bullet1.finalBulletText.includes('Migrated 14 legacy dashboard components'));
+
+    // Verify TXT export excludes any REMOVED bullet's original unverified text
+    const reportWithRemoved: typeof judgeReport = {
+      ...judgeReport,
+      finalVerification: {
+        ...judgeReport.finalVerification,
+        bullets: [
+          ...judgeReport.finalVerification.bullets,
+          {
+            id: 'removed_1',
+            originalBulletText: 'SECRET_HALLUCINATED_CLAIM_THAT_WAS_REMOVED',
+            finalBulletText: '',
+            targetRequirement: 'Fake Requirement',
+            status: 'REMOVED',
+            supportingCvLines: [],
+            unsupportedClaimsFound: ['No CV line'],
+            verificationNote: 'Removed',
+            verbatimQuoteMatched: false,
+          },
+        ],
+      },
+    };
+    const exportedTxt = formatReportAsTxt(reportWithRemoved);
+    assert.ok(
+      !exportedTxt.includes('SECRET_HALLUCINATED_CLAIM_THAT_WAS_REMOVED'),
+      'Exported TXT dossier must contain ONLY final verified content, never removed hallucinations'
+    );
+  });
+
+  await test('9.3 Mobile responsiveness and ARIA accessibility landmarks are present in UI views', () => {
+    const analyzeSource = fs.readFileSync(new URL('../src/components/AnalyzeView.tsx', import.meta.url), 'utf8');
+    assert.ok(analyzeSource.includes('role="tablist"'), 'Must include ARIA tablist');
+    assert.ok(analyzeSource.includes('role="tab"'), 'Must include ARIA tabs');
+    assert.ok(analyzeSource.includes('aria-selected='), 'Must include aria-selected on tabs');
+    assert.ok(analyzeSource.includes('aria-expanded='), 'Must include aria-expanded on evidence drawers');
+    assert.ok(analyzeSource.includes('role="checkbox"'), 'Must include accessible checkbox role on checklist items');
+    assert.ok(analyzeSource.includes('grid-cols-1 lg:grid-cols-2'), 'Must include responsive mobile-first grid');
   });
 
   // Optional Live Gemini Test (only runs when RUN_LIVE_GEMINI_TEST=true and live key exists)

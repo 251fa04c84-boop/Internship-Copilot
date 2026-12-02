@@ -9,13 +9,14 @@ on:
   pull_request:
     branches:
       - main
+      - "feat/**"
 
 permissions:
   contents: read
 
 jobs:
   verify:
-    name: Type-Check, Adversarial Tests & Production Build
+    name: Type-Check, Adversarial Tests, Build & Production Smoke Test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -27,16 +28,32 @@ jobs:
           node-version: "22.x"
           cache: "npm"
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install dependencies reproducibly
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
 
-      - name: Run TypeScript type-check (lint)
+      - name: Run TypeScript type-check & lint
         run: npm run lint
 
-      - name: Run deterministic & adversarial test suite
+      - name: Run deterministic & adversarial test suite (29 suites)
         run: npm test
         env:
           GEMINI_API_KEY: "MY_GEMINI_API_KEY"
 
       - name: Build production frontend bundle
         run: npm run build
+
+      - name: Production server startup smoke check
+        run: |
+          NODE_ENV=production PORT=3456 node server.ts &
+          SERVER_PID=$!
+          sleep 2
+          curl -fsS http://127.0.0.1:3456/api/health | grep -q '"status":"ok"'
+          curl -fsS http://127.0.0.1:3456/ | grep -q 'InternPilot AI'
+          kill $SERVER_PID || true
+        env:
+          GEMINI_API_KEY: "MY_GEMINI_API_KEY"
