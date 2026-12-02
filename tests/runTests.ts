@@ -34,7 +34,12 @@ import {
   createGeminiStructuredGenerator,
   runInternPilotPipeline,
 } from '../server/agents/orchestrator.ts';
-import { createApp, sanitizeErrorMessage } from '../server.ts';
+import {
+  buildConfiguredTrustedOrigins,
+  createApp,
+  parseStrictSerializedOrigin,
+  sanitizeErrorMessage,
+} from '../server.ts';
 import { formatReportAsTxt } from '../src/utils/exportTxt.ts';
 import { buildDeterministicJudgeDemoReport } from '../src/utils/judgeDemoProof.ts';
 import type { AgentId, CriticEvaluationResult } from '../src/types/internpilot.ts';
@@ -2159,6 +2164,224 @@ async function runAllTests() {
     const factualAudit = check.sentenceAudits.find((a) => a.isFactual);
     assert.ok(factualAudit);
     assert.notEqual(factualAudit.status, 'VERIFIED');
+  });
+
+  // ==========================================================================
+  // SECTION 12: PHASE 3.1 — STRICT ORIGIN CANONICALIZATION & CONFIG CLOSURE
+  // ==========================================================================
+
+  await test('12.1 [Phase 3.1 A — Direct parseStrictSerializedOrigin() Parser Tests] Rejects whitespace, empty/null, invalid ports/authorities, and canonicalizes valid IPv4/IPv6/default-port origins', () => {
+    // 1. Leading whitespace rejected
+    assert.equal(
+      parseStrictSerializedOrigin(' https://trusted.example'),
+      null,
+      'Must reject leading space in serialized Origin'
+    );
+
+    // 2. Trailing whitespace rejected
+    assert.equal(
+      parseStrictSerializedOrigin('https://trusted.example '),
+      null,
+      'Must reject trailing space in serialized Origin'
+    );
+
+    // 3. Tab and newline-containing values rejected
+    assert.equal(
+      parseStrictSerializedOrigin('\thttps://trusted.example'),
+      null,
+      'Must reject leading tab in serialized Origin'
+    );
+    assert.equal(
+      parseStrictSerializedOrigin('https://trusted.example\n'),
+      null,
+      'Must reject trailing newline in serialized Origin'
+    );
+    assert.equal(
+      parseStrictSerializedOrigin('https://trusted.\texample'),
+      null,
+      'Must reject internal tab in serialized Origin'
+    );
+
+    // 4. Empty string and "null" rejected
+    assert.equal(parseStrictSerializedOrigin(''), null, 'Must reject empty string');
+    assert.equal(parseStrictSerializedOrigin('null'), null, 'Must reject literal "null"');
+    assert.equal(parseStrictSerializedOrigin('NULL'), null, 'Must reject uppercase "NULL"');
+
+    // 5. Port 0 rejected
+    assert.equal(
+      parseStrictSerializedOrigin('https://trusted.example:0'),
+      null,
+      'Must reject port 0'
+    );
+
+    // 6. Port 65536 rejected
+    assert.equal(
+      parseStrictSerializedOrigin('https://trusted.example:65536'),
+      null,
+      'Must reject port 65536 (> 65535)'
+    );
+
+    // 7. Empty port rejected
+    assert.equal(
+      parseStrictSerializedOrigin('https://trusted.example:'),
+      null,
+      'Must reject trailing colon / empty port'
+    );
+
+    // 8. Invalid leading-zero port rejected
+    assert.equal(
+      parseStrictSerializedOrigin('https://trusted.example:0443'),
+      null,
+      'Must reject leading-zero port 0443'
+    );
+    assert.equal(
+      parseStrictSerializedOrigin('http://trusted.example:080'),
+      null,
+      'Must reject leading-zero port 080'
+    );
+
+    // 9. Valid HTTPS origin accepted
+    const validHttps = parseStrictSerializedOrigin('https://Trusted.Example');
+    assert.ok(validHttps, 'Valid HTTPS origin must be accepted');
+    assert.equal(validHttps.canonicalOrigin, 'https://trusted.example:443');
+    assert.equal(validHttps.protocol, 'https:');
+    assert.equal(validHttps.hostname, 'trusted.example');
+    assert.equal(validHttps.effectivePort, 443);
+
+    // 10. Valid explicit default port canonicalized identically & IPv6 preserved
+    const explicitDefaultHttps = parseStrictSerializedOrigin('https://trusted.example:443');
+    assert.ok(explicitDefaultHttps, 'Explicit default port :443 must be accepted');
+    assert.equal(explicitDefaultHttps.canonicalOrigin, validHttps.canonicalOrigin);
+
+    const explicitDefaultHttp = parseStrictSerializedOrigin('http://trusted.example:80');
+    const implicitDefaultHttp = parseStrictSerializedOrigin('http://trusted.example');
+    assert.ok(explicitDefaultHttp && implicitDefaultHttp);
+    assert.equal(explicitDefaultHttp.canonicalOrigin, 'http://trusted.example:80');
+    assert.equal(explicitDefaultHttp.canonicalOrigin, implicitDefaultHttp.canonicalOrigin);
+
+    const validIpv6 = parseStrictSerializedOrigin('http://[::1]:3000');
+    assert.ok(validIpv6, 'IPv6 loopback literal with port must remain supported');
+    assert.equal(validIpv6.canonicalOrigin, 'http://[::1]:3000');
+    assert.equal(validIpv6.hostname, '[::1]');
+    assert.equal(validIpv6.effectivePort, 3000);
+  });
+
+  await test('12.2 [Phase 3.1 B — Trusted Origin Configuration Closure Tests] buildConfiguredTrustedOrigins() rejects paths, queries, fragments, credentials, and whitespace without granting trust to broader origins', async () => {
+    // 1. Direct configuration unit check: invalid configured URLs must NOT be normalized into trusted origins
+    const configuredSet = buildConfiguredTrustedOrigins({
+      trustedOrigins: [
+        'https://path-config.example/allowed-path',
+        'https://slash-config.example/',
+        'https://query-config.example?x=1',
+        'https://frag-config.example#section',
+        'https://user@cred-config.example',
+        ' https://whitespace-config.example ',
+        'https://valid-explicit.example',
+        'https://valid-customport.example:8443',
+      ],
+    });
+
+    assert.equal(
+      configuredSet.has('https://path-config.example:443'),
+      false,
+      'Configured value with path must not cause base origin to become trusted'
+    );
+    assert.equal(
+      configuredSet.has('https://slash-config.example:443'),
+      false,
+      'Configured value with trailing slash must not cause base origin to become trusted'
+    );
+    assert.equal(
+      configuredSet.has('https://query-config.example:443'),
+      false,
+      'Configured value with query string must not cause base origin to become trusted'
+    );
+    assert.equal(
+      configuredSet.has('https://frag-config.example:443'),
+      false,
+      'Configured value with fragment must not cause base origin to become trusted'
+    );
+    assert.equal(
+      configuredSet.has('https://cred-config.example:443'),
+      false,
+      'Configured value with credentials must not cause base origin to become trusted'
+    );
+    assert.equal(
+      configuredSet.has('https://whitespace-config.example:443'),
+      false,
+      'Configured value with leading/trailing whitespace must not be trimmed into a trusted origin'
+    );
+    assert.equal(
+      configuredSet.has('https://valid-explicit.example:443'),
+      true,
+      'Valid strict serialized origin must be trusted'
+    );
+    assert.equal(
+      configuredSet.has('https://valid-customport.example:8443'),
+      true,
+      'Valid non-default port origin must be trusted on its exact port'
+    );
+    assert.equal(
+      configuredSet.has('https://valid-customport.example:443'),
+      false,
+      'Valid non-default port origin must remain distinct from default port 443'
+    );
+
+    // 2. End-to-end HTTP enforcement check with invalid vs valid configured origins
+    const app = createApp({
+      productionMode: true,
+      trustedOrigins: [
+        'https://trusted.example/allowed-path',
+        'https://query.example?env=prod',
+        'https://frag.example#app',
+        'https://admin@cred.example',
+        'https://clean-origin.example',
+        'https://clean-port.example:8443',
+      ],
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      const payload = JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT });
+
+      for (const untrustedBase of [
+        'https://trusted.example',
+        'https://query.example',
+        'https://frag.example',
+        'https://cred.example',
+        'https://clean-port.example',
+        'https://clean-origin.example:8443',
+      ]) {
+        const res = await sendHttpRequest(server, {
+          method: 'POST',
+          path: '/api/analyze',
+          headers: { 'Content-Type': 'application/json', Origin: untrustedBase },
+          rawBody: payload,
+        });
+        assert.equal(
+          res.status,
+          403,
+          `Origin "${untrustedBase}" must be rejected (403) when config had invalid path/query/fragment/credential or different port`
+        );
+        assert.ok(res.body.includes('UNTRUSTED_ORIGIN'));
+      }
+
+      // Valid configured origins must succeed with 200 OK
+      for (const validOrigin of ['https://clean-origin.example', 'https://clean-port.example:8443']) {
+        const okRes = await sendHttpRequest(server, {
+          method: 'POST',
+          path: '/api/analyze',
+          headers: { 'Content-Type': 'application/json', Origin: validOrigin },
+          rawBody: payload,
+        });
+        assert.equal(okRes.status, 200, `Valid configured origin "${validOrigin}" must succeed with 200 OK`);
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   // Optional Live Gemini Test (only runs when RUN_LIVE_GEMINI_TEST=true and live key exists)

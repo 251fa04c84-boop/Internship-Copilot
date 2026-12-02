@@ -93,7 +93,7 @@ Application code calculates the final 0–100 score across four transparent cate
 - **Frontend:** React 19, TypeScript, Tailwind CSS v4 (Dark & Light Mode via `@custom-variant dark`), Lucide Icons.
 - **Backend:** Node.js `>=22.6.0` (native TypeScript execution for `node server.ts` in production and `tsx server.ts` in development), Express 4.
 - **AI Integration:** `@google/genai` SDK (`gemini-4-hydrogen`) with strict `responseSchema` structured JSON output and server-side deterministic validators.
-- **CI & Testing:** GitHub Actions (`.github/workflows/ci.yml`), committed `package-lock.json` for reproducible `npm ci`, and 54-suite deterministic + adversarial test runner (`tests/runTests.ts`).
+- **CI & Testing:** GitHub Actions (`.github/workflows/ci.yml`), committed `package-lock.json` for reproducible `npm ci`, and 56-suite deterministic + adversarial test runner (`tests/runTests.ts`).
 
 ---
 
@@ -108,8 +108,10 @@ Create a `.env` file locally (or configure `GEMINI_API_KEY` in Google AI Studio 
 ```env
 GEMINI_API_KEY="your_gemini_api_key_here"
 APP_URL="http://localhost:3000"
-TRUSTED_ORIGINS="http://localhost:3000"
+SHARED_APP_URL="http://localhost:3000"
+TRUSTED_ORIGINS="http://localhost:3000,http://127.0.0.1:3000"
 ```
+**Strict Origin Configuration Format:** `APP_URL`, `SHARED_APP_URL`, and every comma-separated entry in `TRUSTED_ORIGINS` must be a strict RFC 6454 serialized `http:` or `https:` origin (`scheme://host[:port]`) with **no trailing slash, no path, no query string, no fragment, no user credentials, and no leading or trailing whitespace** (and no spaces around commas in `TRUSTED_ORIGINS`). Configured values are validated strictly via `parseStrictSerializedOrigin()` with no permissive `new URL()` fallback, so invalid configuration entries are rejected rather than broadened into trusted base origins.
 
 ### Local Development
 ```bash
@@ -123,7 +125,7 @@ Starts the full-stack Express + Vite middleware server on `http://localhost:3000
 ## 7. Testing & Production Deployment
 
 ### Run Automated & Adversarial Tests
-The core 54-suite test runner uses deterministic fixtures and **does not require a live Gemini API key**:
+The core 56-suite test runner uses deterministic fixtures and **does not require a live Gemini API key**:
 ```bash
 npm test
 ```
@@ -150,7 +152,7 @@ We document the actual frontend-to-backend-to-Gemini data flow and security boun
 2. **Stateless Server Processing (Zero Server Persistence or CV Logging):** The Express server processes request payloads in transient memory only for the duration of the HTTP request. It does **not** use a server database, does **not** write CVs or job descriptions to disk, and never logs raw CV or job description content to the console.
 3. **Minimized Browser `localStorage` Application Tracker:** The Tracker stores only six fields in browser `localStorage` (`id`, `company`, `role`, `score`, `status`, `createdAt`, `updatedAt`). Any extraneous fields (such as raw CV or job description text) are actively stripped by `loadTrackedApplications` and `saveTrackedApplications`.
 4. **Strict API, Origin & Content-Type Security (`server.ts`):**
-   - **Strict RFC 6454 Serialized Origin Validation:** State-changing `POST /api/*` requests require a strict serialized `Origin` header (`scheme "://" host [ ":" port ]`). Missing headers (`MISSING_ORIGIN`), `"null"`, non-HTTP(S) schemes, or `Origin` values containing credentials (`user@`), paths (`/path` or trailing `/`), query strings (`?x=1`), or fragments (`#frag`) are rejected with `403 FORBIDDEN_ORIGIN` (`MALFORMED_ORIGIN`). Complete canonical origins (`scheme + lowercase hostname + effective port`) are compared against explicitly configured origins (`TRUSTED_ORIGINS`, `APP_URL`, `SHARED_APP_URL`, or non-production local loopback). Wildcard `.run.app`/`.google.com` suffix trust and attacker-controlled `Host` header fallbacks are disabled.
+   - **Strict RFC 6454 Serialized Origin Validation (`parseStrictSerializedOrigin` & `buildConfiguredTrustedOrigins`):** State-changing `POST /api/*` requests require a strict serialized `Origin` header (`scheme "://" host [ ":" port ]`). Missing headers (`MISSING_ORIGIN`), `"null"`, leading/trailing/internal whitespace, non-HTTP(S) schemes, invalid ports (`0`, `>65535`, leading-zero ports, empty ports), or `Origin` values containing credentials (`user@`), paths (`/path` or trailing `/`), query strings (`?x=1`), or fragments (`#frag`) are rejected with `403 FORBIDDEN_ORIGIN` (`MALFORMED_ORIGIN`). Both incoming `Origin` headers and configured trusted origins (`TRUSTED_ORIGINS`, `APP_URL`, `SHARED_APP_URL`) are parsed exclusively by `parseStrictSerializedOrigin()` without trimming or permissive `new URL()` fallback. Complete canonical origins (`scheme + lowercase hostname + effective port`, preserving IPv6 literals and default-port equivalence) are compared. Wildcard `.run.app`/`.google.com` suffix trust and attacker-controlled `Host` header fallbacks are disabled.
    - **Actual Cross-Origin & CSRF Protection Boundary:** InternPilot AI is a stateless API with **no cookie-based session authentication or ambient browser credentials**. Cross-site request protection relies on two defense-in-depth layers: (a) strict `Origin` header allowlist validation on all state-changing `/api/*` endpoints, and (b) strict RFC 9110 `Content-Type: application/json` validation (`isValidJsonContentType`), which rejects simple HTML form/script media types (`text/plain`, `application/x-www-form-urlencoded`, `multipart/form-data`, `application/jsonp`) with `415 UNSUPPORTED_MEDIA_TYPE` and forces browsers to execute a CORS preflight before sending cross-origin JSON POST requests. Because no authenticated user session cookies exist, cryptographic CSRF synchronizer tokens are not applicable; if cookie-based authentication were ever introduced in a future system, dedicated anti-CSRF tokens and `SameSite` cookies would be required in addition to `Origin` and `Content-Type` validation.
    - **Proxy, Rate-Limit, Size & Cancellation Guards:** `trust proxy` is disabled (`false`); rate limiting across `/api/analyze` and `/api/analyze/stream` binds to `req.socket.remoteAddress` and ignores spoofed `X-Forwarded-For` headers. Enforces a `150KB` body size limit (`413`), credential redaction on error responses, and `req.on('aborted')` + `AbortController` pipeline cancellation.
 
@@ -162,7 +164,7 @@ We document the actual frontend-to-backend-to-Gemini data flow and security boun
 | Sentence-Level Email, Subject & LinkedIn Verification (including smuggled greeting/closing claims & cross-entity splices) | **Implemented & Tested locally** | `src/utils/validation.ts`, `tests/runTests.ts` (`Tests 4.1–4.2`, `10.13–10.14`, `11.5`) |
 | Post-Critic Pass 2 Re-Verification Gate | **Implemented & Tested locally** | `server/agents/orchestrator.ts`, `tests/runTests.ts` (`Tests 5.1–5.2`, `10.12`) |
 | Deterministic 100-Point Fit Score Rubric (`45/25/15/15`, 4 evidence tiers, deduplication) | **Implemented & Tested locally** | `server/agents/schemas.ts`, `tests/runTests.ts` (`Tests 6.1–6.3`, `10.10–10.11`) |
-| API Security (Strict Serialized Origin, `415` RFC 9110 JSON, `413` Size, `429` Rate Limit, Abort cleanup) | **Implemented & Tested locally** | `server.ts`, `tests/runTests.ts` (`Tests 7.1–7.4`, `10.15–10.20`, `11.1–11.4`) |
+| API Security (Strict Serialized Origin & Config Closure, `415` RFC 9110 JSON, `413` Size, `429` Rate Limit, Abort cleanup) | **Implemented & Tested locally** | `server.ts`, `tests/runTests.ts` (`Tests 7.1–7.4`, `10.15–10.20`, `11.1–11.4`, `12.1–12.2`) |
 | Reproducible Lockfile Installation (`package-lock.json` + `npm ci`) | **Implemented & Tested locally** | `package-lock.json`, verified via clean `npm ci` (`0 vulnerabilities`) |
 | Production Static Build & `NODE_ENV=production node server.ts` Smoke Check | **Tested locally** | Verified via `npm run build` + `NODE_ENV=production PORT=3456 node server.ts` (`/api/health` & `/`) |
 | GitHub Actions CI Workflow (`.github/workflows/ci.yml`) | **Implemented** (runs on GitHub push/PR; remote execution pending branch push) | `.github/workflows/ci.yml` |
@@ -176,12 +178,12 @@ We document the actual frontend-to-backend-to-Gemini data flow and security boun
 - **Detailed 12-Point Judge Walkthrough:** [`docs/JUDGE_DEMO_GUIDE.md`](./docs/JUDGE_DEMO_GUIDE.md)
 - **12-Repository Source-Code Competitive Matrix:** [`docs/COMPETITIVE_ENGINEERING_MATRIX.md`](./docs/COMPETITIVE_ENGINEERING_MATRIX.md)
 
-Judges can evaluate InternPilot AI in under 3 minutes using both the live UI and the 54-suite deterministic adversarial test runner:
+Judges can evaluate InternPilot AI in under 3 minutes using both the live UI and the 56-suite deterministic adversarial test runner:
 1. Open **Analyze** and click **Load 12-Point Judge Adversarial Proof** (or **Run 8-Agent Analysis** with a configured `GEMINI_API_KEY`).
 2. Inspect the **Fit Score** tab (`45/25/15/15` rubric, awarded/deducted point logs, and 4-tier skill evidence audit).
 3. Inspect the **Tailored Bullets** tab and click **Inspect CV Evidence** on any bullet to view `claimId`, `entityGroup`, `sourceCvLineIds`, `extractedFactualTerms`, `numericMentions`, and Pass 1 vs. Pass 2 Critic interception.
 4. Inspect the **Email / Message** tab for sentence-by-sentence email and LinkedIn verification logs.
-5. Run `npm test` in the terminal to execute all **54 deterministic and adversarial test suites** offline.
+5. Run `npm test` in the terminal to execute all **56 deterministic and adversarial test suites** offline.
 
 ---
 

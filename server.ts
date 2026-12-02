@@ -80,9 +80,11 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
 }
 
 /**
- * Parses and validates a strict RFC 6454 serialized HTTP Origin header value.
+ * Parses and validates a strict RFC 6454 serialized HTTP Origin value.
+ * - Rejects leading, trailing, or internal whitespace instead of silently trimming/normalizing it.
  * - Rejects empty values, "null", non-HTTP/HTTPS schemes, credentials (user:pass@),
  *   paths (including trailing slash), query strings (?x=1), fragments (#frag), and invalid ports.
+ * - Preserves IPv6 literal hosts (e.g. "http://[::1]:3000") and default-port equivalence.
  * - Returns the canonical complete origin including scheme, lowercase hostname, and effective port
  *   (e.g., "https://trusted.example:443" or "http://localhost:3000"), or null if malformed.
  */
@@ -92,26 +94,53 @@ export function parseStrictSerializedOrigin(rawOrigin: string): {
   hostname: string;
   effectivePort: number;
 } | null {
-  if (typeof rawOrigin !== 'string') return null;
-  const trimmed = rawOrigin.trim();
-  if (!trimmed || trimmed.toLowerCase() === 'null') return null;
+  if (typeof rawOrigin !== 'string' || rawOrigin.length === 0) return null;
+  // Reject any leading, trailing, or internal whitespace (spaces, tabs, newlines)
+  if (/\s/.test(rawOrigin)) return null;
+  if (rawOrigin.toLowerCase() === 'null') return null;
 
   // A valid serialized ASCII Origin is strictly: scheme "://" host [ ":" port ]
   // It must NEVER contain credentials (@), path (/ after ://), query (?), fragment (#), or whitespace.
-  const structuralMatch = /^(https?):\/\/([^/?#@\s]+)$/i.exec(trimmed);
+  const structuralMatch = /^(https?):\/\/([^/?#@\s]+)$/i.exec(rawOrigin);
   if (!structuralMatch) {
     return null;
   }
 
   const authority = structuralMatch[2];
-  // Reject trailing colon (e.g., "https://trusted.example:") or empty port
-  if (authority.endsWith(':')) {
+  // Reject empty authority, leading colon, or trailing colon (e.g., "https://trusted.example:")
+  if (!authority || authority.startsWith(':') || authority.endsWith(':')) {
     return null;
   }
 
-  // If an explicit port is present after hostname or IPv6 literal, validate 1..65535 without leading zeros
-  const colonIdx = authority.lastIndexOf(':');
+  let hostPart = authority;
   const closeBracketIdx = authority.lastIndexOf(']');
+  if (authority.startsWith('[')) {
+    // IPv6 literal authority: must close with ']' either at end of authority or immediately before ':port'
+    if (closeBracketIdx <= 1) {
+      return null;
+    }
+    if (closeBracketIdx !== authority.length - 1 && authority[closeBracketIdx + 1] !== ':') {
+      return null;
+    }
+    hostPart = authority.slice(0, closeBracketIdx + 1);
+  } else {
+    if (closeBracketIdx !== -1 || authority.includes('[')) {
+      return null;
+    }
+    const firstColon = authority.indexOf(':');
+    const lastColon = authority.lastIndexOf(':');
+    if (firstColon !== lastColon) {
+      // Multiple colons in a non-bracketed host are invalid
+      return null;
+    }
+    hostPart = firstColon === -1 ? authority : authority.slice(0, firstColon);
+    if (!hostPart || hostPart.startsWith('.') || hostPart.endsWith('.') || hostPart.includes('..')) {
+      return null;
+    }
+  }
+
+  // If an explicit port is present after hostname or IPv6 literal, validate integer 1..65535 without leading zeros
+  const colonIdx = authority.lastIndexOf(':');
   if (colonIdx > closeBracketIdx) {
     const portStr = authority.slice(colonIdx + 1);
     if (!/^[1-9]\d{0,4}$/.test(portStr)) {
@@ -125,7 +154,7 @@ export function parseStrictSerializedOrigin(rawOrigin: string): {
 
   let parsed: URL;
   try {
-    parsed = new URL(trimmed);
+    parsed = new URL(rawOrigin);
   } catch {
     return null;
   }
@@ -137,6 +166,10 @@ export function parseStrictSerializedOrigin(rawOrigin: string): {
     return null;
   }
   if (parsed.pathname !== '/' || parsed.search !== '' || parsed.hash !== '') {
+    return null;
+  }
+  // Ensure WHATWG URL parsing did not silently alter or normalize an invalid host syntax
+  if (parsed.hostname.toLowerCase() !== hostPart.toLowerCase()) {
     return null;
   }
 
@@ -190,26 +223,32 @@ export function isValidJsonContentType(rawContentType: string | undefined): bool
 
 /**
  * Builds the normalized set of explicitly configured trusted origins (scheme + hostname + effective port)
- * from options and documented environment variables.
- * Never trusts wildcard suffixes (e.g., *.run.app or *.google.com) or attacker-controlled Host headers.
+ * from options and documented environment variables ("TRUSTED_ORIGINS", "APP_URL", "SHARED_APP_URL").
+ * - Uses parseStrictSerializedOrigin() as the ONLY parser for configured trusted origins.
+ * - Does not trim or fall back to permissive new URL() parsing, so a configured URL containing
+ *   whitespace, credentials, paths, query strings, or fragments is rejected rather than broadened into a trusted origin.
+ * - Never trusts wildcard suffixes (e.g., *.run.app or *.google.com) or attacker-controlled Host headers.
  */
-function buildConfiguredTrustedOrigins(options: AppConfigOptions): Set<string> {
+export function buildConfiguredTrustedOrigins(options: AppConfigOptions): Set<string> {
   const rawList: string[] = [];
   if (options.trustedOrigins !== undefined) {
     rawList.push(...options.trustedOrigins);
   } else {
     if (process.env.TRUSTED_ORIGINS) {
-      rawList.push(...process.env.TRUSTED_ORIGINS.split(',').map((s) => s.trim()));
+      rawList.push(...process.env.TRUSTED_ORIGINS.split(','));
     }
     if (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL') {
-      const appUrl = process.env.APP_URL.trim();
-      rawList.push(appUrl);
-      if (!process.env.SHARED_APP_URL && appUrl.startsWith('https://ais-dev-')) {
-        rawList.push(appUrl.replace('https://ais-dev-', 'https://ais-pre-'));
+      const appUrl = process.env.APP_URL;
+      const parsedAppOrigin = parseStrictSerializedOrigin(appUrl);
+      if (parsedAppOrigin) {
+        rawList.push(appUrl);
+        if (!process.env.SHARED_APP_URL && appUrl.startsWith('https://ais-dev-')) {
+          rawList.push(appUrl.replace('https://ais-dev-', 'https://ais-pre-'));
+        }
       }
     }
     if (process.env.SHARED_APP_URL && process.env.SHARED_APP_URL !== 'MY_SHARED_APP_URL') {
-      rawList.push(process.env.SHARED_APP_URL.trim());
+      rawList.push(process.env.SHARED_APP_URL);
     }
   }
 
@@ -219,16 +258,6 @@ function buildConfiguredTrustedOrigins(options: AppConfigOptions): Set<string> {
     const strictParsed = parseStrictSerializedOrigin(item);
     if (strictParsed) {
       trustedSet.add(strictParsed.canonicalOrigin);
-      continue;
-    }
-    try {
-      const parsed = new URL(item);
-      if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && !parsed.username && !parsed.password) {
-        const effectivePort = parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80;
-        trustedSet.add(`${parsed.protocol.toLowerCase()}//${parsed.hostname.toLowerCase()}:${effectivePort}`);
-      }
-    } catch {
-      // Ignore malformed env placeholder
     }
   }
   return trustedSet;
