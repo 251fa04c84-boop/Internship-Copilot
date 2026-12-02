@@ -1,5 +1,5 @@
-import { GoogleGenAI, Schema, ThinkingLevel } from '@google/genai';
-import {
+import { GoogleGenAI, type Schema, ThinkingLevel } from '@google/genai';
+import type {
   AgentId,
   AgentTimelineEvent,
   CVExtractionResult,
@@ -11,7 +11,7 @@ import {
   VerificationPassResult,
   CriticEvaluationResult,
   FullAnalysisReport,
-} from '../../src/types/internpilot';
+} from '../../src/types/internpilot.ts';
 import {
   cvExtractorSchema,
   jobAnalystSchema,
@@ -30,7 +30,7 @@ import {
   validateImprovementsRuntime,
   enforceDeterministicVerificationGate,
   validateCriticRuntime,
-} from './schemas';
+} from './schemas.ts';
 
 export const MODEL_NAME = 'gemini-4-hydrogen';
 

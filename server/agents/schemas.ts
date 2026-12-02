@@ -1,5 +1,5 @@
-import { Schema, Type } from '@google/genai';
-import {
+import { type Schema, Type } from '@google/genai';
+import type {
   CVExtractionResult,
   JobAnalysisResult,
   FitScoreResult,
@@ -9,11 +9,11 @@ import {
   VerificationPassResult,
   CriticEvaluationResult,
   VerifiedBullet,
-} from '../../src/types/internpilot';
+} from '../../src/types/internpilot.ts';
 import {
   verifySupportingLineAgainstCV,
   findUnverifiedNumbersInText,
-} from '../../src/utils/validation';
+} from '../../src/utils/validation.ts';
 
 // ============================================================================
 // GEMINI RESPONSE SCHEMAS (Structured JSON Output for Every Agent)
