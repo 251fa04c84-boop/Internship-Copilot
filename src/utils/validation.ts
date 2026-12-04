@@ -180,6 +180,7 @@ export function verifySupportingLineAgainstCV(
   matched: boolean;
   exactCvLine: string;
   exactSourceSpan?: string;
+  lineId?: string;
   lineNumber?: number;
   section?: CVLineRecord['section'];
   entityGroup?: string;
@@ -217,6 +218,7 @@ export function verifySupportingLineAgainstCV(
         matched: true,
         exactCvLine: rec.cleanLine,
         exactSourceSpan: rec.cleanLine,
+        lineId: rec.lineId,
         lineNumber: rec.lineNumber,
         section: rec.section,
         entityGroup: rec.entityGroup,
@@ -230,10 +232,12 @@ export function verifySupportingLineAgainstCV(
   if (normalizedClaim.length >= 18 && meaningfulTokens.length >= 3) {
     for (const rec of cvRecords) {
       if (rec.normalizedLine.includes(normalizedClaim)) {
+        const exactSpan = findExactSourceSpan(cleanClaim, [rec]) || cleanClaim;
         return {
           matched: true,
           exactCvLine: rec.cleanLine,
-          exactSourceSpan: cleanClaim,
+          exactSourceSpan: exactSpan,
+          lineId: rec.lineId,
           lineNumber: rec.lineNumber,
           section: rec.section,
           entityGroup: rec.entityGroup,
@@ -297,15 +301,21 @@ function stemSimple(word: string): string {
   return w;
 }
 
-const SUBJECT_DOMAIN_NOUNS = new Set([
+const RAW_SUBJECT_DOMAIN_NOUNS = [
   'latency', 'revenue', 'uptime', 'accuracy', 'resident', 'student', 'team',
   'person', 'engineer', 'component', 'error', 'citation', 'entry', 'submission',
   'test', 'case', 'problem', 'block', 'cgpa', 'gpa', 'year', 'month', 'week',
   'day', 'request', 'query', 'ticket', 'server', 'cluster', 'node', 'user',
   'client', 'customer', 'cost', 'profit', 'speed', 'throughput', 'memory',
   'cpu', 'database', 'table', 'endpoint', 'api', 'dashboard', 'pull', 'project',
-  'internship', 'intern', 'member', 'developer',
-]);
+  'internship', 'intern', 'member', 'developer', 'service', 'microservice',
+  'workshop', 'checkin', 'check-in', 'edge', 'format', 'record', 'document',
+  'file', 'module', 'page', 'route', 'pipeline', 'deployment', 'container',
+  'instance', 'session', 'transaction', 'export', 'badge', 'course', 'semester',
+  'hackathon', 'finalist', 'algorithm', 'algorithmic', 'hostel', 'campus',
+];
+
+const SUBJECT_DOMAIN_NOUNS = new Set(RAW_SUBJECT_DOMAIN_NOUNS.map(stemSimple));
 
 export function extractNumericMentionsWithContext(text: string): NumericMention[] {
   if (!text || !text.trim()) return [];
@@ -315,6 +325,16 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
   const regex =
     /(?:(\$|₹|€|£|inr|usd)\s*)?\b(\d+(?:,\d{3})*(?:\.\d+)?)(%|\+|(?:-(?:person|people|members?|engineers?|months?|weeks?|days?|years?|yrs?|hours?|hrs?)|ms|s|sec|seconds|mins?|hours?|hrs?|days?|weeks?|months?|years?|yrs?|x|k|m|b)\b)?(?!\.\d)/gi;
 
+  interface RawMatchInfo {
+    fullMatch: string;
+    currencyPrefix: string;
+    rawNum: string;
+    rawSuffix: string;
+    matchIndex: number;
+    matchEnd: number;
+  }
+
+  const rawMatches: RawMatchInfo[] = [];
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(text)) !== null) {
@@ -324,12 +344,12 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
     const rawSuffix = (match[3] || '').toLowerCase();
     const matchIndex = match.index;
 
-    // Ignore version numbers attached to technology names like "React 19", "ES6+", "HTML5", "CSS3", "Node 20", "Python 3"
     const beforeSlice = text.slice(Math.max(0, matchIndex - 20), matchIndex).toLowerCase();
     const afterSlice = text
       .slice(matchIndex + fullMatch.length, Math.min(text.length, matchIndex + fullMatch.length + 28))
       .toLowerCase();
 
+    // Ignore version numbers attached to technology names like "React 19", "ES6+", "HTML5", "CSS3", "Node 20", "Python 3"
     if (/(?:react|es|html|css|python|node|nextjs|next|tailwind|v|version|tier|pass|step|phase|agent)\s*$/i.test(beforeSlice.trim())) {
       continue;
     }
@@ -347,26 +367,62 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
       continue;
     }
 
+    rawMatches.push({
+      fullMatch,
+      currencyPrefix,
+      rawNum,
+      rawSuffix,
+      matchIndex,
+      matchEnd: matchIndex + fullMatch.length,
+    });
+  }
+
+  for (let idx = 0; idx < rawMatches.length; idx++) {
+    const { fullMatch, currencyPrefix, rawNum, rawSuffix, matchIndex, matchEnd } = rawMatches[idx];
+    const beforeSlice = text.slice(Math.max(0, matchIndex - 20), matchIndex).toLowerCase();
+    const afterSlice = text
+      .slice(matchEnd, Math.min(text.length, matchEnd + 28))
+      .toLowerCase();
+
     let numericValue = rawNum.replace(/,/g, '');
+    let displayToken = fullMatch;
     const cleanSuffix = rawSuffix.replace(/^-/, '');
-    if (cleanSuffix === 'k') {
+    if (cleanSuffix === 'k' || /^\s*thousand\b/i.test(afterSlice)) {
       numericValue = String(Number(numericValue) * 1000);
-    } else if (cleanSuffix === 'm') {
+      if (!cleanSuffix && /^\s*thousand\b/i.test(afterSlice)) {
+        const wordMatch = afterSlice.match(/^\s*(thousand)\b/i);
+        if (wordMatch) displayToken = `${fullMatch} ${wordMatch[1]}`;
+      }
+    } else if (cleanSuffix === 'm' || /^\s*million\b/i.test(afterSlice)) {
       numericValue = String(Number(numericValue) * 1000000);
-    } else if (cleanSuffix === 'b') {
+      if (!cleanSuffix && /^\s*million\b/i.test(afterSlice)) {
+        const wordMatch = afterSlice.match(/^\s*(million)\b/i);
+        if (wordMatch) displayToken = `${fullMatch} ${wordMatch[1]}`;
+      }
+    } else if (cleanSuffix === 'b' || /^\s*billion\b/i.test(afterSlice)) {
       numericValue = String(Number(numericValue) * 1000000000);
+      if (!cleanSuffix && /^\s*billion\b/i.test(afterSlice)) {
+        const wordMatch = afterSlice.match(/^\s*(billion)\b/i);
+        if (wordMatch) displayToken = `${fullMatch} ${wordMatch[1]}`;
+      }
     }
 
-    // Determine Unit Category
+    // Determine Unit Category and canonical unit scale suffix
     let unitCategory: NumericUnitCategory = 'COUNT_METRIC';
-    let unitSuffix = rawSuffix || currencyPrefix;
+    let unitSuffix = '';
 
     if (rawSuffix === '%' || /^[\s-]*percent/i.test(afterSlice)) {
       unitCategory = 'PERCENTAGE';
       unitSuffix = '%';
     } else if (currencyPrefix || /^[\s-]*(?:usd|inr|dollars?|rupees?|crores?|lakhs?)\b/i.test(afterSlice)) {
       unitCategory = 'CURRENCY';
-      unitSuffix = currencyPrefix || 'currency';
+      if (currencyPrefix === '$' || currencyPrefix === 'usd' || /^[\s-]*(?:usd|dollars?)\b/i.test(afterSlice)) {
+        unitSuffix = 'usd';
+      } else if (currencyPrefix === '₹' || currencyPrefix === 'inr' || /^[\s-]*(?:inr|rupees?|crores?|lakhs?)\b/i.test(afterSlice)) {
+        unitSuffix = 'inr';
+      } else {
+        unitSuffix = currencyPrefix || 'currency';
+      }
     } else if (
       cleanSuffix === 'ms' ||
       cleanSuffix === 's' ||
@@ -375,7 +431,11 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
       /^[\s-]*(?:milliseconds?|seconds?)\b/i.test(afterSlice)
     ) {
       unitCategory = 'LATENCY_TIME';
-      unitSuffix = cleanSuffix || 'time';
+      if (cleanSuffix === 'ms' || /^[\s-]*milliseconds?\b/i.test(afterSlice)) {
+        unitSuffix = 'ms';
+      } else {
+        unitSuffix = 's';
+      }
     } else if (/cgpa|gpa/i.test(beforeSlice) || /^[\s-]*(?:cgpa|gpa|\/\s*10)/i.test(afterSlice)) {
       unitCategory = 'CGPA_SCORE';
       unitSuffix = 'cgpa';
@@ -383,11 +443,18 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
       unitCategory = 'YEAR_DATE';
       unitSuffix = 'year';
     } else if (
-      ['days', 'day', 'weeks', 'week', 'months', 'month', 'years', 'year', 'yrs', 'yr', 'hrs', 'hours', 'hr', 'hour'].includes(cleanSuffix) ||
-      /^[\s-]*(?:days?|weeks?|months?|years?|yrs?|semesters?|hours?|hrs?)\b/i.test(afterSlice)
+      ['days', 'day', 'weeks', 'week', 'months', 'month', 'years', 'year', 'yrs', 'yr', 'hrs', 'hours', 'hr', 'hour', 'mins', 'min'].includes(cleanSuffix) ||
+      /^[\s-]*(?:days?|weeks?|months?|years?|yrs?|semesters?|hours?|hrs?|minutes?|mins?)\b/i.test(afterSlice)
     ) {
       unitCategory = 'DURATION';
-      unitSuffix = 'duration';
+      const durSource = cleanSuffix || (afterSlice.match(/^\s*-?\s*([a-z]+)/i)?.[1]?.toLowerCase() ?? '');
+      if (durSource.startsWith('day')) unitSuffix = 'day';
+      else if (durSource.startsWith('week')) unitSuffix = 'week';
+      else if (durSource.startsWith('month')) unitSuffix = 'month';
+      else if (durSource.startsWith('year') || durSource.startsWith('yr')) unitSuffix = 'year';
+      else if (durSource.startsWith('hr') || durSource.startsWith('hour')) unitSuffix = 'hr';
+      else if (durSource.startsWith('min')) unitSuffix = 'min';
+      else unitSuffix = 'duration';
     } else if (
       ['person', 'people', 'member', 'members', 'engineer', 'engineers'].includes(cleanSuffix) ||
       /^[\s-]*(?:person|people|members?|engineers?\s+team|team\s+members?|interns?\s+team|developers?\s+team)\b/i.test(afterSlice) ||
@@ -398,6 +465,8 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
     } else if (/top\s*$/i.test(beforeSlice.trim()) || /^[\s-]*out\s+of\b/i.test(afterSlice)) {
       unitCategory = 'RANKING';
       unitSuffix = 'ranking';
+    } else {
+      unitSuffix = 'count';
     }
 
     // Ignore trivial single digits 1-2 only if they are plain counts without +, %, ms, team, duration
@@ -410,14 +479,47 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
       continue;
     }
 
-    // Extract local window within the same sentence/clause
-    const clauseStart = Math.max(0, text.lastIndexOf('.', matchIndex) + 1, matchIndex - 65);
-    const nextDot = text.indexOf('.', matchIndex + fullMatch.length);
-    const clauseEnd = Math.min(
+    // Extract local window within the same sentence, isolating at sub-clause boundaries when multiple numbers appear in one sentence
+    let clauseStart = Math.max(0, text.lastIndexOf('.', matchIndex) + 1, matchIndex - 65);
+    const nextDot = text.indexOf('.', matchEnd);
+    let clauseEnd = Math.min(
       text.length,
       nextDot === -1 ? text.length : nextDot,
-      matchIndex + fullMatch.length + 65
+      matchEnd + 65
     );
+
+    const subClauseBoundaryRegex = /,|;|\||\(|\)|\b(?:with|while|and|reducing|eliminating|achieving|cutting|covering|serving)\b/gi;
+
+    // If a previous numeric mention exists in the same sentence, advance clauseStart past the last sub-clause separator between them
+    if (idx > 0 && rawMatches[idx - 1].matchEnd > clauseStart) {
+      const prevEnd = rawMatches[idx - 1].matchEnd;
+      const betweenPrev = text.slice(prevEnd, matchIndex);
+      if (!/^\s*(?:to|->|→|out\s+of|-|–|—)\s*$/i.test(betweenPrev)) {
+        let lastSepEnd = -1;
+        let sepMatch: RegExpExecArray | null;
+        subClauseBoundaryRegex.lastIndex = 0;
+        while ((sepMatch = subClauseBoundaryRegex.exec(betweenPrev)) !== null) {
+          lastSepEnd = prevEnd + sepMatch.index + sepMatch[0].length;
+        }
+        if (lastSepEnd !== -1) {
+          clauseStart = Math.max(clauseStart, lastSepEnd);
+        }
+      }
+    }
+
+    // If a next numeric mention exists in the same sentence, cap clauseEnd at the first sub-clause separator between them
+    if (idx + 1 < rawMatches.length && rawMatches[idx + 1].matchIndex < clauseEnd) {
+      const nextStart = rawMatches[idx + 1].matchIndex;
+      const betweenNext = text.slice(matchEnd, nextStart);
+      if (!/^\s*(?:to|->|→|out\s+of|-|–|—)\s*$/i.test(betweenNext)) {
+        subClauseBoundaryRegex.lastIndex = 0;
+        const firstSep = subClauseBoundaryRegex.exec(betweenNext);
+        if (firstSep) {
+          clauseEnd = Math.min(clauseEnd, matchEnd + firstSep.index);
+        }
+      }
+    }
+
     const snippet = text.slice(clauseStart, clauseEnd).trim();
 
     const contextTokens = normalizeForEvidenceCheck(snippet)
@@ -434,7 +536,7 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
       /(?:->|→)\s*$/i.test(beforeSlice.trim());
 
     mentions.push({
-      rawToken: fullMatch,
+      rawToken: displayToken,
       numericValue,
       unitCategory,
       unitSuffix,
@@ -449,14 +551,14 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
 }
 
 /**
- * Context-Aware Numeric Verification (Part 3.3).
+ * Context-Aware Numeric Verification (Part 3.3 & Phase 4 Section 3).
  *
  * Ensures that every numeric claim in `generatedText` matches a numeric mention in `originalCvText`
  * across:
- * 1. Exact numeric value (`numericValue` — e.g. 650 != 6500)
- * 2. Exact unit category (`PERCENTAGE`, `LATENCY_TIME`, `CURRENCY`, `CGPA_SCORE`, `YEAR_DATE`, `DURATION`, `TEAM_SIZE`, `RANKING`, `COUNT_METRIC` — e.g. 420ms != 420%, 14 components != 14-person team, 9 runtime errors != 9-month internship)
+ * 1. Exact numeric value (`numericValue` — e.g. 650 != 6500, 650 != 650k / 650 thousand)
+ * 2. Exact unit category AND canonical unit scale (`unitCategory` & `unitSuffix` — e.g. 420ms != 420%, 420ms != 420s / 420 seconds, 3 months != 3 years, 14 components != 14-person team)
  * 3. Directional before/after consistency (e.g. "from 420ms to 145ms" != "from 145ms to 420ms" or "145ms -> 420ms")
- * 4. Subject / domain context association.
+ * 4. Subject / domain context association within the bound supporting CV line.
  */
 export function findUnverifiedNumbersInText(generatedText: string, originalCvText: string): string[] {
   const genMentions = extractNumericMentionsWithContext(generatedText);
@@ -475,11 +577,12 @@ export function findUnverifiedNumbersInText(generatedText: string, originalCvTex
 
     for (const { mentions } of cvMentionsByLine) {
       for (const cvM of mentions) {
-        // 1. Numeric value must match exactly (650 != 6500)
+        // 1. Numeric value must match exactly (650 != 6500, 650 != 650000)
         if (cvM.numericValue !== genM.numericValue) continue;
 
-        // 2. Unit category must match (420ms != 420%, 14 components != 14-person team, 9 errors != 9-month internship)
+        // 2. Unit category and canonical unit scale must match (420ms != 420%, 420ms != 420s, 3 months != 3 years)
         if (cvM.unitCategory !== genM.unitCategory) continue;
+        if (cvM.unitSuffix && genM.unitSuffix && cvM.unitSuffix !== genM.unitSuffix) continue;
 
         // 3. Before/After transition direction check (from 420ms to 145ms != from 145ms to 420ms)
         if (genM.isBeforeTransition && cvM.isAfterTransition) continue;
@@ -488,13 +591,14 @@ export function findUnverifiedNumbersInText(generatedText: string, originalCvTex
         // 4. Subject / Context association check
         const sharedTokens = genM.contextTokens.filter((t) => cvM.contextTokens.includes(t));
         const genDomainNouns = genM.contextTokens.filter((t) => SUBJECT_DOMAIN_NOUNS.has(t));
+        const cvDomainNouns = cvM.contextTokens.filter((t) => SUBJECT_DOMAIN_NOUNS.has(t));
         const sharedDomainNouns = sharedTokens.filter((t) => SUBJECT_DOMAIN_NOUNS.has(t));
 
         if (sharedTokens.length === 0) {
           continue;
         }
 
-        if (genDomainNouns.length > 0 && sharedDomainNouns.length === 0) {
+        if ((genDomainNouns.length > 0 || cvDomainNouns.length > 0) && sharedDomainNouns.length === 0) {
           continue;
         }
 
@@ -630,33 +734,135 @@ export function findUnsupportedTermsInText(
   return Array.from(new Set(unsupported));
 }
 
+interface OffsetToken {
+  raw: string;
+  norm: string;
+  start: number;
+  end: number;
+}
+
+function tokenizeWithOffsets(text: string): OffsetToken[] {
+  const tokens: OffsetToken[] = [];
+  if (!text) return tokens;
+  const regex = /(\d+(?:,\d{3})*(?:\.\d+)?[%+]?|[A-Za-z0-9]+(?:[.%+#/-][A-Za-z0-9]+)*[+%+#]?)/g;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(text)) !== null) {
+    const raw = m[0];
+    const norm = raw
+      .toLowerCase()
+      .replace(/[\u2013\u2014\u2212]/g, '-')
+      .replace(/,/g, '');
+    tokens.push({
+      raw,
+      norm,
+      start: m.index,
+      end: m.index + raw.length,
+    });
+  }
+  return tokens;
+}
+
+function sliceOriginalSpan(cleanLine: string, start: number, end: number, queryText: string): string {
+  let finalEnd = end;
+  if (queryText.trim().endsWith('.') && cleanLine[finalEnd] === '.') {
+    finalEnd += 1;
+  }
+  return cleanLine.slice(start, finalEnd);
+}
+
 /**
- * Finds the best contiguous source span from the supporting CV line that grounds a verified claim clause.
+ * Extracts an exact contiguous substring from a supporting CV line when a valid contiguous span exists.
+ *
+ * Phase 4 Provenance Contract:
+ * 1. NEVER uses a token-overlap fallback to return an unrelated or paraphrased whole line.
+ * 2. Returns an actual substring of the original supporting CV line (`rec.cleanLine.slice(...)`)
+ *    preserving original capitalization and punctuation ONLY when a valid contiguous span exists.
+ * 3. Returns `""` (empty string) when no exact contiguous span can be established.
  */
-function findExactSourceSpan(clause: string, supportingLines: CVLineRecord[]): string {
-  if (supportingLines.length === 0) return '';
-  const normClause = normalizeForEvidenceCheck(clause);
-  for (const rec of supportingLines) {
-    if (rec.normalizedLine.includes(normClause)) {
-      return clause.trim();
+export function findExactSourceSpan(clause: string, supportingLines: CVLineRecord[]): string {
+  if (!clause || !clause.trim() || supportingLines.length === 0) return '';
+
+  const clauseTokens = tokenizeWithOffsets(clause);
+  if (clauseTokens.length < 2) return '';
+
+  const LEADING_CONNECTORS = new Set(['and', 'while', 'by', 'with']);
+  const trimmedClauseTokens =
+    clauseTokens.length > 2 && LEADING_CONNECTORS.has(clauseTokens[0].norm)
+      ? clauseTokens.slice(1)
+      : clauseTokens;
+
+  // 1. Check if the full clause (or clause without a leading conjunction) matches a contiguous token sequence in any supporting CV line
+  for (const candidateTokens of [clauseTokens, trimmedClauseTokens]) {
+    const len = candidateTokens.length;
+    if (len < 2) continue;
+
+    for (const rec of supportingLines) {
+      const recTokens = tokenizeWithOffsets(rec.cleanLine);
+      if (recTokens.length < len) continue;
+
+      for (let i = 0; i <= recTokens.length - len; i++) {
+        let allMatch = true;
+        for (let k = 0; k < len; k++) {
+          if (recTokens[i + k].norm !== candidateTokens[k].norm) {
+            allMatch = false;
+            break;
+          }
+        }
+        if (allMatch) {
+          const spanStart = recTokens[i].start;
+          const spanEnd = recTokens[i + len - 1].end;
+          if (spanEnd - spanStart >= 10) {
+            return sliceOriginalSpan(rec.cleanLine, spanStart, spanEnd, clause);
+          }
+        }
+      }
     }
   }
-  const clauseTokens = normClause.split(' ').filter((t) => t.length > 2 && !STOP_WORDS.has(t));
-  let bestLine = supportingLines[0].cleanLine;
-  let bestScore = -1;
+
+  // 2. Check for a substantive verbatim contiguous sub-span (e.g., when a clause has a modified prefix verb)
+  let bestSpan = '';
+  let bestTokenLen = 0;
+
   for (const rec of supportingLines) {
-    const score = clauseTokens.filter((t) => rec.normalizedLine.includes(t)).length;
-    if (score > bestScore) {
-      bestScore = score;
-      bestLine = rec.cleanLine;
+    const recTokens = tokenizeWithOffsets(rec.cleanLine);
+    for (let i = 0; i < recTokens.length; i++) {
+      for (let j = 0; j < clauseTokens.length; j++) {
+        let k = 0;
+        while (
+          i + k < recTokens.length &&
+          j + k < clauseTokens.length &&
+          recTokens[i + k].norm === clauseTokens[j + k].norm
+        ) {
+          k += 1;
+        }
+        if (k > bestTokenLen) {
+          const coverageRatio = k / clauseTokens.length;
+          const nonStopCount = recTokens
+            .slice(i, i + k)
+            .filter((t) => t.norm.length >= 3 && !STOP_WORDS.has(t.norm)).length;
+          const spanStart = recTokens[i].start;
+          const spanEnd = recTokens[i + k - 1].end;
+          const charLen = spanEnd - spanStart;
+
+          if (
+            nonStopCount >= 2 &&
+            charLen >= 20 &&
+            ((k >= 5 && coverageRatio >= 0.75) || (k >= 8 && coverageRatio >= 0.5))
+          ) {
+            bestTokenLen = k;
+            bestSpan = sliceOriginalSpan(rec.cleanLine, spanStart, spanEnd, clause);
+          }
+        }
+      }
     }
   }
-  return bestLine;
+
+  return bestSpan;
 }
 
 /**
  * Splits a resume bullet into atomic factual claim clauses and verifies each clause
- * independently against the CV lines using the strict evidence-binding model.
+ * independently against its bound supporting CV line(s) using the Phase 4 strict provenance model.
  */
 export function decomposeAndVerifyBulletClaims(
   bulletText: string,
@@ -680,7 +886,9 @@ export function decomposeAndVerifyBulletClaims(
   for (const rawClaimedLine of claimedSupportingLines) {
     const check = verifySupportingLineAgainstCV(rawClaimedLine, originalCvText);
     if (check.matched && check.exactCvLine) {
-      const rec = cvRecords.find((r) => r.cleanLine === check.exactCvLine);
+      const rec =
+        (check.lineId ? cvRecords.find((r) => r.lineId === check.lineId) : undefined) ||
+        cvRecords.find((r) => r.cleanLine === check.exactCvLine);
       if (rec) {
         validSupportingLines.push(rec);
       }
@@ -689,7 +897,7 @@ export function decomposeAndVerifyBulletClaims(
     }
   }
 
-  const uniqueValidLines = Array.from(new Map(validSupportingLines.map((r) => [r.cleanLine, r])).values());
+  const uniqueValidLines = Array.from(new Map(validSupportingLines.map((r) => [r.lineId, r])).values());
   const nonSkillLines = uniqueValidLines.filter((r) => r.section !== 'SKILLS');
 
   if (uniqueValidLines.length === 0) {
@@ -747,7 +955,7 @@ export function decomposeAndVerifyBulletClaims(
           verificationStatus: 'REMOVED',
           exactSupportingCvLine: uniqueValidLines[0]?.cleanLine || '',
           exactSupportingCvLines: uniqueValidLines.map((r) => r.cleanLine),
-          exactSourceSpan: uniqueValidLines[0]?.cleanLine || '',
+          exactSourceSpan: findExactSourceSpan(bulletText, uniqueValidLines),
           unsupportedPortions: ['Bare skills-list entry cannot prove hands-on project or work experience.'],
           verificationReason: 'Evidence came exclusively from the CV skills list rather than a project or experience entry.',
           reasonForRejection: 'Evidence came exclusively from the CV skills list rather than a project or experience entry.',
@@ -766,91 +974,24 @@ export function decomposeAndVerifyBulletClaims(
     };
   }
 
-  // Step 1b: Bind strictly to the primary cited entityGroup so evidence from Project A or Employer A
-  // can NEVER substantiate a claim about Project B, Employer B, or Education.
-  const primaryEntityGroup = nonSkillLines[0].entityGroup;
-  const distinctEntityGroupsCited = Array.from(new Set(nonSkillLines.map((r) => r.entityGroup)));
-  if (distinctEntityGroupsCited.length > 1) {
-    unsupportedClaimsFound.push(
-      `Cross-section/cross-entity claim splice detected: cited lines belong to distinct CV entities (${distinctEntityGroupsCited.join(' + ')})`
-    );
-  }
-
-  const sameEntityLines = cvRecords.filter((r) => r.entityGroup === primaryEntityGroup);
-  const sameEntityCorpusText = sameEntityLines.map((r) => r.cleanLine).join('\n');
-  const normSameEntityCorpus = ` ${normalizeForEvidenceCheck(sameEntityLines.map((r) => r.cleanLine).join(' '))} `;
-  const normOtherEntities = cvRecords.filter(
-    (r) => r.section !== 'SKILLS' && r.section !== 'GENERAL' && r.entityGroup !== primaryEntityGroup
-  );
-
-  // Check if a technology in the bullet exists ONLY in the SKILLS section or in a DIFFERENT project/experience entity
-  const normBullet = ` ${normalizeForEvidenceCheck(bulletText)} `;
-  for (const tech of KNOWN_TECH_AND_DOMAIN_TERMS) {
-    if (tech.length < 2) continue;
-    const escaped = tech.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
-    if (regex.test(normBullet) && !regex.test(normSameEntityCorpus)) {
-      const skillTier = classifySkillEvidenceTier(tech, originalCvText);
-      if (skillTier.tier === 'SKILLS_LIST_ONLY') {
-        unsupportedClaimsFound.push(
-          `Skills-list-only restriction: "${tech}" appears only in the CV skills list and is not supported by the cited project/employment evidence`
-        );
-      } else if (skillTier.tier !== 'ABSENT') {
-        unsupportedClaimsFound.push(
-          `Cross-entity fact splice: "${tech}" belongs to a different CV project/experience entry than the cited evidence`
-        );
-      }
-    }
-  }
-
-  // Check if numbers in the bullet come from a DIFFERENT CV project/experience/education entity than the cited one
-  const bulletMentions = extractNumericMentionsWithContext(bulletText);
-  const sameEntityNumberValues = new Set(
-    extractNumericMentionsWithContext(sameEntityLines.map((r) => r.cleanLine).join(' ')).map((m) => m.numericValue)
-  );
-  for (const bm of bulletMentions) {
-    if (!sameEntityNumberValues.has(bm.numericValue)) {
-      const existsInOtherEntity = normOtherEntities.some((otherLine) =>
-        extractNumericMentionsWithContext(otherLine.cleanLine).some((om) => om.numericValue === bm.numericValue)
-      );
-      if (existsInOtherEntity) {
-        unsupportedClaimsFound.push(
-          `Cross-entity metric splice: metric "${bm.rawToken}" belongs to a different CV section/project than the cited evidence`
-        );
-      }
-    }
-  }
-
   // Step 2: Decompose the bullet into atomic factual clauses
   const rawClauses = bulletText
     .split(
-      /,\s+(?=(?:reducing|eliminating|achieving|increasing|improving|cutting|serving|processing|covering|resulting|leading|driving|boosting|with|using|by|across|while|and)\b)|;\s+/i
+      /,\s+(?=(?:reducing|eliminating|achieving|increasing|improving|cutting|serving|processing|covering|resulting|leading|driving|boosting|with|using|by|across|while|and\s+(?=[a-z0-9.%+#-]+\s+[a-z0-9.%+#-]+))\b)|;\s+|\s+and\s+(?=(?:engineered|built|developed|created|migrated|wrote|collaborated|processed|implemented|designed|achieved|reduced|reducing|cut|cutting|eliminated|eliminating|automated|configured|integrated|verified|deployed)\b)/i
     )
     .map((c) => c.trim())
     .filter((c) => c.length > 0);
 
-  const clauses = rawClauses.length > 0 ? rawClauses : [bulletText.trim()];
-
-  const combinedSupportedText = nonSkillLines.map((r) => r.cleanLine).join(' ');
-  const normCombinedSupported = normalizeForEvidenceCheck(combinedSupportedText);
-
-  const claimBreakdown: StructuredClaimVerificationResult[] = [];
-
-  // Verify numeric mentions against the cited entity corpus AND the full CV
-  const wholeBulletUnverifiedNums = Array.from(
-    new Set([
-      ...findUnverifiedNumbersInText(bulletText, originalCvText),
-      ...findUnverifiedNumbersInText(bulletText, sameEntityCorpusText),
-    ])
-  );
-  const wholeBulletUnsupportedTerms = findUnsupportedTermsInText(bulletText, originalCvText);
-
-  for (const num of wholeBulletUnverifiedNums) {
-    unsupportedClaimsFound.push(`Unverified numeric claim or mismatched unit/context: "${num}"`);
+  const mergedClauses: string[] = [];
+  for (const part of rawClauses) {
+    if (mergedClauses.length > 0 && mergedClauses[mergedClauses.length - 1].split(/\s+/).length < 3) {
+      mergedClauses[mergedClauses.length - 1] = `${mergedClauses[mergedClauses.length - 1]} and ${part}`;
+    } else {
+      mergedClauses.push(part);
+    }
   }
-  for (const term of wholeBulletUnsupportedTerms) {
-    unsupportedClaimsFound.push(term);
-  }
+
+  const clauses = mergedClauses.length > 0 ? mergedClauses : [bulletText.trim()];
 
   const ALLOWED_STYLISTIC_VERBS_AND_CONNECTORS = new Set([
     'engineered', 'built', 'developed', 'created', 'migrated', 'wrote', 'collaborated',
@@ -864,16 +1005,67 @@ export function decomposeAndVerifyBulletClaims(
     'app', 'web', 'api', 'ran', 'run', 'use',
   ]);
 
+  const lineSupportsFactualToken = (rec: CVLineRecord, tok: string): boolean => {
+    const padded = ` ${rec.normalizedLine} `;
+    const stem = stemSimple(tok);
+    return padded.includes(tok) || (stem.length >= 4 && padded.includes(stem));
+  };
+
+  const lineSupportsTech = (rec: CVLineRecord, tech: string): boolean => {
+    const escaped = tech.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
+    return regex.test(` ${rec.normalizedLine} `);
+  };
+
+  interface ClauseEvaluation {
+    clause: string;
+    idx: number;
+    extractedFactualTerms: string[];
+    clauseTechs: string[];
+    clauseMentions: NumericMention[];
+    clauseNumericMentions: StructuredClaimVerificationResult['numericMentions'];
+    category: ClaimCategory;
+    boundRecords: CVLineRecord[];
+    hasSubstantiveCoreSupport: boolean;
+    clauseUnsupported: string[];
+    isVerified: boolean;
+  }
+
+  const clauseEvaluations: ClauseEvaluation[] = [];
+
   for (let idx = 0; idx < clauses.length; idx++) {
     const clause = clauses[idx];
-    const clauseUnverifiedNums = Array.from(
-      new Set([
-        ...findUnverifiedNumbersInText(clause, originalCvText),
-        ...findUnverifiedNumbersInText(clause, sameEntityCorpusText),
-      ])
-    );
-    const clauseUnsupportedTerms = findUnsupportedTermsInText(clause, originalCvText);
-    const clauseNumericMentions = extractNumericMentionsWithContext(clause).map((m) => ({
+    const normClause = ` ${normalizeForEvidenceCheck(clause)} `;
+
+    // Extract concrete factual terms for this clause
+    const clauseTokens = normalizeForEvidenceCheck(clause)
+      .split(' ')
+      .map((t) => t.replace(/^[.-]+|[.-]+$/g, ''))
+      .filter((t) => t.length >= 3 && !STOP_WORDS.has(t) && !/^\d/.test(t));
+
+    const extractedFactualTerms: string[] = [];
+    for (const tok of clauseTokens) {
+      if (ALLOWED_STYLISTIC_VERBS_AND_CONNECTORS.has(tok)) continue;
+      const stem = stemSimple(tok);
+      if (ALLOWED_STYLISTIC_VERBS_AND_CONNECTORS.has(stem)) continue;
+      if (!extractedFactualTerms.includes(tok)) {
+        extractedFactualTerms.push(tok);
+      }
+    }
+
+    // Extract technologies mentioned in this clause
+    const clauseTechs: string[] = [];
+    for (const tech of KNOWN_TECH_AND_DOMAIN_TERMS) {
+      if (tech.length < 2) continue;
+      const escaped = tech.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
+      if (regex.test(normClause)) {
+        clauseTechs.push(tech);
+      }
+    }
+
+    const clauseMentions = extractNumericMentionsWithContext(clause);
+    const clauseNumericMentions = clauseMentions.map((m) => ({
       rawToken: m.rawToken,
       numericValue: m.numericValue,
       unitCategory: m.unitCategory,
@@ -881,87 +1073,307 @@ export function decomposeAndVerifyBulletClaims(
       contextualSubjects: m.contextTokens.filter((t) => SUBJECT_DOMAIN_NOUNS.has(t)),
     }));
 
-    // Check that every concrete factual token (>= 3 chars) in this clause exists within the cited entity's CV lines
-    const clauseTokens = normalizeForEvidenceCheck(clause)
-      .split(' ')
-      .map((t) => t.replace(/^[.-]+|[.-]+$/g, ''))
-      .filter((t) => t.length >= 3 && !STOP_WORDS.has(t) && !/^\d/.test(t));
+    const clauseUnsupportedTerms = findUnsupportedTermsInText(clause, originalCvText);
 
-    const extractedFactualTerms: string[] = [];
-    const ungroundedTokens: string[] = [];
-    for (const tok of clauseTokens) {
-      if (ALLOWED_STYLISTIC_VERBS_AND_CONNECTORS.has(tok)) continue;
-      const stem = stemSimple(tok);
-      if (ALLOWED_STYLISTIC_VERBS_AND_CONNECTORS.has(stem)) continue;
+    // Step 3a: Bind this atomic claim clause strictly to the cited nonSkillLines that support it
+    // 1. Check if a single cited line in nonSkillLines independently supports 100% of this clause
+    const singleLineCandidates = nonSkillLines.filter((rec) => {
+      const allTermsOk = extractedFactualTerms.every((tok) => lineSupportsFactualToken(rec, tok));
+      const allTechsOk = clauseTechs.every((tech) => lineSupportsTech(rec, tech));
+      const allNumsOk = findUnverifiedNumbersInText(clause, rec.cleanLine).length === 0;
+      const hasGroundedContent =
+        extractedFactualTerms.length > 0 || clauseTechs.length > 0 || clauseMentions.length > 0;
+      return hasGroundedContent && allTermsOk && allTechsOk && allNumsOk;
+    });
 
-      extractedFactualTerms.push(tok);
-      if (!normSameEntityCorpus.includes(tok) && (stem.length < 4 || !normSameEntityCorpus.includes(stem))) {
-        ungroundedTokens.push(tok);
+    let candidateRecords: CVLineRecord[] = [];
+
+    if (singleLineCandidates.length > 0) {
+      // Pick the single cited line with an exact contiguous source span if available, else the first matching single line
+      const withExactSpan = singleLineCandidates.find((r) => findExactSourceSpan(clause, [r]) !== '');
+      candidateRecords = [withExactSpan || singleLineCandidates[0]];
+    } else {
+      // 2. Group cited lines by entityGroup (never mix lines from different projects/employers into one claim)
+      // and greedily select only lines that contribute substantive unique factual terms or verified metrics.
+      const candidateEntityGroups = Array.from(new Set(nonSkillLines.map((r) => r.entityGroup)));
+      let bestGroupRecords: CVLineRecord[] = [];
+      let bestGroupScore = -1;
+
+      for (const group of candidateEntityGroups) {
+        const groupLines = nonSkillLines.filter((r) => r.entityGroup === group);
+        const selected: CVLineRecord[] = [];
+        const coveredTerms = new Set<string>();
+        const coveredTechs = new Set<string>();
+        const coveredNums = new Set<string>();
+
+        while (selected.length < groupLines.length) {
+          let bestRec: CVLineRecord | null = null;
+          let bestGain = 0;
+          let bestNewTerms: string[] = [];
+          let bestNewTechs: string[] = [];
+          let bestNewNums: string[] = [];
+
+          for (const rec of groupLines) {
+            if (selected.includes(rec)) continue;
+            const newTerms = extractedFactualTerms.filter(
+              (tok) => !coveredTerms.has(tok) && lineSupportsFactualToken(rec, tok)
+            );
+            const newTechs = clauseTechs.filter(
+              (tech) => !coveredTechs.has(tech) && lineSupportsTech(rec, tech)
+            );
+            const newNums = clauseMentions
+              .filter(
+                (m) =>
+                  !coveredNums.has(m.rawToken) &&
+                  findUnverifiedNumbersInText(m.surroundingSnippet, rec.cleanLine).length === 0
+              )
+              .map((m) => m.rawToken);
+
+            const hasExactSpan = findExactSourceSpan(clause, [rec]) !== '';
+            const substantiveContribution =
+              hasExactSpan ||
+              newNums.length >= 1 ||
+              newTerms.length >= 2 ||
+              (newTechs.length >= 1 && newTerms.length >= 1) ||
+              (extractedFactualTerms.length === 1 && newTerms.length === 1);
+
+            if (!substantiveContribution) continue;
+
+            const gain = newTerms.length * 2 + newTechs.length * 2 + newNums.length * 3 + (hasExactSpan ? 4 : 0);
+            if (gain > bestGain) {
+              bestGain = gain;
+              bestRec = rec;
+              bestNewTerms = newTerms;
+              bestNewTechs = newTechs;
+              bestNewNums = newNums;
+            }
+          }
+
+          if (!bestRec || bestGain === 0) break;
+          selected.push(bestRec);
+          bestNewTerms.forEach((t) => coveredTerms.add(t));
+          bestNewTechs.forEach((t) => coveredTechs.add(t));
+          bestNewNums.forEach((n) => coveredNums.add(n));
+        }
+
+        const totalScore = coveredTerms.size * 2 + coveredTechs.size * 2 + coveredNums.size * 3;
+        if (totalScore > bestGroupScore && selected.length > 0) {
+          bestGroupScore = totalScore;
+          bestGroupRecords = selected;
+        }
+      }
+
+      candidateRecords = bestGroupRecords;
+    }
+
+    // Evaluate clause strictly against candidateRecords (ONLY the bound cited supporting lines)
+    const boundCorpus = candidateRecords.map((r) => r.cleanLine).join('\n');
+    const ungroundedTokens = extractedFactualTerms.filter(
+      (tok) => !candidateRecords.some((rec) => lineSupportsFactualToken(rec, tok))
+    );
+    const ungroundedTechs = clauseTechs.filter(
+      (tech) => !candidateRecords.some((rec) => lineSupportsTech(rec, tech))
+    );
+    const clauseUnverifiedNums =
+      candidateRecords.length > 0
+        ? findUnverifiedNumbersInText(clause, boundCorpus)
+        : clauseMentions.map((m) => m.rawToken);
+
+    const clauseUnsupported: string[] = [];
+
+    // Classify ungrounded technologies (skills-list-only promotion vs cross-entity tech splice vs absent)
+    for (const tech of ungroundedTechs) {
+      const skillTier = classifySkillEvidenceTier(tech, originalCvText);
+      if (skillTier.tier === 'SKILLS_LIST_ONLY') {
+        clauseUnsupported.push(
+          `Skills-list-only restriction: "${tech}" appears only in the CV skills list and is not supported by the cited project/employment evidence`
+        );
+      } else if (skillTier.tier !== 'ABSENT') {
+        clauseUnsupported.push(
+          `Cross-entity fact splice: "${tech}" belongs to a different CV project/experience entry than the cited evidence`
+        );
       }
     }
 
-    const clauseUnsupported: string[] = [
-      ...clauseUnverifiedNums.map((n) => `Unverified metric "${n}"`),
-      ...clauseUnsupportedTerms,
-      ...ungroundedTokens.map((t) => `Unsupported or cross-entity factual term "${t}" not in cited CV evidence`),
-    ];
+    // Classify unverified numeric mentions (cross-entity/cross-section metric borrowing vs unit/scale/subject/direction mismatch)
+    const activeEntityGroup = candidateRecords[0]?.entityGroup || nonSkillLines[0].entityGroup;
+    for (const rawNum of clauseUnverifiedNums) {
+      const mentionObj = clauseMentions.find((m) => m.rawToken === rawNum);
+      if (mentionObj) {
+        const otherEntityMatch = cvRecords.find(
+          (r) =>
+            r.entityGroup !== activeEntityGroup &&
+            extractNumericMentionsWithContext(r.cleanLine).some((om) => om.numericValue === mentionObj.numericValue)
+        );
+        if (otherEntityMatch) {
+          clauseUnsupported.push(
+            `Cross-entity metric splice: metric "${rawNum}" belongs to a different CV section/project (${otherEntityMatch.entityGroup}) than the cited evidence`
+          );
+        }
+      }
+      clauseUnsupported.push(`Unverified metric "${rawNum}"`);
+    }
+
+    for (const termErr of clauseUnsupportedTerms) {
+      if (!clauseUnsupported.includes(termErr)) {
+        clauseUnsupported.push(termErr);
+      }
+    }
+
+    for (const tok of ungroundedTokens) {
+      const otherEntityLineWithTok = cvRecords.find(
+        (r) =>
+          r.section !== 'SKILLS' &&
+          r.section !== 'GENERAL' &&
+          r.entityGroup !== activeEntityGroup &&
+          lineSupportsFactualToken(r, tok)
+      );
+      if (otherEntityLineWithTok) {
+        clauseUnsupported.push(
+          `Cross-entity fact splice: "${tok}" belongs to a different CV entity (${otherEntityLineWithTok.entityGroup}) than the cited evidence`
+        );
+      } else {
+        clauseUnsupported.push(`Unsupported or cross-entity factual term "${tok}" not in cited CV evidence`);
+      }
+    }
+
+    const matchedTermsCount = extractedFactualTerms.length - ungroundedTokens.length;
+    const isVerified = clauseUnsupported.length === 0 && candidateRecords.length > 0;
+
+    // A non-verified clause retains bound records ONLY if those records genuinely substantiate the core of the clause
+    // (e.g., an authentic CV clause with an injected adjective/title), never when the clause is unrelated or uses a stale line.
+    const exactSpanOnCandidate = findExactSourceSpan(clause, candidateRecords);
+    const hasSubstantiveCoreSupport =
+      isVerified ||
+      (candidateRecords.length > 0 &&
+        (exactSpanOnCandidate !== '' ||
+          (matchedTermsCount >= 3 &&
+            matchedTermsCount / Math.max(1, extractedFactualTerms.length) >= 0.5 &&
+            clauseUnverifiedNums.length === 0)));
+
+    const boundRecords = hasSubstantiveCoreSupport ? candidateRecords : [];
 
     let category: ClaimCategory = 'ACTION';
     if (/\bfrom\s+\d+.*\bto\s+\d+|->|→/i.test(clause)) category = 'BEFORE_AFTER_METRIC';
     else if (/\d/.test(clause)) category = 'NUMERIC_RESULT';
-    else if (KNOWN_TECH_AND_DOMAIN_TERMS.some((t) => t.length >= 2 && clause.toLowerCase().includes(t))) category = 'TECHNOLOGY';
+    else if (KNOWN_TECH_AND_DOMAIN_TERMS.some((t) => t.length >= 2 && clause.toLowerCase().includes(t)))
+      category = 'TECHNOLOGY';
 
-    const sourceSpan = findExactSourceSpan(clause, nonSkillLines);
-    const sourceCvLineIds = nonSkillLines.map((r) => r.lineId);
+    clauseEvaluations.push({
+      clause,
+      idx,
+      extractedFactualTerms,
+      clauseTechs,
+      clauseMentions,
+      clauseNumericMentions,
+      category,
+      boundRecords,
+      hasSubstantiveCoreSupport,
+      clauseUnsupported,
+      isVerified,
+    });
+  }
 
-    if (clauseUnsupported.length === 0) {
+  // Step 4: Enforce entity-group isolation across clauses of the same bullet.
+  // If different clauses of the same bullet bind to different CV entities (e.g., Clause 1 binds to Project A and Clause 2 binds to Project B),
+  // flag the cross-entity splice and invalidate any clause outside the primary bound entity group.
+  const usedEntityGroups = Array.from(
+    new Set(
+      clauseEvaluations
+        .flatMap((ce) => ce.boundRecords.map((r) => r.entityGroup))
+        .filter((g) => Boolean(g))
+    )
+  );
+
+  const primaryEntityGroup = usedEntityGroups[0] || nonSkillLines[0].entityGroup;
+
+  if (usedEntityGroups.length > 1) {
+    const spliceMsg = `Cross-section/cross-entity claim splice detected: cited lines belong to distinct CV entities (${usedEntityGroups.join(' + ')})`;
+    unsupportedClaimsFound.push(spliceMsg);
+
+    for (const ce of clauseEvaluations) {
+      if (ce.boundRecords.some((r) => r.entityGroup !== primaryEntityGroup)) {
+        ce.isVerified = false;
+        ce.hasSubstantiveCoreSupport = false;
+        ce.boundRecords = [];
+        if (!ce.clauseUnsupported.includes(spliceMsg)) {
+          ce.clauseUnsupported.push(spliceMsg);
+        }
+      }
+    }
+  }
+
+  // Step 5: Assemble StructuredClaimVerificationResult with strictly consistent provenance fields
+  const claimBreakdown: StructuredClaimVerificationResult[] = [];
+  const allBoundRecordsInOrder: CVLineRecord[] = [];
+
+  for (const ce of clauseEvaluations) {
+    for (const rec of ce.boundRecords) {
+      if (!allBoundRecordsInOrder.some((r) => r.lineId === rec.lineId)) {
+        allBoundRecordsInOrder.push(rec);
+      }
+    }
+
+    const sourceCvLineIds = ce.boundRecords.map((r) => r.lineId);
+    const exactSupportingCvLines = ce.boundRecords.map((r) => r.cleanLine);
+    const exactSupportingCvLine = exactSupportingCvLines[0] || '';
+    const exactSourceSpan = ce.boundRecords.length > 0 ? findExactSourceSpan(ce.clause, ce.boundRecords) : '';
+    const clauseEntityGroup = ce.boundRecords[0]?.entityGroup || (ce.isVerified ? primaryEntityGroup : 'UNBOUND');
+
+    if (ce.isVerified) {
+      const exactLineQuoteMatch =
+        ce.boundRecords.length === 1 &&
+        normalizeForEvidenceCheck(ce.boundRecords[0].cleanLine) === normalizeForEvidenceCheck(ce.clause);
+
       claimBreakdown.push({
-        claimId: `claim_${idx + 1}`,
+        claimId: `claim_${ce.idx + 1}`,
         originalGeneratedText: bulletText,
-        atomicClaimText: clause,
-        claimText: clause,
+        atomicClaimText: ce.clause,
+        claimText: ce.clause,
         sourceCvLineIds,
-        entityGroup: primaryEntityGroup,
-        extractedFactualTerms: Array.from(new Set(extractedFactualTerms)),
-        numericMentions: clauseNumericMentions,
-        category,
+        entityGroup: clauseEntityGroup,
+        extractedFactualTerms: ce.extractedFactualTerms,
+        numericMentions: ce.clauseNumericMentions,
+        category: ce.category,
         verificationStatus: 'VERIFIED',
-        exactSupportingCvLine: nonSkillLines[0].cleanLine,
-        exactSupportingCvLines: nonSkillLines.map((r) => r.cleanLine),
-        exactSourceSpan: sourceSpan,
+        exactSupportingCvLine,
+        exactSupportingCvLines,
+        exactSourceSpan,
         unsupportedPortions: [],
-        verificationReason: 'Atomic claim clause verified against exact supporting CV line, entity group, and numeric context.',
-        finalAcceptedText: clause,
-        verificationMethod:
-          normCombinedSupported === normalizeForEvidenceCheck(bulletText)
-            ? 'EXACT_CV_LINE_QUOTE'
-            : 'CLAIM_DECOMPOSITION_AND_NUMERIC_CONTEXT',
+        verificationReason:
+          'Atomic claim clause verified against its bound supporting CV line(s), entity group, and numeric context.',
+        finalAcceptedText: ce.clause,
+        verificationMethod: exactLineQuoteMatch
+          ? 'EXACT_CV_LINE_QUOTE'
+          : 'CLAIM_DECOMPOSITION_AND_NUMERIC_CONTEXT',
       });
     } else {
-      for (const u of clauseUnsupported) {
+      for (const u of ce.clauseUnsupported) {
         if (!unsupportedClaimsFound.includes(u)) {
           unsupportedClaimsFound.push(u);
         }
       }
-      const rejectionReason = `Clause contained unsupported additions (${clauseUnsupported.join(', ')}) not present in the cited CV evidence (${primaryEntityGroup}).`;
+      const rejectionReason = `Clause contained unsupported additions (${ce.clauseUnsupported.join(', ')}) not present in the bound CV evidence (${primaryEntityGroup}).`;
+      const hasBoundReplacement = ce.boundRecords.length > 0;
+
       claimBreakdown.push({
-        claimId: `claim_${idx + 1}`,
+        claimId: `claim_${ce.idx + 1}`,
         originalGeneratedText: bulletText,
-        atomicClaimText: clause,
-        claimText: clause,
+        atomicClaimText: ce.clause,
+        claimText: ce.clause,
         sourceCvLineIds,
-        entityGroup: primaryEntityGroup,
-        extractedFactualTerms: Array.from(new Set(extractedFactualTerms)),
-        numericMentions: clauseNumericMentions,
-        category,
-        verificationStatus: 'REWRITTEN',
-        exactSupportingCvLine: nonSkillLines[0].cleanLine,
-        exactSupportingCvLines: nonSkillLines.map((r) => r.cleanLine),
-        exactSourceSpan: sourceSpan,
-        unsupportedPortions: clauseUnsupported,
+        entityGroup: clauseEntityGroup,
+        extractedFactualTerms: ce.extractedFactualTerms,
+        numericMentions: ce.clauseNumericMentions,
+        category: ce.category,
+        verificationStatus: hasBoundReplacement ? 'REWRITTEN' : 'REMOVED',
+        exactSupportingCvLine,
+        exactSupportingCvLines,
+        exactSourceSpan,
+        unsupportedPortions: ce.clauseUnsupported,
         verificationReason: rejectionReason,
         reasonForRejection: rejectionReason,
-        finalAcceptedText: nonSkillLines[0].cleanLine,
+        finalAcceptedText: hasBoundReplacement ? exactSupportingCvLine : '',
         verificationMethod: 'CLAIM_DECOMPOSITION_AND_NUMERIC_CONTEXT',
       });
     }
@@ -970,32 +1382,38 @@ export function decomposeAndVerifyBulletClaims(
   const dedupedUnsupported = Array.from(new Set(unsupportedClaimsFound));
 
   if (dedupedUnsupported.length === 0 && claimBreakdown.every((c) => c.verificationStatus === 'VERIFIED')) {
+    const verifiedLines = allBoundRecordsInOrder.map((r) => r.cleanLine);
+    const normCombinedBound = normalizeForEvidenceCheck(verifiedLines.join(' '));
     return {
       allVerified: true,
-      verifiedSupportingCvLines: nonSkillLines.map((r) => r.cleanLine),
+      verifiedSupportingCvLines: verifiedLines,
       claimBreakdown,
       unsupportedClaimsFound: [],
       reconstructedTruthfulBullet: bulletText.trim(),
       status: 'VERIFIED',
-      verificationNote: `All ${claimBreakdown.length} atomic factual claim clause(s) and numeric contexts independently verified against verbatim CV lines (${primaryEntityGroup}).`,
+      verificationNote: `All ${claimBreakdown.length} atomic factual claim clause(s) and numeric contexts independently verified against bound CV lines (${primaryEntityGroup}).`,
       verificationMethod:
-        normCombinedSupported === normalizeForEvidenceCheck(bulletText)
+        normCombinedBound === normalizeForEvidenceCheck(bulletText)
           ? 'EXACT_CV_LINE_QUOTE'
           : 'CLAIM_DECOMPOSITION_AND_NUMERIC_CONTEXT',
     };
   }
 
-  // Reconstruct strictly from the primary authentic CV line so zero unsupported claims survive
-  const primarySafeLines = nonSkillLines.filter((r) => r.entityGroup === primaryEntityGroup);
-  const reconstructed = (primarySafeLines.length > 0 ? primarySafeLines : [nonSkillLines[0]])
-    .map((r) => r.cleanLine)
-    .join(' ');
+  // Reconstruct strictly from the bound supporting CV lines of verified/grounded clauses
+  // (falling back to the first cited line of the primary entity only if zero clauses had bound records)
+  const fallbackSafeLines = nonSkillLines.filter((r) => r.entityGroup === primaryEntityGroup);
+  const safeReconstructionRecords =
+    allBoundRecordsInOrder.length > 0
+      ? allBoundRecordsInOrder
+      : fallbackSafeLines.length > 0
+      ? [fallbackSafeLines[0]]
+      : [nonSkillLines[0]];
+
+  const reconstructed = safeReconstructionRecords.map((r) => r.cleanLine).join(' ');
 
   return {
     allVerified: false,
-    verifiedSupportingCvLines: (primarySafeLines.length > 0 ? primarySafeLines : [nonSkillLines[0]]).map(
-      (r) => r.cleanLine
-    ),
+    verifiedSupportingCvLines: safeReconstructionRecords.map((r) => r.cleanLine),
     claimBreakdown,
     unsupportedClaimsFound: dedupedUnsupported,
     reconstructedTruthfulBullet: reconstructed,

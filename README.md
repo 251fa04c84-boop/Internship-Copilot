@@ -93,7 +93,7 @@ Application code calculates the final 0–100 score across four transparent cate
 - **Frontend:** React 19, TypeScript, Tailwind CSS v4 (Dark & Light Mode via `@custom-variant dark`), Lucide Icons.
 - **Backend:** Node.js `>=22.6.0` (native TypeScript execution for `node server.ts` in production and `tsx server.ts` in development), Express 4.
 - **AI Integration:** `@google/genai` SDK (`gemini-4-hydrogen`) with strict `responseSchema` structured JSON output and server-side deterministic validators.
-- **CI & Testing:** GitHub Actions (`.github/workflows/ci.yml`), committed `package-lock.json` for reproducible `npm ci`, and 56-suite deterministic + adversarial test runner (`tests/runTests.ts`).
+- **CI & Testing:** GitHub Actions (`.github/workflows/ci.yml`), committed `package-lock.json` for reproducible `npm ci`, and 66-suite deterministic + adversarial test runner (`tests/runTests.ts`).
 
 ---
 
@@ -125,7 +125,7 @@ Starts the full-stack Express + Vite middleware server on `http://localhost:3000
 ## 7. Testing & Production Deployment
 
 ### Run Automated & Adversarial Tests
-The core 56-suite test runner uses deterministic fixtures and **does not require a live Gemini API key**:
+The core 66-suite test runner uses deterministic fixtures and **does not require a live Gemini API key**:
 ```bash
 npm test
 ```
@@ -159,10 +159,10 @@ We document the actual frontend-to-backend-to-Gemini data flow and security boun
 ### Verification Status Classification
 | Capability / Component | Status | Verification Proof |
 |---|---|---|
-| Strict Evidence-Binding Claim Model (`claimId`, `sourceCvLineIds`, `entityGroup`, `extractedFactualTerms`, `numericMentions`) | **Implemented & Tested locally** | `src/utils/validation.ts`, `tests/runTests.ts` (`Tests 2.1–2.8`, `10.1–10.6`) |
-| Context-Aware Numeric Verification (unit, scale, subject, before/after direction) | **Implemented & Tested locally** | `src/utils/validation.ts`, `tests/runTests.ts` (`Tests 3.1–3.4`, `10.7–10.9`) |
+| Strict Evidence-Binding Claim Model (`claimId`, `sourceCvLineIds`, `entityGroup`, `extractedFactualTerms`, `numericMentions`, `exactSourceSpan`) | **Implemented & Tested locally** | `src/utils/validation.ts`, `tests/runTests.ts` (`Tests 2.1–2.8`, `10.1–10.6`, `13.1–13.10`) |
+| Context-Aware Numeric Verification (unit, scale, subject, before/after direction, per-claim line isolation) | **Implemented & Tested locally** | `src/utils/validation.ts`, `tests/runTests.ts` (`Tests 3.1–3.4`, `10.7–10.9`, `13.5–13.7`) |
 | Sentence-Level Email, Subject & LinkedIn Verification (including smuggled greeting/closing claims & cross-entity splices) | **Implemented & Tested locally** | `src/utils/validation.ts`, `tests/runTests.ts` (`Tests 4.1–4.2`, `10.13–10.14`, `11.5`) |
-| Post-Critic Pass 2 Re-Verification Gate | **Implemented & Tested locally** | `server/agents/orchestrator.ts`, `tests/runTests.ts` (`Tests 5.1–5.2`, `10.12`) |
+| Post-Critic Pass 2 Re-Verification Gate (including stale evidence reference detection) | **Implemented & Tested locally** | `server/agents/orchestrator.ts`, `tests/runTests.ts` (`Tests 5.1–5.2`, `10.12`, `13.10`) |
 | Deterministic 100-Point Fit Score Rubric (`45/25/15/15`, 4 evidence tiers, deduplication) | **Implemented & Tested locally** | `server/agents/schemas.ts`, `tests/runTests.ts` (`Tests 6.1–6.3`, `10.10–10.11`) |
 | API Security (Strict Serialized Origin & Config Closure, `415` RFC 9110 JSON, `413` Size, `429` Rate Limit, Abort cleanup) | **Implemented & Tested locally** | `server.ts`, `tests/runTests.ts` (`Tests 7.1–7.4`, `10.15–10.20`, `11.1–11.4`, `12.1–12.2`) |
 | Reproducible Lockfile Installation (`package-lock.json` + `npm ci`) | **Implemented & Tested locally** | `package-lock.json`, verified via clean `npm ci` (`0 vulnerabilities`) |
@@ -178,12 +178,12 @@ We document the actual frontend-to-backend-to-Gemini data flow and security boun
 - **Detailed 12-Point Judge Walkthrough:** [`docs/JUDGE_DEMO_GUIDE.md`](./docs/JUDGE_DEMO_GUIDE.md)
 - **12-Repository Source-Code Competitive Matrix:** [`docs/COMPETITIVE_ENGINEERING_MATRIX.md`](./docs/COMPETITIVE_ENGINEERING_MATRIX.md)
 
-Judges can evaluate InternPilot AI in under 3 minutes using both the live UI and the 56-suite deterministic adversarial test runner:
+Judges can evaluate InternPilot AI in under 3 minutes using both the live UI and the 66-suite deterministic adversarial test runner:
 1. Open **Analyze** and click **Load 12-Point Judge Adversarial Proof** (or **Run 8-Agent Analysis** with a configured `GEMINI_API_KEY`).
 2. Inspect the **Fit Score** tab (`45/25/15/15` rubric, awarded/deducted point logs, and 4-tier skill evidence audit).
 3. Inspect the **Tailored Bullets** tab and click **Inspect CV Evidence** on any bullet to view `claimId`, `entityGroup`, `sourceCvLineIds`, `extractedFactualTerms`, `numericMentions`, and Pass 1 vs. Pass 2 Critic interception.
 4. Inspect the **Email / Message** tab for sentence-by-sentence email and LinkedIn verification logs.
-5. Run `npm test` in the terminal to execute all **56 deterministic and adversarial test suites** offline.
+5. Run `npm test` in the terminal to execute all **66 deterministic and adversarial test suites** offline.
 
 ---
 

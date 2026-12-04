@@ -5,7 +5,9 @@ import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT, SAMPLE_LABEL } from '../sr
 import {
   classifySkillEvidenceTier,
   decomposeAndVerifyBulletClaims,
+  findExactSourceSpan,
   findUnverifiedNumbersInText,
+  parseCVLines,
   validateAnalysisInputs,
   verifyCommunicationSentencesAgainstCV,
   verifyEmailSubjectAgainstCV,
@@ -2382,6 +2384,445 @@ async function runAllTests() {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  // ==========================================================================
+  // SECTION 13: PHASE 4 — CLAIM-LEVEL EVIDENCE PROVENANCE & NUMERIC ISOLATION
+  // ==========================================================================
+
+  await test('13.1 [Phase 4 #1 — Unrelated First Source Line] Excludes unrelated first cited CV line from sourceCvLineIds, exactSupportingCvLine, exactSupportingCvLines, and exactSourceSpan', () => {
+    const cvLines = parseCVLines(SAMPLE_CV_TEXT);
+    const l20 = cvLines.find((r) => r.cleanLine.includes('650+ hostel residents'))!;
+    const l21 = cvLines.find((r) => r.cleanLine.includes('420ms to 145ms'))!;
+    const l9 = cvLines.find((r) => r.cleanLine.includes('CGPA: 8.74'))!;
+    const l26 = cvLines.find((r) => r.cleanLine.includes('1,200+ citation entries'))!;
+
+    // Case A: Unrelated first line from the SAME project entity (l20 cited before l21, but bullet is exclusively about l21)
+    const sameEntityAudit = decomposeAndVerifyBulletClaims(
+      'Engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms.',
+      [l20.cleanLine, l21.cleanLine],
+      SAMPLE_CV_TEXT
+    );
+
+    assert.equal(sameEntityAudit.allVerified, true);
+    assert.equal(sameEntityAudit.status, 'VERIFIED');
+    assert.equal(
+      sameEntityAudit.reconstructedTruthfulBullet,
+      'Engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms.'
+    );
+    assert.deepEqual(sameEntityAudit.verifiedSupportingCvLines, [l21.cleanLine]);
+    assert.equal(sameEntityAudit.claimBreakdown.length, 2);
+
+    for (const claim of sameEntityAudit.claimBreakdown) {
+      assert.equal(claim.verificationStatus, 'VERIFIED');
+      assert.deepEqual(claim.sourceCvLineIds, [l21.lineId], 'Must bind strictly to l21 and never inherit unrelated first line l20');
+      assert.equal(claim.exactSupportingCvLine, l21.cleanLine);
+      assert.deepEqual(claim.exactSupportingCvLines, [l21.cleanLine]);
+      assert.ok(claim.exactSourceSpan && l21.cleanLine.includes(claim.exactSourceSpan));
+      assert.ok(!claim.exactSourceSpan?.includes('650+ hostel residents'));
+    }
+
+    // Case B: Unrelated first line from a DIFFERENT section (Education l9 cited before Project l26, but bullet is exclusively about l26)
+    const crossSectionUnusedFirstLineAudit = decomposeAndVerifyBulletClaims(
+      'Processed 1,200+ citation entries during departmental project submissions with 94% automated resolution accuracy.',
+      [l9.cleanLine, l26.cleanLine],
+      SAMPLE_CV_TEXT
+    );
+
+    assert.equal(crossSectionUnusedFirstLineAudit.allVerified, true);
+    assert.equal(crossSectionUnusedFirstLineAudit.status, 'VERIFIED');
+    assert.deepEqual(crossSectionUnusedFirstLineAudit.verifiedSupportingCvLines, [l26.cleanLine]);
+    assert.deepEqual(crossSectionUnusedFirstLineAudit.claimBreakdown[0].sourceCvLineIds, [l26.lineId]);
+    assert.equal(crossSectionUnusedFirstLineAudit.claimBreakdown[0].exactSupportingCvLine, l26.cleanLine);
+    assert.equal(
+      crossSectionUnusedFirstLineAudit.claimBreakdown[0].exactSourceSpan,
+      'Processed 1,200+ citation entries during departmental project submissions with 94% automated resolution accuracy.'
+    );
+  });
+
+  await test('13.2 [Phase 4 #2 — Multiple Atomic Claims Supported by Different Lines] Binds each atomic claim strictly to its own supporting CV line ID and exact source span', () => {
+    const cvLines = parseCVLines(SAMPLE_CV_TEXT);
+    const l26 = cvLines.find((r) => r.cleanLine.includes('1,200+ citation entries'))!;
+    const l27 = cvLines.find((r) => r.cleanLine.includes('28 API edge cases'))!;
+
+    const compoundBullet =
+      'Processed 1,200+ citation entries during departmental project submissions with 94% automated resolution accuracy and created modular pytest unit tests covering 28 API edge cases.';
+    const audit = decomposeAndVerifyBulletClaims(
+      compoundBullet,
+      [l26.cleanLine, l27.cleanLine],
+      SAMPLE_CV_TEXT
+    );
+
+    assert.equal(audit.allVerified, true);
+    assert.equal(audit.status, 'VERIFIED');
+    assert.equal(audit.reconstructedTruthfulBullet, compoundBullet);
+    assert.deepEqual(audit.verifiedSupportingCvLines, [l26.cleanLine, l27.cleanLine]);
+    assert.equal(audit.claimBreakdown.length, 2, 'Must decompose compound bullet into 2 atomic claims');
+
+    const [claim1, claim2] = audit.claimBreakdown;
+
+    // Claim 1 must bind exclusively to l26
+    assert.equal(claim1.verificationStatus, 'VERIFIED');
+    assert.deepEqual(claim1.sourceCvLineIds, [l26.lineId]);
+    assert.equal(claim1.exactSupportingCvLine, l26.cleanLine);
+    assert.deepEqual(claim1.exactSupportingCvLines, [l26.cleanLine]);
+    assert.equal(
+      claim1.exactSourceSpan,
+      'Processed 1,200+ citation entries during departmental project submissions with 94% automated resolution accuracy'
+    );
+    assert.equal(
+      claim1.finalAcceptedText,
+      'Processed 1,200+ citation entries during departmental project submissions with 94% automated resolution accuracy'
+    );
+
+    // Claim 2 must bind exclusively to l27 and preserve original capitalization ("Created") in exactSourceSpan
+    assert.equal(claim2.verificationStatus, 'VERIFIED');
+    assert.deepEqual(claim2.sourceCvLineIds, [l27.lineId]);
+    assert.equal(claim2.exactSupportingCvLine, l27.cleanLine);
+    assert.deepEqual(claim2.exactSupportingCvLines, [l27.cleanLine]);
+    assert.equal(
+      claim2.exactSourceSpan,
+      'Created modular pytest unit tests covering 28 API edge cases'
+    );
+    assert.equal(
+      claim2.finalAcceptedText,
+      'created modular pytest unit tests covering 28 API edge cases.'
+    );
+  });
+
+  await test('13.3 [Phase 4 #3 — Claim With No Exact Contiguous Source Span] findExactSourceSpan returns empty string when no contiguous span exists and preserves original capitalization/punctuation when one exists', () => {
+    const cvLines = parseCVLines(SAMPLE_CV_TEXT);
+    const l26 = cvLines.find((r) => r.cleanLine.includes('1,200+ citation entries'))!;
+    const l31 = cvLines.find((r) => r.cleanLine.includes('Migrated 14 legacy dashboard components'))!;
+
+    // 1. Weak token overlap with an unrelated claim must return "" (never the whole CV line)
+    const unrelatedSpan = findExactSourceSpan(
+      'Architected Kubernetes clusters with automated resolution accuracy for enterprise submissions',
+      [l26, l31]
+    );
+    assert.equal(unrelatedSpan, '', 'Must return empty string rather than falling back to token overlap');
+
+    // 2. Non-contiguous reordered paraphrase must return "" for exactSourceSpan
+    const reorderedParaphraseSpan = findExactSourceSpan(
+      'Achieved 94% automated resolution accuracy while processing 1,200+ citation entries for departmental submissions',
+      [l26]
+    );
+    assert.equal(reorderedParaphraseSpan, '', 'Reordered paraphrase without a full contiguous span must return empty string');
+
+    // 3. Valid contiguous span with altered input casing must return the exact slice from rec.cleanLine preserving original capitalization and punctuation
+    const lowercaseClauseSpan = findExactSourceSpan(
+      'migrated 14 legacy dashboard components from plain javascript to typed react and typescript',
+      [l31]
+    );
+    assert.equal(
+      lowercaseClauseSpan,
+      'Migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript'
+    );
+
+    const punctuationSpan = findExactSourceSpan(
+      'processed 1200+ citation entries during departmental project submissions',
+      [l26]
+    );
+    assert.equal(
+      punctuationSpan,
+      'Processed 1,200+ citation entries during departmental project submissions'
+    );
+  });
+
+  await test('13.4 [Phase 4 #4 — Valid Paraphrase With Correctly Bound Provenance] Accepts legitimate supported paraphrases as VERIFIED with bound sourceCvLineIds while exactSourceSpan is empty', () => {
+    const cvLines = parseCVLines(SAMPLE_CV_TEXT);
+    const l26 = cvLines.find((r) => r.cleanLine.includes('1,200+ citation entries'))!;
+    const l27 = cvLines.find((r) => r.cleanLine.includes('28 API edge cases'))!;
+
+    const validParaphrase =
+      'Achieved 94% automated resolution accuracy while processing 1,200+ citation entries during departmental project submissions.';
+    const audit = decomposeAndVerifyBulletClaims(
+      validParaphrase,
+      [l27.cleanLine, l26.cleanLine], // l27 is cited first, l26 second
+      SAMPLE_CV_TEXT
+    );
+
+    assert.equal(audit.allVerified, true, 'Legitimate grounded paraphrase must be accepted as VERIFIED');
+    assert.equal(audit.status, 'VERIFIED');
+    assert.equal(audit.reconstructedTruthfulBullet, validParaphrase);
+    assert.deepEqual(audit.verifiedSupportingCvLines, [l26.cleanLine]);
+    assert.equal(audit.claimBreakdown.length, 1);
+
+    const claim = audit.claimBreakdown[0];
+    assert.equal(claim.verificationStatus, 'VERIFIED');
+    assert.deepEqual(claim.sourceCvLineIds, [l26.lineId], 'Paraphrase must bind strictly to l26, ignoring unused first line l27');
+    assert.equal(claim.exactSupportingCvLine, l26.cleanLine);
+    assert.deepEqual(claim.exactSupportingCvLines, [l26.cleanLine]);
+    assert.equal(claim.exactSourceSpan, '', 'Paraphrase with no contiguous source span must have empty exactSourceSpan');
+    assert.equal(claim.finalAcceptedText, validParaphrase);
+  });
+
+  await test('13.5 [Phase 4 #5 — Repeated Metric Values in Separate Projects] Rejects metric claims when an identical numeric value exists in a different project but not in the bound supporting line', () => {
+    const cvWithRepeatedProjectMetrics = `${SAMPLE_CV_TEXT}\n3. VisionGrade — Automated Exam Sheet Grader (Python, OpenCV)\n- Evaluated 650+ scanned answer sheets with 94% character recognition precision across 14 grading rubrics.`;
+    const cvLines = parseCVLines(cvWithRepeatedProjectMetrics);
+    const campusPulseL20 = cvLines.find((r) => r.cleanLine.includes('650+ hostel residents'))!;
+
+    // Bullet cites CampusPulse (which has "650+ hostel residents") but claims "94% character recognition precision" and "14 grading rubrics" from VisionGrade
+    const repeatedMetricAttack =
+      'Built a full-stack maintenance ticketing web app serving 650+ hostel residents with 94% character recognition precision across 14 grading rubrics.';
+    const audit = decomposeAndVerifyBulletClaims(
+      repeatedMetricAttack,
+      [campusPulseL20.cleanLine],
+      cvWithRepeatedProjectMetrics
+    );
+
+    assert.equal(audit.allVerified, false);
+    assert.equal(audit.status, 'REWRITTEN');
+    assert.equal(audit.reconstructedTruthfulBullet, campusPulseL20.cleanLine);
+    assert.deepEqual(audit.verifiedSupportingCvLines, [campusPulseL20.cleanLine]);
+    assert.ok(
+      audit.unsupportedClaimsFound.some((u) => u.includes('94%') && u.toLowerCase().includes('cross-entity')),
+      'Must flag 94% as a cross-entity metric splice from another project'
+    );
+    assert.ok(
+      audit.unsupportedClaimsFound.some((u) => u.includes('14')),
+      'Must flag 14 as unverified in the bound CampusPulse line despite appearing in VisionGrade and FinEdge Labs'
+    );
+  });
+
+  await test('13.6 [Phase 4 #6 — Cross-Employer Metric Borrowing] Rejects metrics and subjects borrowed between distinct employers even when numeric values coincide', () => {
+    const multiEmployerCv = `${SAMPLE_CV_TEXT}\nBackend Engineering Intern | CloudScale Systems Pvt. Ltd. (Jan 2025 – Apr 2025) | Mumbai\n- Optimized 14 Go gRPC microservices processing 8,500 requests per second with 9ms tail latency.`;
+    const cvLines = parseCVLines(multiEmployerCv);
+    const finEdgeL31 = cvLines.find((r) => r.cleanLine.includes('Migrated 14 legacy dashboard components'))!;
+
+    // FinEdge Labs line has numbers "14" (components) and "9" (prop errors).
+    // Attack borrows "14 Go gRPC microservices", "8,500 requests", and "9ms tail latency" from CloudScale Systems into a FinEdge Labs claim.
+    const crossEmployerMetricBullet =
+      'Migrated 14 Go gRPC microservices at FinEdge Labs, processing 8,500 requests per second with 9ms tail latency.';
+    const audit = decomposeAndVerifyBulletClaims(
+      crossEmployerMetricBullet,
+      [finEdgeL31.cleanLine],
+      multiEmployerCv
+    );
+
+    assert.equal(audit.allVerified, false);
+    assert.equal(audit.status, 'REWRITTEN');
+    assert.equal(audit.reconstructedTruthfulBullet, finEdgeL31.cleanLine);
+    assert.deepEqual(audit.verifiedSupportingCvLines, [finEdgeL31.cleanLine]);
+    assert.equal(audit.claimBreakdown[0].verificationStatus, 'REMOVED');
+    assert.deepEqual(audit.claimBreakdown[0].sourceCvLineIds, []);
+    assert.equal(audit.claimBreakdown[0].exactSupportingCvLine, '');
+    assert.equal(audit.claimBreakdown[0].exactSourceSpan, '');
+    assert.ok(audit.unsupportedClaimsFound.some((u) => u.includes('8,500')));
+    assert.ok(audit.unsupportedClaimsFound.some((u) => u.includes('9ms')));
+  });
+
+  await test('13.7 [Phase 4 #7 — Skills/Education Metric Borrowing & Subject/Unit/Scale/Direction/Partial-Metric Isolation] Rejects Education/Skills numbers, intra-line subject swaps, unit/scale mismatches, and partial metric support', () => {
+    const cvLines = parseCVLines(SAMPLE_CV_TEXT);
+    const l21 = cvLines.find((r) => r.cleanLine.includes('420ms to 145ms'))!;
+    const l26 = cvLines.find((r) => r.cleanLine.includes('1,200+ citation entries'))!;
+    const l31 = cvLines.find((r) => r.cleanLine.includes('Migrated 14 legacy dashboard components'))!;
+
+    // 1. Borrowing 2027 and 8.74 from EDUCATION into a project bullet
+    const eduBorrowAudit = decomposeAndVerifyBulletClaims(
+      'Engineered REST API endpoints with Express and PostgreSQL connection pooling for 2027 users with 8.74ms query latency.',
+      [l21.cleanLine],
+      SAMPLE_CV_TEXT
+    );
+    assert.equal(eduBorrowAudit.allVerified, false);
+    assert.equal(eduBorrowAudit.status, 'REWRITTEN');
+    assert.equal(eduBorrowAudit.reconstructedTruthfulBullet, l21.cleanLine);
+    assert.ok(eduBorrowAudit.unsupportedClaimsFound.some((u) => u.includes('2027')));
+    assert.ok(eduBorrowAudit.unsupportedClaimsFound.some((u) => u.includes('8.74ms')));
+
+    // 2. Correct numbers (14 and 9) on the SAME line (l31) but with swapped metric subjects ("9 legacy dashboard components" and "14 recurring runtime prop errors")
+    const swappedSubjectsAudit = decomposeAndVerifyBulletClaims(
+      'Migrated 9 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 14 recurring runtime prop errors.',
+      [l31.cleanLine],
+      SAMPLE_CV_TEXT
+    );
+    assert.equal(swappedSubjectsAudit.allVerified, false, 'Swapping subjects of 14 and 9 within the same CV line must be rejected');
+    assert.equal(swappedSubjectsAudit.status, 'REWRITTEN');
+    assert.equal(swappedSubjectsAudit.reconstructedTruthfulBullet, l31.cleanLine);
+
+    // 3. Correct numeric values (420 and 145) with wrong time unit scale ("420 seconds to 145 seconds" instead of "420ms to 145ms")
+    const unitScaleAudit = decomposeAndVerifyBulletClaims(
+      'Engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420 seconds to 145 seconds.',
+      [l21.cleanLine],
+      SAMPLE_CV_TEXT
+    );
+    assert.equal(unitScaleAudit.allVerified, false, '420 seconds vs 420ms must be rejected');
+    assert.equal(unitScaleAudit.status, 'REWRITTEN');
+    assert.equal(unitScaleAudit.reconstructedTruthfulBullet, l21.cleanLine);
+    assert.equal(unitScaleAudit.claimBreakdown[0].verificationStatus, 'VERIFIED');
+    assert.deepEqual(unitScaleAudit.claimBreakdown[0].sourceCvLineIds, [l21.lineId]);
+    assert.equal(unitScaleAudit.claimBreakdown[1].verificationStatus, 'REMOVED');
+    assert.deepEqual(unitScaleAudit.claimBreakdown[1].sourceCvLineIds, []);
+    assert.equal(unitScaleAudit.claimBreakdown[1].exactSourceSpan, '');
+
+    // 4. Multiple metrics in one clause where one is supported (1,200+) and one is unsupported (99% vs 94%)
+    const partialMetricAudit = decomposeAndVerifyBulletClaims(
+      'Processed 1,200+ citation entries during departmental project submissions with 99% automated resolution accuracy.',
+      [l26.cleanLine],
+      SAMPLE_CV_TEXT
+    );
+    assert.equal(partialMetricAudit.allVerified, false);
+    assert.equal(partialMetricAudit.status, 'REWRITTEN');
+    assert.equal(partialMetricAudit.reconstructedTruthfulBullet, l26.cleanLine);
+    assert.ok(partialMetricAudit.unsupportedClaimsFound.some((u) => u.includes('99%')));
+  });
+
+  await test('13.8 [Phase 4 #8 — Multiple Claims Where One Is Supported and One Is Unsupported] Keeps provenance on the supported claim and clears provenance on the unsupported claim', () => {
+    const cvLines = parseCVLines(SAMPLE_CV_TEXT);
+    const l21 = cvLines.find((r) => r.cleanLine.includes('420ms to 145ms'))!;
+
+    const mixedBullet =
+      'Engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms, and deployed Kubernetes microservices for enterprise billing.';
+    const audit = decomposeAndVerifyBulletClaims(
+      mixedBullet,
+      [l21.cleanLine],
+      SAMPLE_CV_TEXT
+    );
+
+    assert.equal(audit.allVerified, false);
+    assert.equal(audit.status, 'REWRITTEN');
+    assert.equal(audit.reconstructedTruthfulBullet, l21.cleanLine);
+    assert.deepEqual(audit.verifiedSupportingCvLines, [l21.cleanLine]);
+    assert.equal(audit.claimBreakdown.length, 3);
+
+    const [c1, c2, c3] = audit.claimBreakdown;
+
+    // Supported claim 1
+    assert.equal(c1.verificationStatus, 'VERIFIED');
+    assert.deepEqual(c1.sourceCvLineIds, [l21.lineId]);
+    assert.equal(c1.exactSupportingCvLine, l21.cleanLine);
+    assert.equal(
+      c1.exactSourceSpan,
+      'Engineered REST API endpoints with Express and PostgreSQL connection pooling'
+    );
+    assert.equal(
+      c1.finalAcceptedText,
+      'Engineered REST API endpoints with Express and PostgreSQL connection pooling'
+    );
+
+    // Supported claim 2
+    assert.equal(c2.verificationStatus, 'VERIFIED');
+    assert.deepEqual(c2.sourceCvLineIds, [l21.lineId]);
+    assert.equal(c2.exactSupportingCvLine, l21.cleanLine);
+    assert.equal(
+      c2.exactSourceSpan,
+      'reducing average ticket query latency from 420ms to 145ms'
+    );
+
+    // Unsupported claim 3 must NOT inherit l21's sourceCvLineIds, exactSupportingCvLine, or exactSourceSpan
+    assert.equal(c3.verificationStatus, 'REMOVED');
+    assert.deepEqual(c3.sourceCvLineIds, []);
+    assert.equal(c3.exactSupportingCvLine, '');
+    assert.deepEqual(c3.exactSupportingCvLines, []);
+    assert.equal(c3.exactSourceSpan, '');
+    assert.equal(c3.finalAcceptedText, '');
+  });
+
+  await test('13.9 [Phase 4 #9 — Incorrect Source Line IDs & Mismatched Evidence Citations] Rejects claims cited against the wrong CV line without inventing source line IDs', () => {
+    const cvLines = parseCVLines(SAMPLE_CV_TEXT);
+    const l20 = cvLines.find((r) => r.cleanLine.includes('650+ hostel residents'))!;
+    const l27 = cvLines.find((r) => r.cleanLine.includes('28 API edge cases'))!;
+
+    // Case A: Claim is actually from l27 (DocuVerify pytest), but cites l20 (CampusPulse hostel residents)
+    const wrongLineCitationAudit = decomposeAndVerifyBulletClaims(
+      l27.cleanLine,
+      [l20.cleanLine],
+      SAMPLE_CV_TEXT
+    );
+
+    assert.equal(wrongLineCitationAudit.allVerified, false);
+    assert.equal(wrongLineCitationAudit.status, 'REWRITTEN');
+    assert.equal(wrongLineCitationAudit.reconstructedTruthfulBullet, l20.cleanLine);
+    assert.equal(wrongLineCitationAudit.claimBreakdown[0].verificationStatus, 'REMOVED');
+    assert.deepEqual(
+      wrongLineCitationAudit.claimBreakdown[0].sourceCvLineIds,
+      [],
+      'Must neither attribute the claim to wrong cited line l20 nor invent uncited line ID l27'
+    );
+    assert.equal(wrongLineCitationAudit.claimBreakdown[0].exactSupportingCvLine, '');
+    assert.deepEqual(wrongLineCitationAudit.claimBreakdown[0].exactSupportingCvLines, []);
+    assert.equal(wrongLineCitationAudit.claimBreakdown[0].exactSourceSpan, '');
+
+    // Case B: Completely fabricated evidence line not in the CV
+    const nonExistentLineAudit = decomposeAndVerifyBulletClaims(
+      'Built a distributed Kafka event streaming mesh across 12 cloud regions.',
+      ['Built a distributed Kafka event streaming mesh across 12 cloud regions.'],
+      SAMPLE_CV_TEXT
+    );
+    assert.equal(nonExistentLineAudit.allVerified, false);
+    assert.equal(nonExistentLineAudit.status, 'REMOVED');
+    assert.equal(nonExistentLineAudit.reconstructedTruthfulBullet, '');
+    assert.deepEqual(nonExistentLineAudit.claimBreakdown[0].sourceCvLineIds, []);
+    assert.equal(nonExistentLineAudit.claimBreakdown[0].exactSupportingCvLine, '');
+    assert.equal(nonExistentLineAudit.claimBreakdown[0].exactSourceSpan, '');
+  });
+
+  await test('13.10 [Phase 4 #10 — Critic-Modified Claims With Stale Evidence References] Pass 2 catches Critic rewriting a bullet to another CV line while leaving a stale claimedEvidenceLine', async () => {
+    const cvLines = parseCVLines(SAMPLE_CV_TEXT);
+    const l20 = cvLines.find((r) => r.cleanLine.includes('650+ hostel residents'))!;
+    const l21 = cvLines.find((r) => r.cleanLine.includes('420ms to 145ms'))!;
+
+    // Critic rewrites bullet_1 to claim facts from l20 ("650+ hostel residents across 3 campus blocks")
+    // while leaving claimedEvidenceLine pointing to bullet_1's stale Pass-1 evidence line l21 ("420ms to 145ms")!
+    // Even though l20 and l21 belong to the SAME project (CampusPulse), Pass 2 must reject the stale evidence mismatch.
+    const staleCriticGenerator = createDeterministicMockGenerator({
+      revisedBullets: [
+        {
+          id: 'bullet_1',
+          bulletText: l20.cleanLine,
+          targetRequirement: 'Node.js, Express & PostgreSQL API Performance',
+          claimedEvidenceLine: l21.cleanLine, // Stale evidence reference!
+        },
+        {
+          id: 'bullet_2',
+          bulletText:
+            'Migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.',
+          targetRequirement: 'React & TypeScript Frontend Engineering',
+          claimedEvidenceLine:
+            'Migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.',
+        },
+        {
+          id: 'bullet_3',
+          bulletText:
+            'Processed 1,200+ citation entries during departmental project submissions with 94% automated resolution accuracy.',
+          targetRequirement: 'Python, FastAPI & Automated Testing',
+          claimedEvidenceLine:
+            'Processed 1,200+ citation entries during departmental project submissions with 94% automated resolution accuracy.',
+        },
+        {
+          id: 'bullet_4',
+          bulletText:
+            'Wrote automated regression checks using GitHub Actions that ran on every pull request across a 6-person engineering team.',
+          targetRequirement: 'CI/CD & GitHub Actions',
+          claimedEvidenceLine:
+            'Wrote automated regression checks using GitHub Actions that ran on every pull request across a 6-person engineering team.',
+        },
+      ],
+    });
+
+    const report = await runInternPilotPipeline({
+      cvText: SAMPLE_CV_TEXT,
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+      generator: staleCriticGenerator,
+    });
+
+    const b1 = report.finalVerification.bullets[0];
+    assert.equal(b1.status, 'REWRITTEN', 'Pass 2 must catch Critic claim whose stale claimedEvidenceLine does not support it');
+    assert.equal(
+      b1.finalBulletText,
+      l21.cleanLine,
+      'Pass 2 must rewrite the bullet strictly back to its bound supporting evidence line l21'
+    );
+    assert.deepEqual(b1.supportingCvLines, [l21.cleanLine]);
+    assert.ok(b1.claimBreakdown && b1.claimBreakdown.length >= 1);
+    assert.equal(b1.claimBreakdown[0].verificationStatus, 'REMOVED');
+    assert.deepEqual(
+      b1.claimBreakdown[0].sourceCvLineIds,
+      [],
+      'Stale evidence line l21 must not be falsely recorded as supporting l20 claims'
+    );
+    assert.equal(b1.claimBreakdown[0].exactSupportingCvLine, '');
+    assert.equal(b1.claimBreakdown[0].exactSourceSpan, '');
   });
 
   // Optional Live Gemini Test (only runs when RUN_LIVE_GEMINI_TEST=true and live key exists)
