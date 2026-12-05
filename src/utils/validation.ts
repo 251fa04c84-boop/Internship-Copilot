@@ -301,6 +301,153 @@ function stemSimple(word: string): string {
   return w;
 }
 
+const INVARIANT_S_TOKENS = new Set([
+  'postgres',
+  'nextjs',
+  'nodejs',
+  'expressjs',
+  'kubernetes',
+  'jenkins',
+  'statsmodels',
+  'series',
+  'species',
+  'always',
+  'towards',
+  'besides',
+]);
+
+const PROTECTED_EXACT_TECH_ROOTS = new Set([
+  'react',
+  'java',
+  'sql',
+  'nosql',
+  'javascript',
+  'typescript',
+  'python',
+  'rust',
+  'ruby',
+  'swift',
+  'kotlin',
+  'scala',
+  'golang',
+  'docker',
+  'redis',
+  'kafka',
+  'spark',
+  'airflow',
+  'tableau',
+  'verilog',
+  'vivado',
+  'matlab',
+  'simulink',
+  'kicad',
+  'stm32',
+  'freertos',
+]);
+
+export function singularizeToken(word: string): string {
+  const w = word.toLowerCase().trim().replace(/^[.-]+|[.-]+$/g, '');
+  if (w.length < 4 || /[^a-z]/.test(w) || INVARIANT_S_TOKENS.has(w)) return w;
+  if (w === 'apis' || w === 'kpis' || w === 'uris' || w === 'clis' || w === 'guis') {
+    return w.slice(0, -1);
+  }
+  if (w.endsWith('ies') && w.length >= 4) {
+    return `${w.slice(0, -3)}y`;
+  }
+  if (/(?:s|sh|ch|x|z)es$/.test(w) && w.length >= 5) {
+    return w.slice(0, -2);
+  }
+  if (
+    w.endsWith('s') &&
+    !w.endsWith('ss') &&
+    !w.endsWith('us') &&
+    !w.endsWith('is') &&
+    !w.endsWith('as') &&
+    !w.endsWith('os')
+  ) {
+    return w.slice(0, -1);
+  }
+  return w;
+}
+
+export function extractBoundaryTokens(normalizedText: string): string[] {
+  if (!normalizedText) return [];
+  const rawTokens = normalizedText.split(/\s+/).filter(Boolean);
+  const result = new Set<string>();
+  for (const raw of rawTokens) {
+    result.add(raw);
+    const trimmed = raw.replace(/^[.-]+|[.-]+$/g, '');
+    if (trimmed) {
+      result.add(trimmed);
+      if (trimmed.includes('/') || trimmed.includes('-')) {
+        for (const sub of trimmed.split(/[/-]+/)) {
+          const cleanSub = sub.replace(/^[.-]+|[.-]+$/g, '');
+          if (cleanSub) {
+            result.add(cleanSub);
+          }
+        }
+      }
+    }
+  }
+  return Array.from(result);
+}
+
+/**
+ * Token-boundary-aware factual token matcher.
+ * - Prevents false-positive substring matches ("art" in "departmental", "sql" in "nosql",
+ *   "java" in "javascript", "react" in "reactive").
+ * - Preserves punctuation normalization and technical tokens ("c++", "c#", "node.js", ".net").
+ * - Preserves intentional singular/plural matching ("component"/"components", "entry"/"entries",
+ *   "batch"/"batches", "api"/"apis", "query"/"queries") on whole boundary-delimited tokens.
+ */
+export function lineSupportsFactualToken(recOrLine: CVLineRecord | string, tok: string): boolean {
+  const normalizedLine =
+    typeof recOrLine === 'string' ? normalizeForEvidenceCheck(recOrLine) : recOrLine.normalizedLine;
+  const rawClaimTok = normalizeForEvidenceCheck(tok);
+  const cleanClaimTok = rawClaimTok.replace(/^[.-]+|[.-]+$/g, '');
+  if (!cleanClaimTok && !rawClaimTok) return false;
+
+  if (rawClaimTok.includes(' ')) {
+    const escaped = rawClaimTok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const phraseRegex = new RegExp(`(?<![a-z0-9+#.])${escaped}(?![a-z0-9+#.])`, 'i');
+    return phraseRegex.test(normalizedLine);
+  }
+
+  const lineTokens = extractBoundaryTokens(normalizedLine);
+  const targetTok = cleanClaimTok || rawClaimTok;
+  const targetSingular = singularizeToken(targetTok);
+  const targetStem = stemSimple(targetTok);
+  const isProtectedTech =
+    PROTECTED_EXACT_TECH_ROOTS.has(targetTok) || PROTECTED_EXACT_TECH_ROOTS.has(targetSingular);
+
+  for (const lineTok of lineTokens) {
+    // 1. Exact token match (including technical tokens like c++, c#, node.js, .net)
+    if (lineTok === rawClaimTok || lineTok === targetTok) {
+      return true;
+    }
+
+    // 2. Intentional singular/plural match on boundary-delimited tokens
+    const lineSingular = singularizeToken(lineTok);
+    if (lineSingular === targetSingular && targetSingular.length >= 2) {
+      return true;
+    }
+
+    // 3. Regular inflection stem match on whole tokens (excluded for protected tech roots like "react" vs "reactive")
+    if (
+      !isProtectedTech &&
+      !PROTECTED_EXACT_TECH_ROOTS.has(lineTok) &&
+      !PROTECTED_EXACT_TECH_ROOTS.has(lineSingular)
+    ) {
+      const lineStem = stemSimple(lineTok);
+      if (targetStem.length >= 4 && lineStem.length >= 4 && lineStem === targetStem) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 const NON_SUBJECT_VERBS_AND_MODIFIERS = new Set(
   [
     // Action verbs & participles
@@ -1057,15 +1204,9 @@ export function decomposeAndVerifyBulletClaims(
     'while', 'app', 'web', 'api', 'ran', 'run', 'use',
   ]);
 
-  const lineSupportsFactualToken = (rec: CVLineRecord, tok: string): boolean => {
-    const padded = ` ${rec.normalizedLine} `;
-    const stem = stemSimple(tok);
-    return padded.includes(tok) || (stem.length >= 4 && padded.includes(stem));
-  };
-
   const lineSupportsTech = (rec: CVLineRecord, tech: string): boolean => {
     const escaped = tech.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
+    const regex = new RegExp(`(?<![a-z0-9+#])${escaped}(?![a-z0-9+#])`, 'i');
     return regex.test(` ${rec.normalizedLine} `);
   };
 
@@ -1601,9 +1742,8 @@ export function verifyEmailSubjectAgainstCV(params: {
     .filter((t) => t.length >= 3 && !STOP_WORDS.has(t) && !/^\d/.test(t));
 
   for (const tok of subjectTokens) {
-    if (normAllowedJob.includes(tok)) continue;
-    const stem = stemSimple(tok);
-    if (!normFullCv.includes(tok) && (stem.length < 4 || !normFullCv.includes(stem))) {
+    if (lineSupportsFactualToken(normAllowedJob, tok)) continue;
+    if (!lineSupportsFactualToken(normFullCv, tok)) {
       unsupported.push(`Unsupported term "${tok}" in email subject`);
     }
   }
@@ -1724,9 +1864,8 @@ export function verifyCommunicationSentencesAgainstCV(params: {
 
     for (const tok of sentenceTokens) {
       if (ALLOWED_OUTREACH_WORDS.has(tok) || ALLOWED_OUTREACH_WORDS.has(stemSimple(tok))) continue;
-      if (normAllowedJob.includes(tok)) continue;
-      const stem = stemSimple(tok);
-      if (!normFullCv.includes(tok) && (stem.length < 4 || !normFullCv.includes(stem))) {
+      if (lineSupportsFactualToken(normAllowedJob, tok)) continue;
+      if (!lineSupportsFactualToken(normFullCv, tok)) {
         unsupportedInSentence.push(`Unsupported factual term "${tok}" not present in CV`);
       }
     }
@@ -1737,8 +1876,9 @@ export function verifyCommunicationSentencesAgainstCV(params: {
       if (rec.section === 'SKILLS') continue;
       const recTokens = rec.normalizedLine
         .split(' ')
+        .map((t) => t.replace(/^[.-]+|[.-]+$/g, ''))
         .filter((t) => t.length > 3 && !STOP_WORDS.has(t));
-      const overlap = recTokens.filter((t) => normSentence.includes(t));
+      const overlap = recTokens.filter((t) => lineSupportsFactualToken(normSentence, t));
       if (overlap.length >= 2) {
         matchedCvRecordsForSentence.push(rec);
       }
