@@ -8,7 +8,8 @@ import {
   type StructuredLLMGenerator,
   createGeminiStructuredGenerator,
   runInternPilotPipeline,
-  MODEL_NAME,
+  getConfiguredModelName,
+  normalizeCommunicationTone,
 } from './server/agents/orchestrator.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -20,7 +21,20 @@ export interface AppConfigOptions {
   requestTimeoutMs?: number;
   trustedOrigins?: string[];
   productionMode?: boolean;
+  trustProxyHops?: number;
   customGeneratorFactory?: () => StructuredLLMGenerator;
+}
+
+export function resolveTrustProxyHops(options: AppConfigOptions = {}): number {
+  if (typeof options.trustProxyHops === 'number' && Number.isFinite(options.trustProxyHops)) {
+    const floored = Math.floor(options.trustProxyHops);
+    return floored > 0 ? floored : 0;
+  }
+  const rawEnv = (process.env.TRUST_PROXY_HOPS || '').trim();
+  if (!rawEnv) return 0;
+  const parsed = Number.parseInt(rawEnv, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+  return parsed;
 }
 
 /**
@@ -41,6 +55,15 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]')
     .replace(/(?:api[_-]?key|token|secret)[=:\s]+[^\s&"']+/gi, '[REDACTED_CREDENTIAL]');
 
+  if (
+    /not found|NOT_FOUND|\b404\b|does not exist/i.test(scrubbed)
+  ) {
+    return {
+      userMessage: `Configured Gemini model (${getConfiguredModelName()}) was not found or is unavailable. Please verify GEMINI_MODEL.`,
+      code: 'MODEL_UNAVAILABLE',
+      status: 503,
+    };
+  }
   if (scrubbed.includes('PERMISSION_DENIED') || scrubbed.includes('API_KEY_INVALID') || scrubbed.includes('403')) {
     return {
       userMessage:
@@ -316,9 +339,14 @@ export function createApp(options: AppConfigOptions = {}) {
   const app = express();
   const isProduction = options.productionMode ?? process.env.NODE_ENV === 'production';
   const configuredTrustedOrigins = buildConfiguredTrustedOrigins(options);
+  const trustProxyHops = resolveTrustProxyHops(options);
 
-  // Do NOT enable wildcard trust proxy; rely on socket remoteAddress to prevent X-Forwarded-For spoofing
-  app.set('trust proxy', false);
+  // Configure bounded proxy hop trust (default 0 disables proxy trust so spoofed X-Forwarded-For is ignored)
+  if (trustProxyHops > 0) {
+    app.set('trust proxy', trustProxyHops);
+  } else {
+    app.set('trust proxy', false);
+  }
   app.disable('x-powered-by');
 
   // Baseline security headers, strict Origin validation & Content-Type enforcement
@@ -394,7 +422,10 @@ export function createApp(options: AppConfigOptions = {}) {
   const REQUEST_TIMEOUT_MS = options.requestTimeoutMs ?? 90_000;
 
   function getSafeClientIp(req: Request): string {
-    // Use socket.remoteAddress directly so untrusted X-Forwarded-For headers cannot bypass rate limits
+    if (trustProxyHops > 0) {
+      return req.ip || req.socket?.remoteAddress || 'local';
+    }
+    // Default (trustProxyHops === 0): use socket.remoteAddress directly so untrusted X-Forwarded-For headers cannot bypass rate limits
     return req.socket?.remoteAddress || req.ip || 'local';
   }
 
@@ -427,7 +458,7 @@ export function createApp(options: AppConfigOptions = {}) {
     res.json({
       status: 'ok',
       geminiConfigured: configured,
-      model: MODEL_NAME,
+      model: getConfiguredModelName(),
       timestamp: new Date().toISOString(),
     });
   });
@@ -445,7 +476,7 @@ export function createApp(options: AppConfigOptions = {}) {
       return;
     }
 
-    const { cvText, jobDescriptionText } = req.body || {};
+    const { cvText, jobDescriptionText, tone } = req.body || {};
     const validation = validateAnalysisInputs(
       typeof cvText === 'string' ? cvText : '',
       typeof jobDescriptionText === 'string' ? jobDescriptionText : ''
@@ -502,6 +533,7 @@ export function createApp(options: AppConfigOptions = {}) {
         cvText: cvText.trim(),
         jobDescriptionText: jobDescriptionText.trim(),
         generator,
+        tone: normalizeCommunicationTone(tone),
         abortSignal: abortController.signal,
         onTimelineUpdate: (stepEvent, fullTimeline) => {
           writeEvent({
@@ -548,7 +580,7 @@ export function createApp(options: AppConfigOptions = {}) {
       return;
     }
 
-    const { cvText, jobDescriptionText } = req.body || {};
+    const { cvText, jobDescriptionText, tone } = req.body || {};
     const validation = validateAnalysisInputs(
       typeof cvText === 'string' ? cvText : '',
       typeof jobDescriptionText === 'string' ? jobDescriptionText : ''
@@ -584,6 +616,7 @@ export function createApp(options: AppConfigOptions = {}) {
         cvText: cvText.trim(),
         jobDescriptionText: jobDescriptionText.trim(),
         generator,
+        tone: normalizeCommunicationTone(tone),
         abortSignal: abortController.signal,
       });
       if (!res.writableEnded) {

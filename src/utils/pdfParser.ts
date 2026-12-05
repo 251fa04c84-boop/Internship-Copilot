@@ -1,0 +1,158 @@
+import * as pdfjsLib from 'pdfjs-dist';
+
+// Configure browser web worker using Vite URL asset resolution when running in a browser context
+if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
+  try {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+      'pdfjs-dist/build/pdf.worker.min.mjs',
+      import.meta.url
+    ).toString();
+  } catch {
+    // Fallback if worker URL resolution is unavailable in test environment
+  }
+}
+
+export interface PdfExtractionResult {
+  success: boolean;
+  extractedText: string;
+  pageCount: number;
+  notice?: string;
+  error?: string;
+}
+
+export const MAX_PDF_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB browser-local guard
+
+/**
+ * Validates and evaluates extracted text from a PDF document.
+ * Detects empty or scanned/image-only PDFs where selectable text is missing.
+ */
+export function evaluateExtractedPdfPages(pageTexts: string[]): PdfExtractionResult {
+  const cleanedPages = pageTexts
+    .map((page) =>
+      page
+        .replace(/\r\n/g, '\n')
+        .replace(/[ \t]+/g, ' ')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+    )
+    .filter((page) => page.length > 0);
+
+  const combinedText = cleanedPages.join('\n\n').trim();
+  const nonWhitespaceLength = combinedText.replace(/\s+/g, '').length;
+
+  if (nonWhitespaceLength < 25) {
+    return {
+      success: false,
+      extractedText: '',
+      pageCount: pageTexts.length,
+      error:
+        'No selectable text was found in this PDF. It appears to be a scanned image or empty PDF—please paste your CV text directly into the box below.',
+    };
+  }
+
+  return {
+    success: true,
+    extractedText: combinedText,
+    pageCount: pageTexts.length,
+    notice: `Extracted text from ${pageTexts.length} PDF page${
+      pageTexts.length === 1 ? '' : 's'
+    } directly in your browser (the PDF file is never uploaded to the server). Please review and check the extracted text below for formatting before running analysis.`,
+  };
+}
+
+/**
+ * Parses a PDF ArrayBuffer purely in the browser using pdfjs-dist without sending the file to the server.
+ */
+export async function extractTextFromPdfArrayBuffer(
+  buffer: ArrayBuffer
+): Promise<PdfExtractionResult> {
+  if (!buffer || buffer.byteLength === 0) {
+    return {
+      success: false,
+      extractedText: '',
+      pageCount: 0,
+      error: 'The selected PDF file is empty. Please choose a valid PDF or paste your CV text.',
+    };
+  }
+
+  if (buffer.byteLength > MAX_PDF_FILE_SIZE_BYTES) {
+    return {
+      success: false,
+      extractedText: '',
+      pageCount: 0,
+      error: 'PDF file exceeds 10 MB. Please upload a smaller PDF or paste your CV text directly.',
+    };
+  }
+
+  try {
+    const loadingTask = pdfjsLib.getDocument({
+      data: new Uint8Array(buffer),
+    });
+    const pdfDoc = await loadingTask.promise;
+    const numPages = pdfDoc.numPages;
+    const pageTexts: string[] = [];
+
+    for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+      const page = await pdfDoc.getPage(pageNum);
+      const textContent = await page.getTextContent();
+      const lines: string[] = [];
+      let currentLine = '';
+      let lastY: number | null = null;
+
+      for (const item of textContent.items) {
+        if ('str' in item) {
+          const textItem = item as { str: string; transform?: number[]; hasEOL?: boolean };
+          const y = Array.isArray(textItem.transform) ? textItem.transform[5] : null;
+          if (lastY !== null && y !== null && Math.abs(y - lastY) > 3) {
+            if (currentLine.trim()) {
+              lines.push(currentLine.trim());
+            }
+            currentLine = textItem.str;
+          } else {
+            currentLine += (currentLine && !currentLine.endsWith(' ') && !textItem.str.startsWith(' ') ? ' ' : '') + textItem.str;
+          }
+          if (textItem.hasEOL) {
+            if (currentLine.trim()) {
+              lines.push(currentLine.trim());
+            }
+            currentLine = '';
+            lastY = null;
+          } else {
+            lastY = y;
+          }
+        }
+      }
+      if (currentLine.trim()) {
+        lines.push(currentLine.trim());
+      }
+      pageTexts.push(lines.join('\n'));
+    }
+
+    return evaluateExtractedPdfPages(pageTexts);
+  } catch {
+    return {
+      success: false,
+      extractedText: '',
+      pageCount: 0,
+      error:
+        'Could not read this PDF file. It may be password-protected or corrupted—please paste your CV text directly.',
+    };
+  }
+}
+
+/**
+ * Browser File helper that validates file type and extracts text purely client-side.
+ */
+export async function extractTextFromPdfFile(file: File): Promise<PdfExtractionResult> {
+  const isPdfMime = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+  if (!isPdfMime) {
+    return {
+      success: false,
+      extractedText: '',
+      pageCount: 0,
+      error: 'Please select a valid .pdf file or paste your CV text directly.',
+    };
+  }
+  const buffer = await file.arrayBuffer();
+  return extractTextFromPdfArrayBuffer(buffer);
+}

@@ -11,6 +11,7 @@ import type {
   VerificationPassResult,
   CriticEvaluationResult,
   FullAnalysisReport,
+  CommunicationTone,
 } from '../../src/types/internpilot.ts';
 import {
   cvExtractorSchema,
@@ -32,7 +33,41 @@ import {
   validateCriticRuntime,
 } from './schemas.ts';
 
-export const MODEL_NAME = 'gemini-4-hydrogen';
+export const DEFAULT_MODEL_NAME = 'gemini-4-hydrogen';
+export const MODEL_NAME = DEFAULT_MODEL_NAME;
+
+export function getConfiguredModelName(overrideModel?: string): string {
+  const candidate = (overrideModel ?? process.env.GEMINI_MODEL ?? '').trim();
+  return candidate.length > 0 ? candidate : DEFAULT_MODEL_NAME;
+}
+
+export const VALID_COMMUNICATION_TONES: readonly CommunicationTone[] = [
+  'Professional',
+  'Technical',
+  'Friendly',
+];
+
+export function normalizeCommunicationTone(rawTone?: unknown): CommunicationTone {
+  if (typeof rawTone === 'string') {
+    const trimmed = rawTone.trim().toLowerCase();
+    if (trimmed === 'technical') return 'Technical';
+    if (trimmed === 'friendly') return 'Friendly';
+    if (trimmed === 'professional') return 'Professional';
+  }
+  return 'Professional';
+}
+
+export function getToneStyleInstruction(tone: CommunicationTone): string {
+  switch (tone) {
+    case 'Technical':
+      return 'TONE STYLE (Technical): Write in a direct, engineering-focused voice emphasizing concrete system architecture, technical stack details, and measured outcomes from the CV. Keep sentences concise and precise.';
+    case 'Friendly':
+      return 'TONE STYLE (Friendly): Write in a warm, approachable, and enthusiastic peer-to-team voice while keeping every factual statement strictly grounded in the CV.';
+    case 'Professional':
+    default:
+      return 'TONE STYLE (Professional): Write in a polished, formal, and respectful business-application voice suitable for engineering recruiters and hiring managers.';
+  }
+}
 
 export interface StructuredLLMGenerator {
   generateJson<T>(params: {
@@ -68,12 +103,14 @@ async function withBoundedRetry<T>(
       }
       lastError = err;
       const msg = String((err as Error)?.message || err);
+      const isModelNotFound = /not found|NOT_FOUND|\b404\b|does not exist/i.test(msg);
       const isRetryable =
-        msg.includes('503') ||
-        msg.includes('UNAVAILABLE') ||
-        msg.includes('429') ||
-        msg.includes('RESOURCE_EXHAUSTED') ||
-        msg.includes('malformed JSON');
+        !isModelNotFound &&
+        (msg.includes('503') ||
+          msg.includes('UNAVAILABLE') ||
+          msg.includes('429') ||
+          msg.includes('RESOURCE_EXHAUSTED') ||
+          msg.includes('malformed JSON'));
       if (!isRetryable || attempt === maxAttempts) {
         throw err;
       }
@@ -84,7 +121,10 @@ async function withBoundedRetry<T>(
   throw lastError;
 }
 
-export function createGeminiStructuredGenerator(apiKey?: string): StructuredLLMGenerator {
+export function createGeminiStructuredGenerator(
+  apiKey?: string,
+  modelOverride?: string
+): StructuredLLMGenerator {
   const resolvedKey = (apiKey ?? process.env.GEMINI_API_KEY ?? '').trim();
   if (!resolvedKey || resolvedKey === 'MY_GEMINI_API_KEY') {
     throw new Error(
@@ -118,10 +158,11 @@ export function createGeminiStructuredGenerator(apiKey?: string): StructuredLLMG
       validator: (raw: unknown) => T;
       abortSignal?: AbortSignal;
     }): Promise<T> {
+      const resolvedModel = getConfiguredModelName(modelOverride);
       return withBoundedRetry(
         async () => {
           const response = await ai.models.generateContent({
-            model: MODEL_NAME,
+            model: resolvedModel,
             contents: prompt,
             config: {
               systemInstruction,
@@ -174,10 +215,13 @@ export async function runInternPilotPipeline(params: {
   cvText: string;
   jobDescriptionText: string;
   generator: StructuredLLMGenerator;
+  tone?: CommunicationTone;
   onTimelineUpdate?: TimelineUpdateCallback;
   abortSignal?: AbortSignal;
 }): Promise<FullAnalysisReport> {
   const { cvText, jobDescriptionText, generator, onTimelineUpdate, abortSignal } = params;
+  const resolvedTone = normalizeCommunicationTone(params.tone);
+  const toneInstruction = getToneStyleInstruction(resolvedTone);
   const timeline: AgentTimelineEvent[] = INITIAL_TIMELINE_STEPS.map((s) => ({ ...s }));
 
   const checkAborted = () => {
@@ -317,19 +361,20 @@ STRICT ANTI-HALLUCINATION RULES:
         agentName: 'Agent E: Communication Writer',
         systemInstruction: `You are Agent E (Communication Writer) of InternPilot AI.
 Generate a personalized internship application email and a concise LinkedIn message for ${jobAnalysis.roleTitle} at ${jobAnalysis.companyName}.
+${toneInstruction}
 STRICT RULES:
 1. NEVER invent recruiter names (use "Hiring Team at ${jobAnalysis.companyName}" if no name is in the job description).
 2. NEVER invent prior relationships, mutual connections, or unverified qualifications.
 3. Reference only authentic projects, degree details, and achievements from the candidate's CV.
 4. Provide exact supporting CV lines in "claimedEvidenceLines".`,
-        prompt: `Original CV:\n${cvText}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}\n\nFit Strengths:\n${JSON.stringify(fitScore.strengths)}`,
+        prompt: `Requested Communication Tone: ${resolvedTone}\n\nOriginal CV:\n${cvText}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}\n\nFit Strengths:\n${JSON.stringify(fitScore.strengths)}`,
         schema: communicationWriterSchema,
         validator: validateCommunicationRuntime,
         abortSignal,
       });
       return {
         result,
-        summary: `Generated application email and LinkedIn outreach grounded in ${result.claimedEvidenceLines.length} CV evidence lines.`,
+        summary: `Generated ${resolvedTone.toLowerCase()}-tone application email and LinkedIn outreach grounded in ${result.claimedEvidenceLines.length} CV evidence lines.`,
       };
     }),
     runStep<ImprovementRecommendation[]>('improvement_advisor', async () => {
@@ -402,9 +447,10 @@ RULES:
       systemInstruction: `You are Agent H (Critic) of InternPilot AI.
 Evaluate the verified CV bullets and application messages for Relevance (0-100) and Clarity (0-100).
 Identify concrete weaknesses (passive phrasing, buried metrics, wordiness, or weak alignment with job responsibilities).
-Revise the bullets and communication ONCE to improve relevance and clarity.
-CRITICAL CONSTRAINT: You are STRICTLY FORBIDDEN from introducing any new facts, technologies, numbers, or achievements not present in the original CV. Every revised bullet must remain 100% faithful to the original CV lines.`,
-      prompt: `--- ORIGINAL CV (STRICT FACT BOUNDARY) ---\n${cvText}\n\n--- TARGET JOB REQUIREMENTS ---\n${JSON.stringify(jobAnalysis, null, 2)}\n\n--- PASS-1 VERIFIED BULLETS ---\n${JSON.stringify(activeBullets, null, 2)}\n\n--- PASS-1 VERIFIED COMMUNICATION ---\n${JSON.stringify(verifiedComm, null, 2)}`,
+Revise the bullets and communication ONCE to improve relevance and clarity while preserving the requested "${resolvedTone}" communication tone.
+${toneInstruction}
+CRITICAL CONSTRAINT: You are STRICTLY FORBIDDEN from introducing any new facts, technologies, numbers, or achievements not present in the original CV. Every revised bullet and communication sentence must remain 100% faithful to the original CV lines.`,
+      prompt: `Requested Communication Tone: ${resolvedTone}\n\n--- ORIGINAL CV (STRICT FACT BOUNDARY) ---\n${cvText}\n\n--- TARGET JOB REQUIREMENTS ---\n${JSON.stringify(jobAnalysis, null, 2)}\n\n--- PASS-1 VERIFIED BULLETS ---\n${JSON.stringify(activeBullets, null, 2)}\n\n--- PASS-1 VERIFIED COMMUNICATION ---\n${JSON.stringify(verifiedComm, null, 2)}`,
       schema: criticSchema,
       validator: validateCriticRuntime,
       abortSignal,
@@ -511,5 +557,6 @@ Return exact verbatim supporting CV lines for every item. Automatically rewrite 
     finalVerification,
     timeline,
     generatedAt: new Date().toISOString(),
+    communicationTone: resolvedTone,
   };
 }

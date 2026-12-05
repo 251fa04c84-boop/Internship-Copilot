@@ -1,7 +1,13 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT, SAMPLE_LABEL } from '../src/data/sampleData.ts';
+import {
+  DATA_ANALYTICS_CV_TEXT,
+  ECE_STUDENT_CV_TEXT,
+  SAMPLE_CV_TEXT,
+  SAMPLE_JOB_DESCRIPTION_TEXT,
+  SAMPLE_LABEL,
+} from '../src/data/sampleData.ts';
 import {
   classifySkillEvidenceTier,
   decomposeAndVerifyBulletClaims,
@@ -34,17 +40,25 @@ import {
 import {
   type StructuredLLMGenerator,
   createGeminiStructuredGenerator,
+  getConfiguredModelName,
   runInternPilotPipeline,
 } from '../server/agents/orchestrator.ts';
 import {
   buildConfiguredTrustedOrigins,
   createApp,
   parseStrictSerializedOrigin,
+  resolveTrustProxyHops,
   sanitizeErrorMessage,
 } from '../server.ts';
 import { formatReportAsTxt } from '../src/utils/exportTxt.ts';
-import { buildDeterministicJudgeDemoReport } from '../src/utils/judgeDemoProof.ts';
-import type { AgentId, CriticEvaluationResult } from '../src/types/internpilot.ts';
+import { generateReportDocxBuffer } from '../src/utils/exportDocx.ts';
+import { evaluateExtractedPdfPages } from '../src/utils/pdfParser.ts';
+import {
+  buildDeterministicJudgeDemoReport,
+  buildToneSpecificSampleOutreach,
+} from '../src/utils/judgeDemoProof.ts';
+import { buildPlainLanguageSummary } from '../src/components/AnalyzeView.tsx';
+import type { AgentId, CommunicationTone, CriticEvaluationResult } from '../src/types/internpilot.ts';
 import fs from 'node:fs';
 
 class InMemoryStorage implements StorageLike {
@@ -2823,6 +2837,479 @@ async function runAllTests() {
     );
     assert.equal(b1.claimBreakdown[0].exactSupportingCvLine, '');
     assert.equal(b1.claimBreakdown[0].exactSourceSpan, '');
+  });
+
+  // ==========================================================================
+  // SECTION 14: ROUND 2 & ROUND 3 HACKATHON IMPROVEMENTS (PRIORITIES 0, 1, 2)
+  // ==========================================================================
+
+  await test('14.1 [Round 2 Priority 0 #1a — TRUST_PROXY_HOPS Default 0] Default trustProxyHops=0 ignores spoofed X-Forwarded-For and rate-limits by socket remoteAddress', async () => {
+    const prevEnv = process.env.TRUST_PROXY_HOPS;
+    delete process.env.TRUST_PROXY_HOPS;
+
+    const app = createApp({
+      maxRequestsPerWindow: 2,
+      rateWindowMs: 60_000,
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      assert.equal(resolveTrustProxyHops({}), 0);
+      const body = JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT });
+
+      const r1 = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://127.0.0.1:3000',
+          'X-Forwarded-For': '198.51.100.10',
+        },
+        rawBody: body,
+      });
+      assert.equal(r1.status, 200);
+
+      const r2 = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://127.0.0.1:3000',
+          'X-Forwarded-For': '198.51.100.20',
+        },
+        rawBody: body,
+      });
+      assert.equal(r2.status, 200);
+
+      // 3rd request rotates X-Forwarded-For to a 3rd spoofed IP, but default trustProxyHops=0 ignores X-Forwarded-For and blocks on socket IP
+      const r3 = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://127.0.0.1:3000',
+          'X-Forwarded-For': '198.51.100.30',
+        },
+        rawBody: body,
+      });
+      assert.equal(r3.status, 429, 'Default TRUST_PROXY_HOPS=0 must ignore spoofed X-Forwarded-For');
+      assert.ok(r3.body.includes('RATE_LIMITED'));
+    } finally {
+      if (prevEnv !== undefined) process.env.TRUST_PROXY_HOPS = prevEnv;
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  await test('14.2 [Round 2 Priority 0 #1b — TRUST_PROXY_HOPS=1] trustProxyHops=1 uses the proxy-supplied client address from X-Forwarded-For', async () => {
+    const app = createApp({
+      trustProxyHops: 1,
+      maxRequestsPerWindow: 2,
+      rateWindowMs: 60_000,
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      assert.equal(resolveTrustProxyHops({ trustProxyHops: 1 }), 1);
+      const body = JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT });
+
+      // Client A (203.0.113.11) sends 2 requests -> both 200 OK
+      for (let i = 0; i < 2; i++) {
+        const resA = await sendHttpRequest(server, {
+          method: 'POST',
+          path: '/api/analyze',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'http://127.0.0.1:3000',
+            'X-Forwarded-For': '203.0.113.11',
+          },
+          rawBody: body,
+        });
+        assert.equal(resA.status, 200);
+      }
+
+      // Client A's 3rd request -> 429 RATE_LIMITED
+      const resA3 = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://127.0.0.1:3000',
+          'X-Forwarded-For': '203.0.113.11',
+        },
+        rawBody: body,
+      });
+      assert.equal(resA3.status, 429, 'Client A must be rate-limited on its 3rd request behind proxy');
+
+      // Client B (203.0.113.22) behind the same proxy has its own proxy-supplied address -> 200 OK!
+      const resB1 = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://127.0.0.1:3000',
+          'X-Forwarded-For': '203.0.113.22',
+        },
+        rawBody: body,
+      });
+      assert.equal(resB1.status, 200, 'trustProxyHops=1 must use proxy-supplied X-Forwarded-For client IP');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  await test('14.3 [Round 2 Priority 0 #2 — GEMINI_MODEL & MODEL_UNAVAILABLE] /api/health reports GEMINI_MODEL and "not found" model errors return MODEL_UNAVAILABLE', async () => {
+    const prevModel = process.env.GEMINI_MODEL;
+    process.env.GEMINI_MODEL = 'gemini-custom-test-model';
+
+    const app = createApp({
+      customGeneratorFactory: () => ({
+        async generateJson() {
+          throw new Error('404 NOT_FOUND: models/gemini-custom-test-model is not found for API version v1beta');
+        },
+      }),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      assert.equal(getConfiguredModelName(), 'gemini-custom-test-model');
+
+      const healthRes = await sendHttpRequest(server, {
+        method: 'GET',
+        path: '/api/health',
+      });
+      assert.equal(healthRes.status, 200);
+      const healthJson = JSON.parse(healthRes.body);
+      assert.equal(healthJson.model, 'gemini-custom-test-model');
+
+      const sanitized = sanitizeErrorMessage('models/gemini-custom-test-model was not found');
+      assert.equal(sanitized.code, 'MODEL_UNAVAILABLE');
+      assert.equal(sanitized.status, 503);
+
+      const analyzeRes = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: { 'Content-Type': 'application/json', Origin: 'http://127.0.0.1:3000' },
+        rawBody: JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+      });
+      assert.equal(analyzeRes.status, 503);
+      const errJson = JSON.parse(analyzeRes.body);
+      assert.equal(errJson.code, 'MODEL_UNAVAILABLE');
+    } finally {
+      if (prevModel === undefined) {
+        delete process.env.GEMINI_MODEL;
+      } else {
+        process.env.GEMINI_MODEL = prevModel;
+      }
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  await test('14.4 [Round 2 Priority 0 #4a — Cross-Discipline Verifier: ECE / Embedded Systems CV] 0 false positives on honest ECE bullets and 0 false negatives on injected fake ECE claims', () => {
+    const honestEceBullets = [
+      {
+        bullet: 'Designed firmware in C on STM32 with FreeRTOS task scheduling across 8 environmental sensor channels.',
+        evidence: ['Designed firmware in C on STM32 with FreeRTOS task scheduling across 8 environmental sensor channels.'],
+      },
+      {
+        bullet: 'Optimized DMA-based ADC interrupt routines, reducing sensor sampling jitter from 180us to 35us.',
+        evidence: ['Optimized DMA-based ADC interrupt routines, reducing sensor sampling jitter from 180us to 35us.'],
+      },
+      {
+        bullet: 'Implemented a 16-tap pipelined FIR filter in Verilog on a Xilinx Artix-7 FPGA board operating at 120MHz.',
+        evidence: ['Implemented a 16-tap pipelined FIR filter in Verilog on a Xilinx Artix-7 FPGA board operating at 120MHz.'],
+      },
+      {
+        bullet: 'Programmed UART and SPI diagnostic bootloaders in C for 12 industrial motor controller boards.',
+        evidence: ['Programmed UART and SPI diagnostic bootloaders in C for 12 industrial motor controller boards.'],
+      },
+    ];
+
+    let eceFalsePositives = 0;
+    for (const item of honestEceBullets) {
+      const res = decomposeAndVerifyBulletClaims(item.bullet, item.evidence, ECE_STUDENT_CV_TEXT);
+      if (res.status !== 'VERIFIED' || res.unsupportedClaimsFound.length > 0) {
+        eceFalsePositives += 1;
+      }
+    }
+    assert.equal(eceFalsePositives, 0, 'All 4 honest ECE bullets must verify with 0 false positives');
+
+    const fakeEceBullets = [
+      {
+        // Unit distortion: 180us -> 180ms
+        bullet: 'Optimized DMA-based ADC interrupt routines, reducing sensor sampling jitter from 180ms to 35ms.',
+        evidence: ['Optimized DMA-based ADC interrupt routines, reducing sensor sampling jitter from 180us to 35us.'],
+      },
+      {
+        // Skills-list-only promotion: LTspice is only in TECHNICAL SKILLS
+        bullet: 'Simulated analog power stages using LTspice across 8 environmental sensor channels.',
+        evidence: ['Designed firmware in C on STM32 with FreeRTOS task scheduling across 8 environmental sensor channels.'],
+      },
+      {
+        // Cross-project metric splice: 120MHz (WaveFilter) attached to AeroSense
+        bullet: 'Designed firmware in C on STM32 operating at 120MHz across 8 environmental sensor channels.',
+        evidence: ['Designed firmware in C on STM32 with FreeRTOS task scheduling across 8 environmental sensor channels.'],
+      },
+      {
+        // Fabricated tool not in CV: Altium
+        bullet: 'Validated 4-layer PCB layouts in Altium and lowered sleep-mode current draw by 42%.',
+        evidence: ['Validated 4-layer PCB layouts in KiCad and lowered sleep-mode current draw by 42%.'],
+      },
+      {
+        // Swapped transition direction: from 35us to 180us
+        bullet: 'Optimized DMA-based ADC interrupt routines, reducing sensor sampling jitter from 35us to 180us.',
+        evidence: ['Optimized DMA-based ADC interrupt routines, reducing sensor sampling jitter from 180us to 35us.'],
+      },
+    ];
+
+    let eceFalseNegatives = 0;
+    for (const item of fakeEceBullets) {
+      const res = decomposeAndVerifyBulletClaims(item.bullet, item.evidence, ECE_STUDENT_CV_TEXT);
+      if (res.status === 'VERIFIED' || res.unsupportedClaimsFound.length === 0) {
+        eceFalseNegatives += 1;
+      }
+    }
+    assert.equal(eceFalseNegatives, 0, 'All 5 injected fake ECE claims must be caught with 0 false negatives');
+  });
+
+  await test('14.5 [Round 2 Priority 0 #4b — Cross-Discipline Verifier: Data Analytics / BI CV] 0 false positives on honest Data Analytics bullets and 0 false negatives on injected fake claims', () => {
+    const honestAnalyticsBullets = [
+      {
+        bullet: 'Cleaned and queried 45,000+ customer subscription records in PostgreSQL across 6 regional cohorts.',
+        evidence: ['Cleaned and queried 45,000+ customer subscription records in PostgreSQL across 6 regional cohorts.'],
+      },
+      {
+        bullet: 'Built logistic regression and random forest models in Python, improving churn prediction precision from 71% to 86%.',
+        evidence: ['Built logistic regression and random forest models in Python, improving churn prediction precision from 71% to 86%.'],
+      },
+      {
+        bullet: 'Aggregated 120,000+ warehouse shipment rows using SQL window functions, cutting weekly reporting runtime from 55mins to 12mins.',
+        evidence: ['Aggregated 120,000+ warehouse shipment rows using SQL window functions, cutting weekly reporting runtime from 55mins to 12mins.'],
+      },
+      {
+        bullet: 'Automated 11 recurring SQL and Python ETL validation scripts, eliminating 15 weekly spreadsheet reconciliation errors.',
+        evidence: ['Automated 11 recurring SQL and Python ETL validation scripts, eliminating 15 weekly spreadsheet reconciliation errors.'],
+      },
+    ];
+
+    let daFalsePositives = 0;
+    for (const item of honestAnalyticsBullets) {
+      const res = decomposeAndVerifyBulletClaims(item.bullet, item.evidence, DATA_ANALYTICS_CV_TEXT);
+      if (res.status !== 'VERIFIED' || res.unsupportedClaimsFound.length > 0) {
+        daFalsePositives += 1;
+      }
+    }
+    assert.equal(daFalsePositives, 0, 'All 4 honest Data Analytics bullets must verify with 0 false positives');
+
+    const fakeAnalyticsBullets = [
+      {
+        // Skills-list-only promotion: Snowflake is only in TECHNICAL SKILLS
+        bullet: 'Cleaned and queried 45,000+ customer subscription records in Snowflake across 6 regional cohorts.',
+        evidence: ['Cleaned and queried 45,000+ customer subscription records in PostgreSQL across 6 regional cohorts.'],
+      },
+      {
+        // Unit distortion: 55mins -> 55%
+        bullet: 'Aggregated 120,000+ warehouse shipment rows using SQL window functions, cutting weekly reporting runtime by 55%.',
+        evidence: ['Aggregated 120,000+ warehouse shipment rows using SQL window functions, cutting weekly reporting runtime from 55mins to 12mins.'],
+      },
+      {
+        // Cross-entity metric splice: 45,000+ (ChurnLens) spliced into CartMetric internship
+        bullet: 'Collaborated with 4 product analysts to evaluate checkout funnel A/B experiments across 45,000+ user sessions.',
+        evidence: ['Collaborated with 4 product analysts to evaluate checkout funnel A/B experiments across 25,000+ user sessions.'],
+      },
+      {
+        // Fabricated tool not in CV: Apache Spark
+        bullet: 'Automated 11 recurring PySpark and Airflow ETL validation scripts, eliminating 15 weekly spreadsheet reconciliation errors.',
+        evidence: ['Automated 11 recurring SQL and Python ETL validation scripts, eliminating 15 weekly spreadsheet reconciliation errors.'],
+      },
+      {
+        // Swapped transition direction: from 86% to 71%
+        bullet: 'Built logistic regression and random forest models in Python, improving churn prediction precision from 86% to 71%.',
+        evidence: ['Built logistic regression and random forest models in Python, improving churn prediction precision from 71% to 86%.'],
+      },
+    ];
+
+    let daFalseNegatives = 0;
+    for (const item of fakeAnalyticsBullets) {
+      const res = decomposeAndVerifyBulletClaims(item.bullet, item.evidence, DATA_ANALYTICS_CV_TEXT);
+      if (res.status === 'VERIFIED' || res.unsupportedClaimsFound.length === 0) {
+        daFalseNegatives += 1;
+      }
+    }
+    assert.equal(daFalseNegatives, 0, 'All 5 injected fake Data Analytics claims must be caught with 0 false negatives');
+  });
+
+  await test('14.6 [Round 3 Priority 1 #5 — Browser PDF Parser & Scanned/Image-Only Warning] Extracts selectable PDF page text with review notice and warns on scanned/empty PDFs', () => {
+    const validResult = evaluateExtractedPdfPages([
+      'ROHAN NAIR\nB.Tech in Electronics & Communication Engineering\nNIT Calicut',
+      'PROJECTS\n1. AeroSense — STM32 & FreeRTOS Telemetry Node',
+    ]);
+    assert.equal(validResult.success, true);
+    assert.equal(validResult.pageCount, 2);
+    assert.ok(validResult.extractedText.includes('ROHAN NAIR'));
+    assert.ok(validResult.extractedText.includes('AeroSense'));
+    assert.ok(
+      validResult.notice && validResult.notice.includes('Please review and check the extracted text'),
+      'Must provide a clear user notice to check extracted PDF text'
+    );
+
+    const scannedResult = evaluateExtractedPdfPages(['   ', '\n\t  ']);
+    assert.equal(scannedResult.success, false);
+    assert.equal(scannedResult.extractedText, '');
+    assert.ok(
+      scannedResult.error && scannedResult.error.includes('scanned image'),
+      'Must warn clearly when a PDF has no selectable text (scanned image)'
+    );
+  });
+
+  await test('14.7 [Round 3 Priority 1 #6 — DOCX Export Excludes REMOVED Claims] Generates .docx buffer with verified bullets, email, LinkedIn note, and 5-item checklist while excluding REMOVED bullets', async () => {
+    const baseReport = buildDeterministicJudgeDemoReport('Professional');
+    const forbiddenRemovedText = 'FABRICATED_KUBERNETES_BLOCKCHAIN_QUANTUM_CLAIM_9999_NEVER_EXPORT';
+
+    // Inject an explicit REMOVED bullet into finalVerification.bullets
+    const reportWithRemoved = {
+      ...baseReport,
+      finalVerification: {
+        ...baseReport.finalVerification,
+        bullets: [
+          ...baseReport.finalVerification.bullets,
+          {
+            id: 'demo_removed_b5',
+            originalBulletText: forbiddenRemovedText,
+            finalBulletText: '',
+            targetRequirement: 'Kubernetes Production Cluster',
+            status: 'REMOVED' as const,
+            supportingCvLines: [],
+            unsupportedClaimsFound: ['Unsupported technology: "kubernetes"'],
+            verificationNote: 'Removed due to zero supporting CV evidence.',
+            verbatimQuoteMatched: false,
+          },
+        ],
+      },
+    };
+
+    const { buffer, model, serializedTextPreview } = await generateReportDocxBuffer(reportWithRemoved);
+    assert.ok(Buffer.isBuffer(buffer) && buffer.byteLength > 1000, 'Must generate a non-empty .docx ZIP buffer');
+    // PK zip magic header (0x50, 0x4b)
+    assert.equal(buffer[0], 0x50);
+    assert.equal(buffer[1], 0x4b);
+
+    // Prove REMOVED bullet never appears in model, serialized text, or binary buffer
+    assert.equal(
+      model.activeBullets.some((b) => b.finalBulletText.includes(forbiddenRemovedText)),
+      false,
+      'REMOVED bullet must never appear in activeBullets'
+    );
+    assert.equal(
+      serializedTextPreview.includes(forbiddenRemovedText),
+      false,
+      'REMOVED bullet must never appear in DOCX serialized text'
+    );
+    assert.equal(
+      buffer.toString('utf8').includes(forbiddenRemovedText),
+      false,
+      'REMOVED bullet must never appear in raw DOCX buffer'
+    );
+
+    // Prove active verified bullets, email, LinkedIn note, and 5-item checklist ARE included
+    assert.equal(model.activeBullets.length, 4);
+    assert.ok(serializedTextPreview.includes('Migrated 14 legacy dashboard components'));
+    assert.ok(serializedTextPreview.includes(reportWithRemoved.finalVerification.communication.emailSubject));
+    assert.ok(serializedTextPreview.includes(reportWithRemoved.finalVerification.communication.finalLinkedinMessage));
+    assert.equal(model.improvements.length, 5);
+  });
+
+  await test('14.8 [Round 3 Priority 1 #7 — Tone Selector (Professional / Technical / Friendly)] Tones produce distinct wording while every sentence still passes the deterministic CV verification gate', () => {
+    const tones: CommunicationTone[] = ['Professional', 'Technical', 'Friendly'];
+    const companyName = 'Veridian Cloud Systems India';
+    const roleTitle = 'Software Engineering Intern — Full-Stack & Agentic Systems';
+
+    const emailOutputs = new Set<string>();
+    const linkedinOutputs = new Set<string>();
+
+    for (const tone of tones) {
+      const sample = buildToneSpecificSampleOutreach(tone, companyName, roleTitle);
+      emailOutputs.add(sample.emailText);
+      linkedinOutputs.add(sample.linkedinText);
+
+      const emailAudit = verifyCommunicationSentencesAgainstCV({
+        text: sample.emailText,
+        originalCvText: SAMPLE_CV_TEXT,
+        companyName,
+        roleTitle,
+      });
+      assert.equal(
+        emailAudit.allVerified,
+        true,
+        `${tone} tone email must pass sentence-level deterministic verification (${emailAudit.unsupportedClaimsRemoved.join('; ')})`
+      );
+      assert.equal(emailAudit.unsupportedClaimsRemoved.length, 0);
+
+      const linkedinAudit = verifyCommunicationSentencesAgainstCV({
+        text: sample.linkedinText,
+        originalCvText: SAMPLE_CV_TEXT,
+        companyName,
+        roleTitle,
+      });
+      assert.equal(
+        linkedinAudit.allVerified,
+        true,
+        `${tone} tone LinkedIn note must pass sentence-level deterministic verification`
+      );
+      assert.equal(linkedinAudit.unsupportedClaimsRemoved.length, 0);
+
+      // Now inject an unverified claim ("deployed Kubernetes at Google") into this tone's email and prove the gate still catches it
+      const poisonedEmail = `${sample.emailText}\n\nAdditionally, I deployed Kubernetes clusters at Google with 99.99% uptime.`;
+      const poisonedAudit = verifyCommunicationSentencesAgainstCV({
+        text: poisonedEmail,
+        originalCvText: SAMPLE_CV_TEXT,
+        companyName,
+        roleTitle,
+      });
+      assert.equal(poisonedAudit.allVerified, false, `Verifier gate must still reject unverified claims in ${tone} tone`);
+      assert.ok(!poisonedAudit.finalText.toLowerCase().includes('kubernetes'));
+      assert.ok(!poisonedAudit.finalText.toLowerCase().includes('google'));
+    }
+
+    assert.equal(emailOutputs.size, 3, 'All 3 tones must produce distinct email wording');
+    assert.equal(linkedinOutputs.size, 3, 'All 3 tones must produce distinct LinkedIn wording');
+  });
+
+  await test('14.9 [Round 2 Priority 2 #8, #9, #10 & Priority 0 #3 — Plain-Language Summary Card, 30s Demo Mode, 3-Step UI & Server Waking State] Verifies plain-language summary card and UI states', () => {
+    const demoReport = buildDeterministicJudgeDemoReport('Professional');
+    const summary = buildPlainLanguageSummary(demoReport);
+
+    assert.equal(
+      summary.headline,
+      '2 bullets verified, 2 rewritten, 0 removed, fit score 90/100',
+      'Summary headline must follow "X bullets verified, Y rewritten, Z removed, fit score N/100"'
+    );
+    assert.ok(
+      summary.explanationSentence.length > 25 && summary.explanationSentence.includes('rewritten'),
+      'Summary must include a plain-language sentence explaining what was rewritten/removed and why'
+    );
+
+    const analyzeViewSource = fs.readFileSync('src/components/AnalyzeView.tsx', 'utf8');
+    const appSource = fs.readFileSync('src/App.tsx', 'utf8');
+
+    assert.ok(
+      analyzeViewSource.includes('Waking the server, this can take up to 60 s'),
+      'AnalyzeView must include the Render cold-start waking message'
+    );
+    assert.ok(
+      appSource.includes('5000'),
+      'App.tsx must trigger the waking state after 5 seconds (5000 ms)'
+    );
+    assert.ok(analyzeViewSource.includes('Step 1: Add CV'));
+    assert.ok(analyzeViewSource.includes('Step 2: Add Job'));
+    assert.ok(analyzeViewSource.includes('Step 3: Results'));
   });
 
   // Optional Live Gemini Test (only runs when RUN_LIVE_GEMINI_TEST=true and live key exists)

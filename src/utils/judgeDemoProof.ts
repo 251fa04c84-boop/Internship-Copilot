@@ -1,5 +1,6 @@
 import type {
   AgentTimelineEvent,
+  CommunicationTone,
   FullAnalysisReport,
   VerifiedBullet,
 } from '../types/internpilot.ts';
@@ -10,6 +11,49 @@ import {
   verifyCommunicationSentencesAgainstCV,
   verifyEmailSubjectAgainstCV,
 } from './validation.ts';
+
+export function buildToneSpecificSampleOutreach(
+  tone: CommunicationTone,
+  companyName: string,
+  roleTitle: string
+): { emailText: string; linkedinText: string } {
+  switch (tone) {
+    case 'Technical':
+      return {
+        emailText:
+          `Dear Hiring Team at ${companyName},\n\n` +
+          `I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
+          `At FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.\n\n` +
+          `For CampusPulse, I engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms.\n\n` +
+          `Sincerely,\nAarav Sharma`,
+        linkedinText:
+          `Hi Hiring Team at ${companyName}, I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. I engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms. Excited to apply!`,
+      };
+    case 'Friendly':
+      return {
+        emailText:
+          `Hello Hiring Team at ${companyName},\n\n` +
+          `I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
+          `During my summer internship at FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.\n\n` +
+          `Thank you for your time and consideration!\n\n` +
+          `Warm regards,\nAarav Sharma`,
+        linkedinText:
+          `Hello Hiring Team at ${companyName}, I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. I built a full-stack maintenance ticketing web app serving 650+ hostel residents across 3 campus blocks. Excited to apply!`,
+      };
+    case 'Professional':
+    default:
+      return {
+        emailText:
+          `Dear Hiring Team at ${companyName},\n\n` +
+          `I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
+          `During my summer internship at FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.\n\n` +
+          `Thank you for your time and consideration.\n\n` +
+          `Sincerely,\nAarav Sharma`,
+        linkedinText:
+          `Hi Hiring Team at ${companyName}, I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. At FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors. Excited to apply!`,
+      };
+  }
+}
 
 /**
  * Executes the real deterministic verification engine on the synthetic SAMPLE_CV_TEXT
@@ -28,7 +72,9 @@ import {
  * 11. Final verified email and LinkedIn message
  * 12. Final 5-item improvement checklist
  */
-export function buildDeterministicJudgeDemoReport(): FullAnalysisReport {
+export function buildDeterministicJudgeDemoReport(
+  tone: CommunicationTone = 'Professional'
+): FullAnalysisReport {
   const cvText = SAMPLE_CV_TEXT;
   const companyName = 'Veridian Cloud Systems India';
   const roleTitle = 'Software Engineering Intern — Full-Stack & Agentic Systems';
@@ -92,10 +138,8 @@ export function buildDeterministicJudgeDemoReport(): FullAnalysisReport {
     };
   });
 
-  const pass1EmailText =
-    'Dear Hiring Team at Veridian Cloud Systems India,\n\nI am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the Software Engineering Intern — Full-Stack & Agentic Systems role.\n\nDuring my summer internship at FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.\n\nThank you for your time and consideration.\n\nSincerely,\nAarav Sharma';
-  const pass1LinkedinText =
-    'Hi Hiring Team at Veridian Cloud Systems India, I am a 3rd-year B.Tech CSE student at IIIT Pune. I built CampusPulse serving 650+ hostel residents and cut query latency from 420ms to 145ms. Excited to apply!';
+  const { emailText: pass1EmailText, linkedinText: pass1LinkedinText } =
+    buildToneSpecificSampleOutreach(tone, companyName, roleTitle);
 
   const pass1EmailAudit = verifyCommunicationSentencesAgainstCV({
     text: pass1EmailText,
@@ -599,5 +643,6 @@ export function buildDeterministicJudgeDemoReport(): FullAnalysisReport {
     },
     timeline,
     generatedAt: new Date().toISOString(),
+    communicationTone: tone,
   };
 }

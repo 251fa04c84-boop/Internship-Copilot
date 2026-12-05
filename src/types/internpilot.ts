@@ -253,6 +253,8 @@ export interface AgentTimelineEvent {
   durationMs?: number;
 }
 
+export type CommunicationTone = 'Professional' | 'Technical' | 'Friendly';
+
 export interface FullAnalysisReport {
   cvExtraction: CVExtractionResult;
   jobAnalysis: JobAnalysisResult;
@@ -265,6 +267,7 @@ export interface FullAnalysisReport {
   finalVerification: VerificationPassResult;
   timeline: AgentTimelineEvent[];
   generatedAt: string;
+  communicationTone?: CommunicationTone;
 }
 
 export type ApplicationStatus = 'Saved' | 'Applied' | 'Interview' | 'Rejected' | 'Offer';

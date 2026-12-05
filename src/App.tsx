@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import {
   AgentTimelineEvent,
   ApplicationStatus,
+  CommunicationTone,
   FullAnalysisReport,
   TrackedApplication,
 } from './types/internpilot';
@@ -62,8 +63,10 @@ export default function App() {
   const [cvText, setCvText] = useState<string>(SAMPLE_CV_TEXT);
   const [jobDescriptionText, setJobDescriptionText] = useState<string>(SAMPLE_JOB_DESCRIPTION_TEXT);
   const [isSampleLoaded, setIsSampleLoaded] = useState<boolean>(true);
+  const [communicationTone, setCommunicationTone] = useState<CommunicationTone>('Professional');
   const [timeline, setTimeline] = useState<AgentTimelineEvent[]>(DEFAULT_TIMELINE);
   const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [isServerWaking, setIsServerWaking] = useState<boolean>(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [report, setReport] = useState<FullAnalysisReport | null>(null);
   const [savedSuccessMessage, setSavedSuccessMessage] = useState<string | null>(null);
@@ -101,8 +104,17 @@ export default function App() {
     setActiveScreen('analyze');
   };
 
+  const handleToneChange = (nextTone: CommunicationTone) => {
+    setCommunicationTone(nextTone);
+    if (report && isSampleLoaded && report.cvExtraction.candidateName === 'Aarav Sharma') {
+      const updatedDemo = buildDeterministicJudgeDemoReport(nextTone);
+      setReport(updatedDemo);
+    }
+  };
+
   const handleRunAnalysis = async () => {
     setIsRunning(true);
+    setIsServerWaking(false);
     setAnalysisError(null);
     setSavedSuccessMessage(null);
     setTimeline(
@@ -114,6 +126,12 @@ export default function App() {
       }))
     );
 
+    // If the first response takes > 5 seconds (Render free plan waking from sleep),
+    // surface a clear "Waking the server, this can take up to 60 s" notice.
+    const wakingTimeout = setTimeout(() => {
+      setIsServerWaking(true);
+    }, 5000);
+
     try {
       const response = await fetch('/api/analyze/stream', {
         method: 'POST',
@@ -121,8 +139,12 @@ export default function App() {
         body: JSON.stringify({
           cvText,
           jobDescriptionText,
+          tone: communicationTone,
         }),
       });
+
+      clearTimeout(wakingTimeout);
+      setIsServerWaking(false);
 
       if (!response.ok) {
         let errorPayload: { error?: string } = {};
@@ -181,6 +203,8 @@ export default function App() {
       const message = (err as Error).message || 'Network or Gemini execution error occurred.';
       setAnalysisError(message);
     } finally {
+      clearTimeout(wakingTimeout);
+      setIsServerWaking(false);
       setIsRunning(false);
     }
   };
@@ -317,8 +341,11 @@ export default function App() {
             setJobDescriptionText={setJobDescriptionText}
             isSampleLoaded={isSampleLoaded}
             setIsSampleLoaded={setIsSampleLoaded}
+            communicationTone={communicationTone}
+            onToneChange={handleToneChange}
             timeline={timeline}
             isRunning={isRunning}
+            isServerWaking={isServerWaking}
             error={analysisError}
             report={report}
             onRunAnalysis={handleRunAnalysis}
@@ -327,7 +354,7 @@ export default function App() {
               setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
               setIsSampleLoaded(true);
               setAnalysisError(null);
-              const demoReport = buildDeterministicJudgeDemoReport();
+              const demoReport = buildDeterministicJudgeDemoReport(communicationTone);
               setReport(demoReport);
               setTimeline(demoReport.timeline);
             }}

@@ -1,0 +1,274 @@
+import {
+  Document,
+  HeadingLevel,
+  Packer,
+  Paragraph,
+  TextRun,
+} from 'docx';
+import type { FullAnalysisReport } from '../types/internpilot.ts';
+
+export interface VerifiedDocxDossierModel {
+  title: string;
+  candidateName: string;
+  companyName: string;
+  roleTitle: string;
+  overallScore: number;
+  communicationTone: string;
+  activeBullets: Array<{
+    index: number;
+    status: 'VERIFIED' | 'REWRITTEN';
+    targetRequirement: string;
+    finalBulletText: string;
+    supportingCvLines: string[];
+  }>;
+  emailSubject: string;
+  emailBody: string;
+  linkedinMessage: string;
+  improvements: Array<{
+    index: number;
+    priority: string;
+    gapAddressed: string;
+    recommendation: string;
+    concreteAction: string;
+  }>;
+}
+
+/**
+ * Extracts strictly verified and rewritten content for the DOCX dossier.
+ * Any bullet with status === 'REMOVED' or empty finalBulletText is excluded.
+ */
+export function buildVerifiedDocxDossierModel(
+  report: FullAnalysisReport
+): VerifiedDocxDossierModel {
+  const activeBullets = report.finalVerification.bullets
+    .filter((b) => b.status !== 'REMOVED' && b.finalBulletText.trim().length > 0)
+    .map((b, idx) => ({
+      index: idx + 1,
+      status: (b.status === 'REWRITTEN' ? 'REWRITTEN' : 'VERIFIED') as 'VERIFIED' | 'REWRITTEN',
+      targetRequirement: b.targetRequirement,
+      finalBulletText: b.finalBulletText.trim(),
+      supportingCvLines: b.supportingCvLines,
+    }));
+
+  return {
+    title: 'INTERNPILOT AI — VERIFIED INTERNSHIP APPLICATION DOSSIER',
+    candidateName: report.cvExtraction.candidateName || 'Candidate',
+    companyName: report.jobAnalysis.companyName || 'Target Organization',
+    roleTitle: report.jobAnalysis.roleTitle || 'Target Internship Role',
+    overallScore: report.fitScore.overallScore,
+    communicationTone: report.communicationTone || 'Professional',
+    activeBullets,
+    emailSubject: report.finalVerification.communication.emailSubject,
+    emailBody: report.finalVerification.communication.finalEmailBody,
+    linkedinMessage: report.finalVerification.communication.finalLinkedinMessage,
+    improvements: report.improvements.map((item, idx) => ({
+      index: idx + 1,
+      priority: item.priority,
+      gapAddressed: item.gapAddressed,
+      recommendation: item.recommendation,
+      concreteAction: item.concreteAction,
+    })),
+  };
+}
+
+/**
+ * Builds a Word Document instance from the verified dossier model.
+ * Excludes all REMOVED claims.
+ */
+export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
+  doc: Document;
+  model: VerifiedDocxDossierModel;
+  serializedTextPreview: string;
+} {
+  const model = buildVerifiedDocxDossierModel(report);
+  const children: Paragraph[] = [];
+  const textFragments: string[] = [];
+
+  const pushParagraph = (para: Paragraph, plainText: string) => {
+    children.push(para);
+    if (plainText.trim()) {
+      textFragments.push(plainText.trim());
+    }
+  };
+
+  pushParagraph(
+    new Paragraph({
+      heading: HeadingLevel.HEADING_1,
+      children: [new TextRun({ text: model.title, bold: true })],
+    }),
+    model.title
+  );
+
+  const metaLine = `Candidate: ${model.candidateName} | Target Role: ${model.roleTitle} at ${model.companyName} | Fit Score: ${model.overallScore}/100 | Tone: ${model.communicationTone}`;
+  pushParagraph(
+    new Paragraph({
+      children: [new TextRun({ text: metaLine, italics: true })],
+    }),
+    metaLine
+  );
+
+  // Section 1: Verified Tailored CV Bullets (REMOVED bullets excluded)
+  pushParagraph(
+    new Paragraph({
+      heading: HeadingLevel.HEADING_2,
+      children: [new TextRun({ text: '1. Verified Tailored CV Bullets (Pass 2 Audited)', bold: true })],
+    }),
+    '1. Verified Tailored CV Bullets (Pass 2 Audited)'
+  );
+
+  if (model.activeBullets.length === 0) {
+    pushParagraph(
+      new Paragraph({
+        children: [new TextRun({ text: 'No verified bullets available for export.' })],
+      }),
+      'No verified bullets available for export.'
+    );
+  } else {
+    for (const b of model.activeBullets) {
+      const bulletHeader = `[${b.index}] [${b.status}] Target Requirement: ${b.targetRequirement}`;
+      pushParagraph(
+        new Paragraph({
+          children: [new TextRun({ text: bulletHeader, bold: true })],
+        }),
+        bulletHeader
+      );
+
+      const bulletLine = `• ${b.finalBulletText}`;
+      pushParagraph(
+        new Paragraph({
+          children: [new TextRun({ text: bulletLine })],
+        }),
+        bulletLine
+      );
+
+      for (const ev of b.supportingCvLines) {
+        const evText = `   CV Evidence: "${ev}"`;
+        pushParagraph(
+          new Paragraph({
+            children: [new TextRun({ text: evText, italics: true })],
+          }),
+          evText
+        );
+      }
+    }
+  }
+
+  // Section 2: Verified Application Email
+  pushParagraph(
+    new Paragraph({
+      heading: HeadingLevel.HEADING_2,
+      children: [new TextRun({ text: '2. Verified Internship Application Email', bold: true })],
+    }),
+    '2. Verified Internship Application Email'
+  );
+
+  const subjText = `Subject: ${model.emailSubject}`;
+  pushParagraph(
+    new Paragraph({
+      children: [new TextRun({ text: subjText, bold: true })],
+    }),
+    subjText
+  );
+
+  for (const paraLine of model.emailBody.split(/\n+/)) {
+    const trimmed = paraLine.trim();
+    if (!trimmed) continue;
+    pushParagraph(
+      new Paragraph({
+        children: [new TextRun({ text: trimmed })],
+      }),
+      trimmed
+    );
+  }
+
+  // Section 3: Verified LinkedIn Outreach Note
+  pushParagraph(
+    new Paragraph({
+      heading: HeadingLevel.HEADING_2,
+      children: [new TextRun({ text: '3. Verified LinkedIn Outreach Note', bold: true })],
+    }),
+    '3. Verified LinkedIn Outreach Note'
+  );
+
+  pushParagraph(
+    new Paragraph({
+      children: [new TextRun({ text: model.linkedinMessage })],
+    }),
+    model.linkedinMessage
+  );
+
+  // Section 4: 5-Item Gap-Closure Checklist
+  pushParagraph(
+    new Paragraph({
+      heading: HeadingLevel.HEADING_2,
+      children: [new TextRun({ text: '4. Actionable 5-Item Gap-Closure Checklist', bold: true })],
+    }),
+    '4. Actionable 5-Item Gap-Closure Checklist'
+  );
+
+  for (const item of model.improvements) {
+    const itemLine = `${item.index}. [${item.priority}] ${item.recommendation} (Addresses Gap: ${item.gapAddressed})`;
+    pushParagraph(
+      new Paragraph({
+        children: [new TextRun({ text: itemLine, bold: true })],
+      }),
+      itemLine
+    );
+
+    const actionLine = `   Action: ${item.concreteAction}`;
+    pushParagraph(
+      new Paragraph({
+        children: [new TextRun({ text: actionLine })],
+      }),
+      actionLine
+    );
+  }
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: {},
+        children,
+      },
+    ],
+  });
+
+  return {
+    doc,
+    model,
+    serializedTextPreview: textFragments.join('\n'),
+  };
+}
+
+/**
+ * Generates a Node.js Buffer containing the packaged .docx ZIP file.
+ */
+export async function generateReportDocxBuffer(report: FullAnalysisReport): Promise<{
+  buffer: Buffer;
+  model: VerifiedDocxDossierModel;
+  serializedTextPreview: string;
+}> {
+  const { doc, model, serializedTextPreview } = createVerifiedReportDocxDocument(report);
+  const buffer = await Packer.toBuffer(doc);
+  return { buffer, model, serializedTextPreview };
+}
+
+/**
+ * Generates a browser Blob and triggers a .docx file download.
+ */
+export async function triggerDocxDownload(
+  filename: string,
+  report: FullAnalysisReport
+): Promise<void> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const { doc } = createVerifiedReportDocxDocument(report);
+  const blob = await Packer.toBlob(doc);
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename.endsWith('.docx') ? filename : `${filename}.docx`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(url);
+}

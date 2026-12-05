@@ -62,3 +62,95 @@ KEY RESPONSIBILITIES:
 - Write clean, well-tested, maintainable code with comprehensive automated test coverage.
 - Collaborate with product managers and senior engineers to debug latency bottlenecks and improve API reliability.
 - Participate in code reviews and technical design discussions.`;
+
+export const ECE_STUDENT_CV_TEXT = `ROHAN NAIR
+B.Tech in Electronics & Communication Engineering (3rd Year)
+National Institute of Technology, Calicut
+Email: rohan.nair.ece@example.edu | GitHub: github.com/rohannair-ece | Location: Kozhikode, India
+
+EDUCATION
+- B.Tech in Electronics and Communication Engineering, NIT Calicut (2023 – 2027 Expected) | CGPA: 8.62 / 10.0
+- Relevant Coursework: Digital Logic Design, Embedded Systems, Microprocessors & Microcontrollers, Digital Signal Processing, VLSI Design
+
+TECHNICAL SKILLS
+- Hardware & Embedded: Verilog, C, C++, STM32, FreeRTOS, UART, I2C, SPI, KiCad
+- Simulation & Lab Tools: MATLAB, Simulink, Vivado, LTspice, Oscilloscope, Git, Python
+
+PROJECTS
+1. AeroSense — Low-Power Environmental Telemetry Node (STM32, FreeRTOS, C, I2C, SPI)
+- Designed firmware in C on STM32 with FreeRTOS task scheduling across 8 environmental sensor channels.
+- Optimized DMA-based ADC interrupt routines, reducing sensor sampling jitter from 180us to 35us.
+- Validated 4-layer PCB layouts in KiCad and lowered sleep-mode current draw by 42%.
+
+2. WaveFilter — FPGA Digital FIR Filter Accelerator (Verilog, Vivado, MATLAB)
+- Implemented a 16-tap pipelined FIR filter in Verilog on a Xilinx Artix-7 FPGA board operating at 120MHz.
+- Verified filter frequency response against MATLAB reference models across 320 test vectors with 98% pass accuracy.
+
+EXPERIENCE
+Embedded Firmware Summer Intern | VoltGrid Systems Pvt. Ltd. (May 2025 – July 2025) | Chennai
+- Programmed UART and SPI diagnostic bootloaders in C for 12 industrial motor controller boards.
+- Calibrated oscilloscope timing captures across 5 hardware revisions, eliminating 7 recurring bus framing faults.
+
+CERTIFICATIONS & ACHIEVEMENTS
+- Winner (Top 5 out of 140 teams), Embedded Systems Design Challenge 2025 at NIT Calicut.`;
+
+export const ECE_JOB_DESCRIPTION_TEXT = `COMPANY: SiliconPulse Embedded Labs
+ROLE: Embedded Firmware & FPGA Engineering Intern (Summer 2026)
+LOCATION: Bengaluru / On-Site
+
+REQUIRED SKILLS & QUALIFICATIONS:
+- Pursuing B.Tech / B.E. in Electronics and Communication Engineering (ECE), Electrical Engineering, or related field.
+- Proficiency in Embedded C, C++, and microcontroller firmware development (STM32 or ARM Cortex).
+- Experience with serial communication protocols including UART, I2C, and SPI.
+- Working knowledge of RTL design using Verilog and FPGA synthesis tools (Vivado).
+- Familiarity with PCB design (KiCad) or MATLAB signal verification.
+
+PREFERRED SKILLS (NICE TO HAVE):
+- Hands-on experience with FreeRTOS real-time task scheduling.
+- Exposure to SystemVerilog, CAN Bus, or Altium Designer.`;
+
+export const DATA_ANALYTICS_CV_TEXT = `PRIYA MENON
+B.Tech in Information Technology & Data Analytics (3rd Year)
+Vellore Institute of Technology
+Email: priya.menon.analytics@example.edu | GitHub: github.com/priyamenon-data | Location: Chennai, India
+
+EDUCATION
+- B.Tech in Information Technology, VIT Vellore (2023 – 2027 Expected) | CGPA: 8.91 / 10.0
+- Relevant Coursework: Probability & Statistics, Relational Database Systems, Data Mining, Business Intelligence, Regression Modeling
+
+TECHNICAL SKILLS
+- Data & Languages: SQL, Python, R, Pandas, NumPy, Scikit-Learn, Excel
+- BI & Warehousing: Power BI, Tableau, PostgreSQL, Snowflake, dbt, Git
+
+PROJECTS
+1. ChurnLens — Subscription Retention Cohort Analytics (SQL, Python, Pandas, Scikit-Learn, Power BI)
+- Cleaned and queried 45,000+ customer subscription records in PostgreSQL across 6 regional cohorts.
+- Built logistic regression and random forest models in Python, improving churn prediction precision from 71% to 86%.
+- Designed 4 interactive Power BI dashboards tracking monthly recurring retention metrics for 18 product categories.
+
+2. SupplyPulse — Retail Inventory & Lead-Time Forecasting (Python, SQL, Tableau, Excel)
+- Aggregated 120,000+ warehouse shipment rows using SQL window functions, cutting weekly reporting runtime from 55mins to 12mins.
+- Visualized supplier lead-time anomalies in Tableau across 9 distribution centers.
+
+EXPERIENCE
+Data Analytics Summer Intern | CartMetric Retail Analytics Pvt. Ltd. (May 2025 – July 2025) | Hyderabad
+- Automated 11 recurring SQL and Python ETL validation scripts, eliminating 15 weekly spreadsheet reconciliation errors.
+- Collaborated with 4 product analysts to evaluate checkout funnel A/B experiments across 25,000+ user sessions.
+
+CERTIFICATIONS & ACHIEVEMENTS
+- Finalist (Top 8 out of 210 teams), National Data Science Case Competition 2025.`;
+
+export const DATA_ANALYTICS_JOB_DESCRIPTION_TEXT = `COMPANY: InsightSphere Commerce Intelligence
+ROLE: Data Analytics & Business Intelligence Intern (Summer 2026)
+LOCATION: Hyderabad / Hybrid
+
+REQUIRED SKILLS & QUALIFICATIONS:
+- Pursuing a Bachelor's degree in Information Technology, Data Science, Computer Science, or a quantitative discipline.
+- Strong command of SQL (window functions, joins, aggregations) and Python (Pandas, NumPy, Scikit-Learn).
+- Experience building interactive dashboards in Power BI or Tableau.
+- Ability to analyze cohort retention, A/B experiments, and predictive models.
+
+PREFERRED SKILLS (NICE TO HAVE):
+- Familiarity with cloud data warehouses (Snowflake, BigQuery) and dbt transformation workflows.
+- Exposure to Apache Spark or Airflow orchestration.`;
+

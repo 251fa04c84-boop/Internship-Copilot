@@ -301,29 +301,57 @@ function stemSimple(word: string): string {
   return w;
 }
 
-const RAW_SUBJECT_DOMAIN_NOUNS = [
-  'latency', 'revenue', 'uptime', 'accuracy', 'resident', 'student', 'team',
-  'person', 'engineer', 'component', 'error', 'citation', 'entry', 'submission',
-  'test', 'case', 'problem', 'block', 'cgpa', 'gpa', 'year', 'month', 'week',
-  'day', 'request', 'query', 'ticket', 'server', 'cluster', 'node', 'user',
-  'client', 'customer', 'cost', 'profit', 'speed', 'throughput', 'memory',
-  'cpu', 'database', 'table', 'endpoint', 'api', 'dashboard', 'pull', 'project',
-  'internship', 'intern', 'member', 'developer', 'service', 'microservice',
-  'workshop', 'checkin', 'check-in', 'edge', 'format', 'record', 'document',
-  'file', 'module', 'page', 'route', 'pipeline', 'deployment', 'container',
-  'instance', 'session', 'transaction', 'export', 'badge', 'course', 'semester',
-  'hackathon', 'finalist', 'algorithm', 'algorithmic', 'hostel', 'campus',
-];
+const NON_SUBJECT_VERBS_AND_MODIFIERS = new Set(
+  [
+    // Action verbs & participles
+    'migrated', 'migrate', 'eliminating', 'eliminate', 'engineered', 'engineer',
+    'reducing', 'reduce', 'reduced', 'built', 'build', 'serving', 'serve',
+    'processed', 'process', 'processing', 'created', 'create', 'covering', 'cover',
+    'developed', 'develop', 'collaborated', 'collaborate', 'wrote', 'write',
+    'implemented', 'implement', 'designed', 'design', 'achieved', 'achieve',
+    'achieving', 'increasing', 'increase', 'increased', 'improving', 'improve',
+    'improved', 'cutting', 'cut', 'resulting', 'leading', 'led', 'driving',
+    'boosting', 'automated', 'automating', 'configured', 'integrated', 'integrating',
+    'verified', 'verifying', 'deployed', 'deploying', 'analyzed', 'analyzing',
+    'simulated', 'simulating', 'synthesized', 'synthesizing', 'calibrated',
+    'calibrating', 'measured', 'measuring', 'tested', 'testing', 'validated',
+    'validating', 'queried', 'querying', 'aggregated', 'aggregating', 'cleaned',
+    'cleaning', 'modeled', 'modeling', 'forecasted', 'forecasting', 'visualized',
+    'visualizing', 'interfaced', 'interfacing', 'programmed', 'programming',
+    'benchmarked', 'benchmarking', 'optimized', 'optimizing', 'sampled', 'sampling',
+    'ran', 'run', 'running', 'worked', 'working', 'solved', 'solving', 'applied',
+    // Generic adjectives, quantifiers, and prepositional modifiers
+    'legacy', 'recurring', 'automated', 'average', 'modular', 'real', 'time',
+    'full', 'stack', 'departmental', 'plain', 'typed', 'every', 'across',
+    'during', 'between', 'total', 'overall', 'daily', 'weekly', 'monthly',
+    'annual', 'various', 'multiple', 'distinct', 'active', 'internal', 'external',
+    'local', 'remote', 'hybrid', 'modern', 'custom', 'core', 'key', 'main',
+    'high', 'low', 'fast', 'new', 'old', 'first', 'second', 'third', 'fourth',
+  ].map(stemSimple)
+);
 
-const SUBJECT_DOMAIN_NOUNS = new Set(RAW_SUBJECT_DOMAIN_NOUNS.map(stemSimple));
+/**
+ * Domain-agnostic contextual subject detector:
+ * Instead of relying on a static list of sample-CV nouns, any concrete non-stopword,
+ * non-verb, non-generic-modifier token in a numeric mention's local sub-clause
+ * acts as a contextual subject noun (e.g. "latency", "revenue", "components", "errors",
+ * "residents", "blocks", "channels", "cohorts", "dashboards", "sensors", "packets").
+ */
+export function isContextualSubjectToken(stemmedToken: string): boolean {
+  if (!stemmedToken || stemmedToken.length < 3) return false;
+  if (/^\d+$/.test(stemmedToken)) return false;
+  if (STOP_WORDS.has(stemmedToken)) return false;
+  if (NON_SUBJECT_VERBS_AND_MODIFIERS.has(stemmedToken)) return false;
+  return true;
+}
 
 export function extractNumericMentionsWithContext(text: string): NumericMention[] {
   if (!text || !text.trim()) return [];
   const mentions: NumericMention[] = [];
 
-  // Match numbers with optional currency prefix, commas/decimals, and unit suffixes (including hyphenated suffixes like -person, -month, -year, -week, -day, -member)
+  // Match numbers with optional currency prefix, commas/decimals, and unit suffixes (including time/frequency/power/data units and hyphenated suffixes)
   const regex =
-    /(?:(\$|₹|€|£|inr|usd)\s*)?\b(\d+(?:,\d{3})*(?:\.\d+)?)(%|\+|(?:-(?:person|people|members?|engineers?|months?|weeks?|days?|years?|yrs?|hours?|hrs?)|ms|s|sec|seconds|mins?|hours?|hrs?|days?|weeks?|months?|years?|yrs?|x|k|m|b)\b)?(?!\.\d)/gi;
+    /(?:(\$|₹|€|£|inr|usd)\s*)?\b(\d+(?:,\d{3})*(?:\.\d+)?)(%|\+|(?:-(?:person|people|members?|engineers?|analysts?|months?|weeks?|days?|years?|yrs?|hours?|hrs?|bit|channel|layer)|ms|us|µs|ns|s|sec|seconds|mins?|hours?|hrs?|days?|weeks?|months?|years?|yrs?|mhz|ghz|khz|hz|mw|kw|mv|ma|db|kb|mb|gb|tb|x|k|m|b)\b)?(?!\.\d)/gi;
 
   interface RawMatchInfo {
     fullMatch: string;
@@ -425,14 +453,21 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
       }
     } else if (
       cleanSuffix === 'ms' ||
+      cleanSuffix === 'us' ||
+      cleanSuffix === 'µs' ||
+      cleanSuffix === 'ns' ||
       cleanSuffix === 's' ||
       cleanSuffix === 'sec' ||
       cleanSuffix === 'seconds' ||
-      /^[\s-]*(?:milliseconds?|seconds?)\b/i.test(afterSlice)
+      /^[\s-]*(?:milliseconds?|microseconds?|nanoseconds?|seconds?)\b/i.test(afterSlice)
     ) {
       unitCategory = 'LATENCY_TIME';
       if (cleanSuffix === 'ms' || /^[\s-]*milliseconds?\b/i.test(afterSlice)) {
         unitSuffix = 'ms';
+      } else if (cleanSuffix === 'us' || cleanSuffix === 'µs' || /^[\s-]*microseconds?\b/i.test(afterSlice)) {
+        unitSuffix = 'us';
+      } else if (cleanSuffix === 'ns' || /^[\s-]*nanoseconds?\b/i.test(afterSlice)) {
+        unitSuffix = 'ns';
       } else {
         unitSuffix = 's';
       }
@@ -456,8 +491,8 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
       else if (durSource.startsWith('min')) unitSuffix = 'min';
       else unitSuffix = 'duration';
     } else if (
-      ['person', 'people', 'member', 'members', 'engineer', 'engineers'].includes(cleanSuffix) ||
-      /^[\s-]*(?:person|people|members?|engineers?\s+team|team\s+members?|interns?\s+team|developers?\s+team)\b/i.test(afterSlice) ||
+      ['person', 'people', 'member', 'members', 'engineer', 'engineers', 'analyst', 'analysts'].includes(cleanSuffix) ||
+      /^[\s-]*(?:person|people|members?|engineers?\s+team|analysts?\s+team|team\s+members?|interns?\s+team|developers?\s+team)\b/i.test(afterSlice) ||
       /\bteam\s+of\s*$/i.test(beforeSlice.trim())
     ) {
       unitCategory = 'TEAM_SIZE';
@@ -465,6 +500,11 @@ export function extractNumericMentionsWithContext(text: string): NumericMention[
     } else if (/top\s*$/i.test(beforeSlice.trim()) || /^[\s-]*out\s+of\b/i.test(afterSlice)) {
       unitCategory = 'RANKING';
       unitSuffix = 'ranking';
+    } else if (
+      ['mhz', 'ghz', 'khz', 'hz', 'mw', 'kw', 'mv', 'ma', 'db', 'kb', 'mb', 'gb', 'tb'].includes(cleanSuffix)
+    ) {
+      unitCategory = 'COUNT_METRIC';
+      unitSuffix = cleanSuffix;
     } else {
       unitSuffix = 'count';
     }
@@ -588,17 +628,17 @@ export function findUnverifiedNumbersInText(generatedText: string, originalCvTex
         if (genM.isBeforeTransition && cvM.isAfterTransition) continue;
         if (genM.isAfterTransition && cvM.isBeforeTransition) continue;
 
-        // 4. Subject / Context association check
+        // 4. Subject / Context association check (domain-agnostic subject token matching)
         const sharedTokens = genM.contextTokens.filter((t) => cvM.contextTokens.includes(t));
-        const genDomainNouns = genM.contextTokens.filter((t) => SUBJECT_DOMAIN_NOUNS.has(t));
-        const cvDomainNouns = cvM.contextTokens.filter((t) => SUBJECT_DOMAIN_NOUNS.has(t));
-        const sharedDomainNouns = sharedTokens.filter((t) => SUBJECT_DOMAIN_NOUNS.has(t));
+        const genSubjectNouns = genM.contextTokens.filter(isContextualSubjectToken);
+        const cvSubjectNouns = cvM.contextTokens.filter(isContextualSubjectToken);
+        const sharedSubjectNouns = sharedTokens.filter(isContextualSubjectToken);
 
         if (sharedTokens.length === 0) {
           continue;
         }
 
-        if ((genDomainNouns.length > 0 || cvDomainNouns.length > 0) && sharedDomainNouns.length === 0) {
+        if ((genSubjectNouns.length > 0 || cvSubjectNouns.length > 0) && sharedSubjectNouns.length === 0) {
           continue;
         }
 
@@ -630,7 +670,13 @@ export const KNOWN_TECH_AND_DOMAIN_TERMS: string[] = [
   'kafka', 'apache kafka', 'rabbitmq', 'celery', 'grpc', 'websocket', 'websockets', 'microservices', 'serverless',
   'pytest', 'jest', 'cypress', 'playwright', 'selenium', 'junit', 'mocha', 'vitest',
   'tensorflow', 'pytorch', 'scikit-learn', 'pandas', 'numpy', 'langchain', 'llamaindex', 'openai', 'rag',
-  'jwt', 'oauth', 'oauth2', 'saml', 'rbac', 'crossref', 'postman', 'git', 'figma', 'jira', 'faiss',
+  'jwt', 'oauth', 'oauth2', 'saml', 'rbac', 'postman', 'git', 'figma', 'jira', 'faiss',
+  // Hardware / ECE / Embedded Systems & Signal Processing
+  'verilog', 'systemverilog', 'vhdl', 'fpga', 'vivado', 'quartus', 'stm32', 'esp32', 'arduino', 'arm cortex',
+  'rtos', 'freertos', 'uart', 'i2c', 'spi', 'can bus', 'modbus', 'matlab', 'simulink', 'kicad', 'altium', 'ltspice', 'oscilloscope',
+  // Data Analytics / Business Intelligence & Data Engineering
+  'tableau', 'power bi', 'powerbi', 'looker', 'snowflake', 'bigquery', 'redshift', 'databricks', 'airflow', 'dbt',
+  'spark', 'pyspark', 'excel', 'matplotlib', 'seaborn', 'plotly', 'scipy', 'statsmodels',
 ];
 
 const RESTRICTED_UNVERIFIED_CLAIM_TERMS: string[] = [
@@ -998,11 +1044,17 @@ export function decomposeAndVerifyBulletClaims(
     'processed', 'implemented', 'designed', 'achieved', 'reduced', 'reducing', 'cut',
     'cutting', 'eliminated', 'eliminating', 'automated', 'automating', 'maintained',
     'configured', 'integrated', 'integrating', 'verified', 'verifying', 'delivering',
-    'delivered', 'supporting', 'supported', 'during', 'internship', 'project', 'system',
-    'application', 'platform', 'tool', 'service', 'workflow', 'workflows', 'pipeline',
-    'pipelines', 'feature', 'features', 'code', 'team', 'using', 'with', 'across',
-    'through', 'for', 'and', 'the', 'from', 'into', 'over', 'that', 'which', 'while',
-    'app', 'web', 'api', 'ran', 'run', 'use',
+    'delivered', 'supporting', 'supported', 'analyzed', 'analyzing', 'simulated',
+    'simulating', 'synthesized', 'synthesizing', 'calibrated', 'calibrating', 'measured',
+    'measuring', 'tested', 'testing', 'validated', 'validating', 'queried', 'querying',
+    'aggregated', 'aggregating', 'cleaned', 'cleaning', 'modeled', 'modeling',
+    'forecasted', 'forecasting', 'visualized', 'visualizing', 'interfaced', 'interfacing',
+    'programmed', 'programming', 'benchmarked', 'benchmarking', 'optimized', 'optimizing',
+    'sampled', 'sampling', 'deployed', 'deploying', 'during', 'internship', 'project',
+    'system', 'application', 'platform', 'tool', 'service', 'workflow', 'workflows',
+    'pipeline', 'pipelines', 'feature', 'features', 'code', 'team', 'using', 'with',
+    'across', 'through', 'for', 'and', 'the', 'from', 'into', 'over', 'that', 'which',
+    'while', 'app', 'web', 'api', 'ran', 'run', 'use',
   ]);
 
   const lineSupportsFactualToken = (rec: CVLineRecord, tok: string): boolean => {
@@ -1070,7 +1122,7 @@ export function decomposeAndVerifyBulletClaims(
       numericValue: m.numericValue,
       unitCategory: m.unitCategory,
       unitSuffix: m.unitSuffix,
-      contextualSubjects: m.contextTokens.filter((t) => SUBJECT_DOMAIN_NOUNS.has(t)),
+      contextualSubjects: m.contextTokens.filter(isContextualSubjectToken),
     }));
 
     const clauseUnsupportedTerms = findUnsupportedTermsInText(clause, originalCvText);
@@ -1611,13 +1663,20 @@ export function verifyCommunicationSentencesAgainstCV(params: {
   const ALLOWED_OUTREACH_WORDS = new Set([
     'dear', 'hiring', 'team', 'applying', 'application', 'role', 'position', 'intern',
     'internship', 'student', 'undergraduate', 'pursuing', 'third', 'year', '3rd',
-    'third-year', '3rd-year', 'computer', 'science', 'engineering', 'during', 'summer',
+    'third-year', '3rd-year', 'computer', 'science', 'engineering', 'electronics',
+    'communication', 'electrical', 'embedded', 'data', 'analytics', 'business',
+    'intelligence', 'information', 'technology', 'during', 'summer', 'winter',
     'migrated', 'eliminating', 'configured', 'built', 'engineered', 'developed',
-    'processed', 'created', 'reduced', 'reducing', 'cut', 'cutting', 'projects',
+    'processed', 'created', 'reduced', 'reducing', 'cut', 'cutting', 'designed',
+    'simulated', 'synthesized', 'calibrated', 'measured', 'tested', 'validated',
+    'analyzed', 'queried', 'aggregated', 'cleaned', 'modeled', 'forecasted',
+    'visualized', 'interfaced', 'programmed', 'benchmarked', 'optimized', 'projects',
     'project', 'experience', 'hands', 'bring', 'excited', 'apply', 'would', 'love',
     'connect', 'thank', 'you', 'time', 'reviewing', 'consideration', 'sincerely',
     'regards', 'best', 'additionally', 'where', 'with', 'across', 'our', 'for', 'and',
-    'the', 'that', 'from', 'app', 'web', 'api', 'ran', 'run',
+    'the', 'that', 'from', 'app', 'web', 'api', 'ran', 'run', 'focusing', 'focused',
+    'direct', 'technical', 'architecture', 'measured', 'outcomes', 'hello', 'warm',
+    'enthusiastic', 'contribute', 'contributing', 'happy', 'discuss', 'share',
   ]);
 
   for (const sentence of sentences) {
@@ -1689,22 +1748,37 @@ export function verifyCommunicationSentencesAgainstCV(params: {
     const expProjRecords = cvRecords.filter((r) => r.section === 'PROJECTS' || r.section === 'EXPERIENCE');
     const allExpProjGroups = Array.from(new Set(expProjRecords.map((r) => r.entityGroup)));
 
-    const GENERIC_HEADER_DESCRIPTOR_WORDS = new Set([
+    // Generic role/company/date words to ignore when extracting the distinctive entity name from a project/employer header line
+    const GENERIC_ROLE_AND_ORG_WORDS = new Set([
       'software', 'engineering', 'engineer', 'virtual', 'summer', 'winter', 'intern',
-      'internship', 'developer', 'student', 'research', 'assistant', 'full', 'stack',
-      'frontend', 'backend', 'real', 'time', 'academic', 'campus', 'hostel', 'issue',
-      'tracker', 'note', 'citation', 'checker', 'document', 'verifier', 'event',
-      'attendance', 'system', 'platform', 'application', 'project', 'labs', 'pvt',
-      'ltd', 'inc', 'corp', 'india', 'remote', 'bengaluru', 'pune', 'chennai', 'mumbai',
-      'hyderabad', 'delhi', 'may', 'june', 'july', 'aug', 'sep', 'oct', 'nov', 'dec',
-      'jan', 'feb', 'mar', 'apr', 'assisted',
+      'internship', 'developer', 'student', 'research', 'assistant', 'analyst',
+      'associate', 'trainee', 'fellow', 'full', 'stack', 'frontend', 'backend',
+      'embedded', 'hardware', 'firmware', 'electronics', 'electrical', 'data',
+      'analytics', 'business', 'intelligence', 'system', 'systems', 'platform',
+      'application', 'project', 'labs', 'technologies', 'solutions', 'pvt', 'ltd',
+      'inc', 'corp', 'llc', 'india', 'remote', 'hybrid', 'bengaluru', 'pune',
+      'chennai', 'mumbai', 'hyderabad', 'delhi', 'may', 'june', 'july', 'aug',
+      'sep', 'oct', 'nov', 'dec', 'jan', 'feb', 'mar', 'apr', 'assisted',
     ]);
 
-    // Identify which project/employer entities are explicitly named by their distinctive title token (e.g., "campuspulse", "docuverify", "finedge", "infosys")
+    // Identify which project/employer entities are explicitly named by their distinctive title token
+    // using structural header parsing (extracting the project title before '—'/'–'/'-'/'(' or the employer segment around '|')
     const explicitlyNamedGroups = allExpProjGroups.filter((group) => {
       const groupLines = expProjRecords.filter((r) => r.entityGroup === group);
-      const headerLine = groupLines[0]?.normalizedLine || '';
-      const distinctiveTokens = headerLine
+      const rawHeader = groupLines[0]?.cleanLine || '';
+      const withoutLeadingNumber = rawHeader.replace(/^\d+[.)]\s*/, '').trim();
+      let primaryEntitySegment = withoutLeadingNumber;
+      if (withoutLeadingNumber.includes('|')) {
+        // Experience header format: "Role Title | Organization Name (Dates) | Location"
+        const pipeParts = withoutLeadingNumber.split('|').map((p) => p.trim());
+        primaryEntitySegment = pipeParts[1] || pipeParts[0];
+      } else {
+        // Project header format: "ProjectName — Subtitle (Tech)"
+        primaryEntitySegment = withoutLeadingNumber.split(/\s*[—–-]\s*|\s*\(/)[0] || withoutLeadingNumber;
+      }
+      primaryEntitySegment = primaryEntitySegment.split('(')[0].trim();
+
+      const distinctiveTokens = normalizeForEvidenceCheck(primaryEntitySegment)
         .split(' ')
         .map((t) => t.replace(/[^a-z0-9]/g, ''))
         .filter(
@@ -1712,7 +1786,7 @@ export function verifyCommunicationSentencesAgainstCV(params: {
             t.length >= 4 &&
             !STOP_WORDS.has(t) &&
             !/^\d+$/.test(t) &&
-            !GENERIC_HEADER_DESCRIPTOR_WORDS.has(t) &&
+            !GENERIC_ROLE_AND_ORG_WORDS.has(t) &&
             !ALLOWED_OUTREACH_WORDS.has(t) &&
             !KNOWN_TECH_AND_DOMAIN_TERMS.includes(t)
         )
