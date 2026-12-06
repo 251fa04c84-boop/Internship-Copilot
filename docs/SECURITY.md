@@ -4,11 +4,11 @@ InternPilot AI enforces defense-in-depth across browser data handling, API bound
 
 ---
 
-## 1. Zero-Server CV Persistence & Local Browser PDF Parsing
+## 1. Data Flow, Non-Persistence & Browser-Side PDF Text Extraction
 
-- **100% Browser-Local PDF Extraction:** When a candidate uploads a `.pdf` CV in Step 1 (`src/utils/pdfParser.ts`), the file is parsed directly in the browser using `pdfjs-dist`. The binary PDF file is never uploaded to the Express server.
-- **Stateless Express Verification Proxy:** When running the 8-agent analysis, only the plain-text CV and job description are sent over HTTP `POST` to `/api/analyze/stream` (or `/api/analyze`). The Express server holds the text in transient request memory only for the duration of the Gemini API call and never writes CVs or job descriptions to disk, databases, or logs.
-- **Minimized `localStorage` Application Tracker:** The browser Application Tracker (`src/utils/trackerStorage.ts`) stores only six non-sensitive metadata fields per entry (`id`, `company`, `role`, `score`, `status`, `createdAt`, `updatedAt`). Raw CV text and job descriptions are stripped and never persisted.
+- **Browser-Side PDF Text Extraction:** When a candidate uploads a `.pdf` CV in Step 1 (`src/utils/pdfParser.ts`), the PDF binary is parsed in the browser using `pdfjs-dist` and is not uploaded to the Express server. This works for selectable-text PDFs; scanned/image-only PDFs are detected and require the candidate to provide text or use a separate OCR process.
+- **Transient Analysis Processing:** When running the 8-agent analysis, the plain-text CV and job description are sent over HTTP `POST` to `/api/analyze/stream` (or `/api/analyze`). The Express application processes this text in request memory and forwards it to the configured Google Gemini model. The repository does not persist CV/JD text to an application database or local files. This describes application behavior; hosting-provider and model-provider processing or retention policies are separate and are not guaranteed by this repository.
+- **Minimized `localStorage` Application Tracker:** The browser Application Tracker (`src/utils/trackerStorage.ts`) stores only six limited application-metadata fields per entry (`id`, `company`, `role`, `score`, `status`, `createdAt`, `updatedAt`). Raw CV text and job descriptions are stripped and never persisted.
 
 ---
 

@@ -1,5 +1,13 @@
-import React from 'react';
-import { ArrowRight, CheckCircle2, FileCheck2, ShieldCheck, Sparkles, Sun, Moon } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  FileCheck2,
+  Moon,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+} from 'lucide-react';
 
 interface HomeViewProps {
   onNavigateAnalyze: (loadSample?: boolean) => void;
@@ -10,6 +18,24 @@ interface HomeViewProps {
   trackedCount: number;
 }
 
+const agents = [
+  ['01', 'CV Extractor', 'Extracts skills, education, projects, experience and achievements from your CV.'],
+  ['02', 'Job Analyst', 'Identifies required skills, preferred qualifications and role responsibilities.'],
+  ['03', 'Fit Scorer', 'Calculates an explainable score using a structured 100-point rubric.'],
+  ['04', 'Resume Writer', 'Suggests tailored resume bullets grounded in the available CV evidence.'],
+  ['05', 'Communication Writer', 'Drafts professional application messages using the candidate details provided.'],
+  ['06', 'Improvement Advisor', 'Highlights skill and experience gaps with practical next steps.'],
+  ['07', 'Independent Verifier', 'Checks factual claims against source evidence and flags unsupported details.'],
+  ['08', 'Critic & Final Verifier', 'Reviews clarity, revises once and sends revised claims through the second verification pass.'],
+];
+
+const processSteps = [
+  ['Your CV', 'Source information'],
+  ['Job description', 'Role requirements'],
+  ['Suggested content', 'Compared with evidence'],
+  ['Unsupported details', 'Flagged for review'],
+];
+
 export const HomeView: React.FC<HomeViewProps> = ({
   onNavigateAnalyze,
   onNavigateAbout,
@@ -18,284 +44,237 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onToggleTheme,
   trackedCount,
 }) => {
-  const agents = [
-    {
-      number: '01',
-      code: 'Agent A',
-      title: 'CV Extractor',
-      description: 'Extracts skills, education, projects, experience, and achievements with verbatim supporting CV quotes.',
-    },
-    {
-      number: '02',
-      code: 'Agent B',
-      title: 'Job Analyst',
-      description: 'Parses required skills, preferred qualifications, responsibilities, and domain keywords from the internship post.',
-    },
-    {
-      number: '03',
-      code: 'Agent C',
-      title: 'Fit Scorer',
-      description: 'Calculates an explainable 0–100 rubric score across four weighted dimensions without claiming hiring probability.',
-    },
-    {
-      number: '04',
-      code: 'Agent D',
-      title: 'Resume Writer',
-      description: 'Drafts 4–6 tailored CV bullets mapped to role requirements using strictly verified facts and metrics from your CV.',
-    },
-    {
-      number: '05',
-      code: 'Agent E',
-      title: 'Communication Writer',
-      description: 'Creates a personalized application email and LinkedIn note without inventing recruiter names or relationships.',
-    },
-    {
-      number: '06',
-      code: 'Agent F',
-      title: 'Improvement Advisor',
-      description: 'Generates five concrete, prioritized portfolio and skill-building actions targeting genuine requirement gaps.',
-    },
-    {
-      number: '07',
-      code: 'Agent G',
-      title: 'Independent Verifier',
-      description: 'Audits every factual claim against original CV lines, flags unsupported numbers, and rewrites or removes unverified statements.',
-    },
-    {
-      number: '08',
-      code: 'Agent H + Pass 2',
-      title: 'Critic & Final Verifier',
-      description: 'Scores relevance and clarity (before/after), revises once for impact, and routes all claims through the Verifier a second time.',
-    },
-  ];
+  const [proofMode, setProofMode] = useState<'typical' | 'internpilot'>('internpilot');
 
   return (
-    <div className="space-y-12 pb-12">
-      {/* Workspace Utility Strip (Theme toggle & Privacy statement) */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4 text-xs text-slate-600 dark:text-slate-400">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-          <span className="font-medium text-slate-800 dark:text-slate-200">
-            Your CV stays in your browser and is sent only to Gemini for analysis.
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>BuildWithBold India 2026 National Hackathon</span>
-        </div>
-        <div className="flex items-center gap-3">
-          {trackedCount > 0 && (
+    <div className="ip-home -mx-4 sm:-mx-8 bg-[#f5f1e8] text-[#20252b] dark:bg-[#171a1d] dark:text-[#f5f1e8]">
+      <div className="mx-auto max-w-6xl space-y-0 px-5 sm:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#d9d3c8] py-4 text-xs dark:border-white/15">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-[#438b39]" />
+            <span className="font-medium">Evidence-backed career assistance</span>
+            <span className="hidden text-[#827d73] sm:inline">· Built for thoughtful applications</span>
+          </div>
+          <div className="flex items-center gap-3">
+            {trackedCount > 0 && (
+              <button type="button" onClick={onNavigateTracker} className="font-medium text-[#397c32] hover:underline">
+                {trackedCount} tracked {trackedCount === 1 ? 'application' : 'applications'}
+              </button>
+            )}
             <button
               type="button"
-              onClick={onNavigateTracker}
-              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
+              onClick={onToggleTheme}
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[#d9d3c8] px-3 py-1.5 transition hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10"
             >
-              {trackedCount} Tracked {trackedCount === 1 ? 'Application' : 'Applications'}
+              {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              <span>{isDark ? 'Light' : 'Dark'} mode</span>
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 min-h-[36px]"
-          >
-            {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-            <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Hero Split Section */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-        <div className="lg:col-span-7 flex flex-col justify-between space-y-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 sm:p-8">
-          <div className="space-y-4">
-            <div className="text-xs font-medium text-blue-600 dark:text-blue-400">
-              Evidence-First Internship Application Intelligence · 8-Agent Verification Pipeline
-            </div>
-            <h1
-              className="font-display text-3xl sm:text-4xl lg:text-[2.6rem] font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-[1.15]"
-              style={{ textWrap: 'balance' }}
-            >
-              Tailor internship applications with verbatim CV proof—zero hallucinated claims.
-            </h1>
-            <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
-              Ordinary AI resume matchers invent metrics and copy keywords from job descriptions you have never touched. InternPilot AI runs an eight-agent orchestration where an Independent Verifier audits every generated bullet and outreach email against your exact CV lines—before and after Critic revision.
-            </p>
           </div>
+        </div>
 
-          <div className="pt-4 space-y-4">
-            <div className="flex flex-wrap items-center gap-3">
+        <section className="grid gap-10 py-14 md:grid-cols-[1.08fr_.92fr] md:items-center md:py-20">
+          <div>
+            <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#d9d3c8] bg-white/60 px-3 py-1.5 font-mono text-[11px] uppercase tracking-wide text-[#5e625c] dark:border-white/15 dark:bg-white/5 dark:text-[#c6c2b9]">
+              <span className="h-2 w-2 rounded-full bg-[#72b84c]" />
+              Evidence-backed career assistance
+            </p>
+            <h1 className="max-w-3xl font-display text-5xl leading-[1.03] tracking-tight sm:text-6xl lg:text-7xl">
+              Build stronger applications. Keep every claim{' '}
+              <span className="decoration-[#9bd66b] decoration-[7px] underline underline-offset-4">backed by evidence.</span>
+            </h1>
+            <p className="mt-6 max-w-xl text-base leading-7 text-[#5c605c] dark:text-[#c4c0b7] sm:text-lg">
+              Your next opportunity deserves more than an AI-generated resume. InternPilot helps you understand job requirements, evaluate your experience, improve your resume and verify important claims against your actual CV.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
               <button
                 type="button"
                 onClick={() => onNavigateAnalyze(false)}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
+                className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#20252b] px-6 py-3 text-sm font-medium text-[#f5f1e8] transition hover:-translate-y-0.5 hover:bg-[#303840] dark:bg-[#f5f1e8] dark:text-[#20252b] dark:hover:bg-white"
               >
-                <span>Analyze Your CV & Job Post</span>
-                <ArrowRight className="w-4 h-4" />
+                Analyze my CV <ArrowRight className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateAbout()}
+                className="inline-flex min-h-12 items-center rounded-full border border-[#cfc8bb] px-6 py-3 text-sm font-medium transition hover:border-[#20252b] dark:border-white/25 dark:hover:border-white"
+              >
+                Explore how it works
               </button>
               <button
                 type="button"
                 onClick={() => onNavigateAnalyze(true)}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-900 dark:text-slate-100 font-medium text-sm transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
+                className="inline-flex min-h-12 items-center gap-2 rounded-full px-4 py-3 text-sm font-medium text-[#397c32] transition hover:bg-[#72b84c]/10"
               >
-                <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                <span>Try Judge Sample Demo</span>
-              </button>
-              <button
-                type="button"
-                onClick={onNavigateAbout}
-                className="inline-flex items-center justify-center px-4 py-3 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
-              >
-                Inspect 8-Agent Architecture
+                <Sparkles className="h-4 w-4" /> Try sample demo
               </button>
             </div>
-
-            <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
-              <span>Verbatim CV Line Citations</span>
-              <span aria-hidden="true">·</span>
-              <span>Automatic Unsupported-Claim Removal</span>
-              <span aria-hidden="true">·</span>
-              <span>Before/After Critic Scoring</span>
-              <span aria-hidden="true">·</span>
-              <span>Post-Critic Re-Verification</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: Live Verification Proof Card */}
-        <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 sm:p-8 flex flex-col justify-between space-y-6">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-medium text-slate-900 dark:text-slate-100">
-                Signature Verification Mechanism
-              </span>
-              <span className="font-mono tabular-nums">Dual-Pass Audit</span>
-            </div>
-            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-              How InternPilot AI Prevents Resume Hallucinations
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              Every claim generated by the Resume Writer or revised by the Critic must pass an explicit ground-truth check against your original CV lines.
+            <p className="mt-5 font-mono text-[10px] uppercase tracking-wide text-[#77766e] dark:text-[#aaa69d]">
+              Evidence-backed suggestions · Two verification passes · Explainable fit scoring
             </p>
           </div>
 
-          <div className="space-y-4 text-sm">
-            <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>VERIFIED CLAIM (Pass 2 Final)</span>
-                </span>
-                <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                  Critic Clarity: 76 → 92
-                </span>
+          <div className="relative mx-auto w-full max-w-lg">
+            <div className="absolute -inset-3 rotate-2 rounded-[28px] bg-[#9bd66b]/45" />
+            <div className="relative rounded-[24px] bg-[#20252b] p-5 text-[#f5f1e8] shadow-2xl sm:p-7">
+              <div className="mb-5 flex items-center justify-between font-mono text-[10px] uppercase tracking-widest text-white/55">
+                <span>Evidence review flow</span><span>Illustration</span>
               </div>
-              <p className="text-slate-900 dark:text-slate-100 font-medium leading-snug">
-                “Engineered REST API endpoints with Express and PostgreSQL connection pooling for CampusPulse, reducing average ticket query latency from 420ms to 145ms across 650+ residents.”
-              </p>
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 font-mono">
-                Exact CV Evidence: &quot;Engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms.&quot;
-              </div>
-            </div>
-
-            <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
-                  <FileCheck2 className="w-3.5 h-3.5" />
-                  <span>UNSUPPORTED CLAIM INTERCEPTED</span>
-                </span>
-                <span className="font-mono text-slate-500 dark:text-slate-400">Auto-Sanitized</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400">
-                If a draft mentions Kubernetes or invented percentage gains not present in your CV, Agent G automatically strips the unsupported claim and rewrites the bullet strictly to your verbatim CV evidence.
+              <ol className="space-y-3">
+                {processSteps.map(([title, detail], index) => (
+                  <li key={title} className="flex items-center gap-4 rounded-xl border border-white/15 p-4">
+                    <span className="font-mono text-xs text-[#a8df78]">{String(index + 1).padStart(2, '0')}</span>
+                    <div>
+                      <p className="text-sm font-medium">{title}</p>
+                      <p className="mt-1 font-mono text-[10px] text-white/55">{detail}</p>
+                    </div>
+                    {index === 2 && <CheckCircle2 className="ml-auto h-4 w-4 text-[#a8df78]" />}
+                    {index === 3 && <FileCheck2 className="ml-auto h-4 w-4 text-[#e5bd72]" />}
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-4 text-[10px] leading-5 text-white/50">
+                Illustrative workflow. Actual evidence and analysis results depend on the CV and job description submitted.
               </p>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Full-Width 4-Column Metric / Architectural Strip */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-1">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Agentic Architecture</div>
-          <div className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
-            8 Specialized Agents
-          </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            Sequential and parallel execution with structured JSON response schemas.
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-1">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Hallucination Defense</div>
-          <div className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
-            2 Verification Passes
-          </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            Pre-Critic and Post-Critic audits with deterministic verbatim quote checks.
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-1">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Explainable Rubric</div>
-          <div className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
-            0–100 Fit Score
-          </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            Transparent 45 / 15 / 25 / 15 breakdown—never presented as hiring probability.
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-1">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Zero-Server CV Storage</div>
-          <div className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
-            100% Browser-Local
-          </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            Tracker stores only company, role, score, status, and timestamps in localStorage.
-          </p>
-        </div>
-      </section>
-
-      {/* Eight-Agent Pipeline Directory */}
-      <section className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
-              The Eight-Agent Verification Pipeline
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-              Every internship analysis runs through eight distinct reasoning schemas plus a final post-critic verification gate.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigateAnalyze(true)}
-            className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
-          >
-            Run Live Pipeline with Sample Data →
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {agents.map((agent) => (
-            <div
-              key={agent.number}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between space-y-3"
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                  <span>{agent.number}. {agent.code}</span>
-                </div>
-                <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                  {agent.title}
-                </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {agent.description}
-                </p>
-              </div>
+        <section className="grid grid-cols-2 border-y border-[#d9d3c8] py-7 dark:border-white/15 md:grid-cols-4">
+          {[
+            ['8', 'Specialist AI agents'],
+            ['2', 'Verification passes'],
+            ['100-point', 'Job-fit scoring rubric'],
+            ['Claim-level', 'Evidence attribution'],
+          ].map(([value, label], index) => (
+            <div key={label} className={`py-3 ${index % 2 === 1 ? 'pl-4 md:pl-8' : 'md:pl-2'} ${index > 1 ? 'md:border-l md:border-[#d9d3c8] md:dark:border-white/15' : ''}`}>
+              <div className="font-display text-3xl sm:text-4xl">{value}</div>
+              <p className="mt-1 max-w-[12rem] text-xs text-[#686b64] dark:text-[#bdb8ae] sm:text-sm">{label}</p>
             </div>
           ))}
-        </div>
-      </section>
+        </section>
+
+        <section className="py-16 sm:py-24">
+          <div className="mb-10 max-w-2xl">
+            <p className="font-mono text-[10px] uppercase tracking-[.2em] text-[#6d7566] dark:text-[#a8b29f]">How InternPilot works</p>
+            <h2 className="mt-3 font-display text-4xl leading-tight sm:text-5xl">Eight specialised agents, working together.</h2>
+            <p className="mt-4 max-w-xl text-sm leading-6 text-[#62665f] dark:text-[#c4c0b7]">
+              Each agent has a focused role in turning your CV and a job description into a more useful application.
+            </p>
+          </div>
+          <div className="grid gap-px overflow-hidden rounded-2xl border border-[#d9d3c8] bg-[#d9d3c8] dark:border-white/15 dark:bg-white/15 sm:grid-cols-2 lg:grid-cols-4">
+            {agents.map(([number, title, description], index) => (
+              <article key={number} className={`min-h-48 p-5 sm:p-6 ${index >= 6 ? 'bg-[#20252b] text-[#f5f1e8]' : 'bg-[#fbf9f4] text-[#20252b] dark:bg-[#22272b] dark:text-[#f5f1e8]'}`}>
+                <span className={`font-mono text-[10px] ${index >= 6 ? 'text-[#a8df78]' : 'text-[#77766e] dark:text-[#a8a49b]'}`}>{number} / 08</span>
+                <h3 className="mt-7 font-display text-2xl">{title}</h3>
+                <p className={`mt-2 text-xs leading-5 ${index >= 6 ? 'text-white/65' : 'text-[#656960] dark:text-[#c4c0b7]'}`}>{description}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="-mx-5 bg-[#eae5d9] px-5 py-16 dark:bg-[#20262a] sm:-mx-8 sm:px-8 sm:py-24">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 md:grid-cols-2">
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[.2em] text-[#6d7566] dark:text-[#a8b29f]">Evidence before confidence</p>
+              <h2 className="mt-3 max-w-lg font-display text-4xl leading-tight sm:text-5xl">Don't just generate a claim. Check it.</h2>
+              <p className="mt-4 max-w-md text-sm leading-6 text-[#62665f] dark:text-[#c4c0b7]">
+                Compare an unsupported example with the evidence-first approach. This is a demonstration, not a real candidate result.
+              </p>
+              <div className="mt-7 inline-flex flex-wrap rounded-full border border-[#cfc8bb] bg-white/60 p-1 dark:border-white/15 dark:bg-white/5">
+                {([
+                  ['typical', 'Typical AI suggestion'],
+                  ['internpilot', 'InternPilot approach'],
+                ] as const).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setProofMode(mode)}
+                    aria-pressed={proofMode === mode}
+                    className={`rounded-full px-3 py-2 text-xs transition sm:px-4 ${proofMode === mode ? 'bg-[#20252b] text-white dark:bg-[#f5f1e8] dark:text-[#20252b]' : 'text-[#656960] dark:text-[#c4c0b7]'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[#d7d0c4] bg-[#fbf9f4] p-6 shadow-sm dark:border-white/15 dark:bg-[#171a1d] sm:p-8">
+              <p className="mb-5 inline-flex rounded-full border border-[#d9d3c8] px-3 py-1 font-mono text-[9px] uppercase tracking-wide text-[#77766e] dark:border-white/15 dark:text-[#aaa69d]">
+                Demonstration only · Not a real CV or analysis
+              </p>
+              {proofMode === 'typical' ? (
+                <>
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-[#a34f43]">Unsupported example claim</p>
+                  <p className="mt-4 font-display text-2xl leading-snug line-through decoration-[#b85b4b] decoration-2 sm:text-3xl">
+                    “Led a team of 15 developers and increased performance by 40%.”
+                  </p>
+                  <p className="mt-5 text-sm leading-6 text-[#686b64] dark:text-[#bdb8ae]">
+                    Without source evidence for the team size and result, those details should not be presented as facts.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-[#397c32]">Evidence-first approach</p>
+                  <p className="mt-4 font-display text-2xl leading-snug sm:text-3xl">
+                    Check each factual detail against the candidate's actual CV before presenting it as a supported claim.
+                  </p>
+                  <p className="mt-5 border-l-2 border-[#72b84c] pl-3 text-sm leading-6 text-[#686b64] dark:text-[#bdb8ae]">
+                    Evidence status: source required. Unsupported details are flagged for review.
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+
+        <section className="py-16 sm:py-24">
+          <div className="mb-10 max-w-2xl">
+            <p className="font-mono text-[10px] uppercase tracking-[.2em] text-[#6d7566] dark:text-[#a8b29f]">Your data and privacy</p>
+            <h2 className="mt-3 font-display text-4xl leading-tight sm:text-5xl">Your information deserves careful handling.</h2>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {[
+              ['Server processing', 'Your CV and job description are sent to the InternPilot server for processing.'],
+              ['Google Gemini', 'AI analysis uses the Google Gemini model configured for the application.'],
+              ['Browser storage', 'The tracker stores application metadata locally; raw CV and job-description content are not stored there.'],
+            ].map(([title, description]) => (
+              <article key={title} className="rounded-2xl border border-[#d9d3c8] bg-white/45 p-6 dark:border-white/15 dark:bg-white/5">
+                <h3 className="font-display text-2xl">{title}</h3>
+                <p className="mt-3 text-sm leading-6 text-[#62665f] dark:text-[#c4c0b7]">{description}</p>
+              </article>
+            ))}
+          </div>
+          <p className="mt-6 text-xs leading-5 text-[#77766e] dark:text-[#aaa69d]">
+            Review the application's privacy and verification methodology for more information about data processing and limitations.
+          </p>
+          <button type="button" onClick={onNavigateAbout} className="mt-3 text-sm font-medium text-[#397c32] hover:underline">
+            Read verification & privacy methodology <ArrowRight className="ml-1 inline h-3.5 w-3.5" />
+          </button>
+        </section>
+
+        <section className="-mx-5 pb-14 sm:-mx-8 sm:pb-20">
+          <div className="mx-5 rounded-3xl bg-[#20252b] px-6 py-14 text-center text-[#f5f1e8] sm:mx-8 sm:px-10 sm:py-20">
+            <h2 className="mx-auto max-w-2xl font-display text-4xl leading-tight sm:text-6xl">
+              Make your next application more <em className="text-[#a8df78]">thoughtful.</em>
+            </h2>
+            <p className="mx-auto mt-5 max-w-xl text-sm leading-6 text-white/65 sm:text-base">
+              Understand your fit. Improve your resume. Check the evidence behind your claims.
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigateAnalyze(false)}
+              className="mt-8 inline-flex min-h-12 items-center gap-2 rounded-full bg-[#a8df78] px-7 py-3 text-sm font-semibold text-[#20252b] transition hover:-translate-y-0.5 hover:bg-[#b9eb8d]"
+            >
+              Start an analysis <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+        </section>
+
+        <footer className="flex flex-col gap-3 border-t border-[#d9d3c8] py-7 text-xs text-[#77766e] dark:border-white/15 dark:text-[#aaa69d] sm:flex-row sm:items-center sm:justify-between">
+          <span>InternPilot AI · Evidence-backed career assistance.</span>
+          <span>Built to help applicants present their real skills with clarity and confidence.</span>
+        </footer>
+      </div>
     </div>
   );
 };

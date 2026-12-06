@@ -1,9 +1,9 @@
 # InternPilot AI — Evidence-First Multi-Agent Internship Application Copilot
 
-**What it is:** InternPilot AI is an 8-agent internship application co-pilot that scores candidate-to-role fit deterministically (`0–100`), tailors resume bullets, drafts outreach in three selectable tones (`Professional`, `Technical`, `Friendly`), and exports a verified `.docx` or `.txt` dossier.  
-**Live Deployment URL:** [https://internship-copilot-sz6x.onrender.com](https://internship-copilot-sz6x.onrender.com)  
-**How to test in 60 seconds:** Open the live URL → click **Analyze** → review the **30-Second "Why This Is Different" Demo** at the top or click **"Load 12-Point Judge Adversarial Proof"** to inspect instant side-by-side hallucination interception, or upload a PDF CV (parsed 100% in your browser) and click **"Run 8-Agent Analysis"**.  
-**The Honest-AI Promise:** InternPilot AI never invents skills, employers, or metrics—every generated resume claim and outreach sentence is bound to verbatim lines from your CV, and any unverified addition (even from the Critic agent) is deterministically rewritten or removed before export.  
+**What it is:** InternPilot AI is an 8-agent internship application co-pilot that calculates an explainable `0–100` fit score using a deterministic code-side rubric over extracted job requirements and candidate evidence, tailors resume bullets, drafts outreach in three selectable tones (`Professional`, `Technical`, `Friendly`), and exports an evidence-checked `.docx` or `.txt` dossier for candidate review.
+**Live Deployment URL:** [https://internship-copilot-sz6x.onrender.com](https://internship-copilot-sz6x.onrender.com)
+**How to test in 60 seconds:** Open the live URL → click **Analyze** → review the **30-Second "Why This Is Different" Demo** at the top or click **"Load 12-Point Judge Adversarial Proof"** to inspect an illustrative side-by-side evidence-checking demo, or upload a PDF CV (selectable-text extraction runs in your browser; scanned/image-only PDFs need text input or separate OCR) and click **"Run 8-Agent Analysis"**.
+**Evidence-integrity approach:** InternPilot AI checks generated resume claims and outreach against the original CV using claim-level evidence matching, numeric/context rules, and a second verification pass after Critic revision. Unsupported details detected by these checks are flagged, rewritten, or removed before export. These deterministic checks are guardrails, not a mathematical guarantee that every possible statement is true; candidates must review all generated material before submitting.
 **Hackathon Track:** BuildWithBold India 2026 National Hackathon — *Agentic AI + Full-Stack Product Engineering*.
 
 ---
@@ -11,8 +11,8 @@
 ## 1. Key Capabilities (Round 2 & Round 3 Improvements)
 
 - **Three-Step Mobile-First Workflow (`Step 1: Add CV` → `Step 2: Add Job` → `Step 3: Results`):**
-  - **Step 1 (Browser PDF Upload or Paste):** Upload a `.pdf` CV parsed purely in the browser via `pdfjs-dist` (never uploaded as a file to the server), review the extracted text in the editable box, or paste CV text directly. Detects scanned/image-only PDFs and displays a clear prompt to paste text.
-  - **Step 2 (Job Description & Outreach Tone Selector):** Paste the target internship posting and select **Professional**, **Technical**, or **Friendly** outreach tone. Tone changes wording style only—every sentence still passes the deterministic CV verification gate.
+  - **Step 1 (Browser PDF Upload or Paste):** Upload a `.pdf` CV whose binary is parsed in the browser via `pdfjs-dist` (the extracted text is sent to the server for analysis), review the extracted text in the editable box, or paste CV text directly. Detects scanned/image-only PDFs and displays a clear prompt to paste text.
+  - **Step 2 (Job Description & Outreach Tone Selector):** Paste the target internship posting and select **Professional**, **Technical**, or **Friendly** outreach tone. Tone changes wording style only; each sentence is checked against CV evidence, and unsupported details detected by the rules are flagged or removed. Candidates should review the final message before sending.
   - **Step 3 (Plain-Language Summary Card, Evidence Drawer & `.DOCX` / `.TXT` Export):** Displays a plain-language summary card at the top of results (`"X bullets verified, Y rewritten, Z removed, fit score N/100"` plus a one-sentence explanation), expandable 5-part claim provenance drawers, and one-click `.DOCX` (`src/utils/exportDocx.ts`) and `.TXT` (`src/utils/exportTxt.ts`) exports that exclude all `REMOVED` claims.
 - **30-Second "Why This Is Different" Judge Demo Mode:** Side-by-side comparison on the Analyze screen showing a typical AI resume bullet with an invented tool (`Kubernetes`) and distorted metric (`420% enterprise revenue`) next to InternPilot AI catching and stripping both against the exact CV evidence line (`420ms to 145ms`).
 - **Cold-Start Resilience for Render Free Tier:** If the initial request takes `> 5s` while a sleeping Render instance spins up, the UI automatically displays `"Waking the server, this can take up to 60 s"`.
@@ -135,7 +135,8 @@ npm run dev
 ## 4. Security, Privacy & Competitive Engineering Documentation
 
 - **[Security & Privacy Architecture (`docs/SECURITY.md`)](docs/SECURITY.md):** Detailed specification of browser-local PDF parsing, RFC 6454 serialized `Origin` validation, `TRUST_PROXY_HOPS` rate-limiting behavior, RFC 9110 `Content-Type` enforcement, and API key redaction.
-- **[Competitive Engineering Matrix (`docs/COMPETITIVE_ENGINEERING_MATRIX.md`)](docs/COMPETITIVE_ENGINEERING_MATRIX.md):** Source-code comparison across 12 reference repositories and technical benchmarks.
+- **[Competitive Engineering Matrix (`docs/COMPETITIVE_ENGINEERING_MATRIX.md`)](docs/COMPETITIVE_ENGINEERING_MATRIX.md):** Historical engineering benchmark; not an exhaustive or current claim about competitor capabilities.
+- **[Competitive Strategy & Evidence Roadmap (`docs/COMPETITIVE_STRATEGY_2026-12-06.md`)](docs/COMPETITIVE_STRATEGY_2026-12-06.md):** Dated public competitor review, product positioning, three proposed improvements, and judge-demo strategy.
 - **[Judge Demonstration Guide (`docs/JUDGE_DEMO_GUIDE.md`)](docs/JUDGE_DEMO_GUIDE.md):** Step-by-step walkthrough of the 12 judge checkpoints and CLI verification.
 
 ---
