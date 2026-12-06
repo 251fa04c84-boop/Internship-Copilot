@@ -667,6 +667,44 @@ async function runAllTests() {
     assert.deepEqual(applyRequirementReviewsToJobAnalysis(analysis, reorderedLedger, decisions).requiredSkills, ['TypeScript']);
   });
 
+  await test('0.7 Rejected and source-unverified requirements never become scoring eligible, even when submitted as accepted', () => {
+    const jd = 'Required Skills:\n- React\n- TypeScript';
+    const ledger = buildJobRequirementLedger(jd, ['React', 'TypeScript', 'Terraform'], []);
+    const decisions = {
+      [requirementDecisionKey('React', 'REQUIRED')]: 'ACCEPTED' as const,
+      [requirementDecisionKey('TypeScript', 'REQUIRED')]: 'REJECTED' as const,
+      [requirementDecisionKey('Terraform', 'INFERRED')]: 'ACCEPTED' as const,
+    };
+    const analysis = {
+      companyName: 'Example',
+      roleTitle: 'Intern',
+      requiredSkills: ['React', 'TypeScript', 'Terraform'],
+      preferredSkills: [],
+      educationRequirements: [],
+      experienceRequirements: [],
+      responsibilities: [],
+      keywords: [],
+    };
+
+    const filtered = applyRequirementReviewsToJobAnalysis(analysis, ledger, decisions);
+    assert.deepEqual(filtered.requiredSkills, ['React']);
+    assert.equal(ledger.requirements.find((item) => item.text === 'Terraform')?.sourceStatus, 'UNVERIFIED');
+    assert.equal(ledger.requirements.find((item) => item.text === 'Terraform')?.category, 'INFERRED');
+    assert.equal(
+      ledger.requirements.filter((item) => {
+        const decision = decisions[requirementDecisionKey(item.text, item.category)];
+        return item.sourceStatus === 'VERIFIED' && item.category !== 'INFERRED' && decision === 'ACCEPTED';
+      }).length,
+      1,
+      'Only explicitly accepted, source-verified, non-inferred requirements may reach scoring'
+    );
+    assert.deepEqual(
+      analysis.requiredSkills,
+      ['React', 'TypeScript', 'Terraform'],
+      'Applying review decisions must not mutate the original Job Analyst result'
+    );
+  });
+
   await test('0.6 JD ledger recognizes expanded Required and Preferred section headings', () => {
     const jd = 'REQUIRED SKILLS & QUALIFICATIONS:\n- React\nPREFERRED SKILLS (NICE TO HAVE):\n- Docker';
     const ledger = buildJobRequirementLedger(jd, ['React'], ['Docker']);
