@@ -31,6 +31,7 @@ import { formatReportAsTxt, triggerTxtDownload } from '../utils/exportTxt.ts';
 import { triggerDocxDownload } from '../utils/exportDocx.ts';
 import { extractTextFromPdfFile } from '../utils/pdfParser.ts';
 import { buildDeterministicJudgeDemoReport } from '../utils/judgeDemoProof.ts';
+import type { RequirementReviewStatus } from '../utils/jobRequirementLedger.ts';
 
 interface AnalyzeViewProps {
   cvText: string;
@@ -140,6 +141,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   savedSuccessMessage,
 }) => {
   const [activeTab, setActiveTab] = useState<ResultTab>('fit_score');
+  const [requirementReviews, setRequirementReviews] = useState<Record<string, RequirementReviewStatus>>({});
   const [showWhyDifferentDemo, setShowWhyDifferentDemo] = useState<boolean>(true);
   const [expandedEvidenceIds, setExpandedEvidenceIds] = useState<Record<string, boolean>>({
     bullet_1: true,
@@ -823,6 +825,60 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               {plainSummary.explanationSentence}
             </p>
           </div>
+
+          {/* Job Description Evidence Ledger */}
+          {report.jobRequirementLedger && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold text-sm text-slate-900 dark:text-slate-100">Job Description Evidence Ledger</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Each proposed skill is checked against the original job-description text.
+                  </p>
+                </div>
+                <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                  {report.jobRequirementLedger.verifiedCount} source-verified · {report.jobRequirementLedger.unverifiedCount} unverified
+                </div>
+              </div>
+              {report.jobRequirementLedger.requirements.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400">No skill requirements were extracted for evidence review.</p>
+              ) : (
+                <div className="space-y-3">
+                  {report.jobRequirementLedger.requirements.map((item) => {
+                    const reviewKey = `${report.generatedAt}:${item.id}`;
+                    const review = requirementReviews[reviewKey] || 'PENDING';
+                    const verified = item.sourceStatus === 'VERIFIED';
+                    return (
+                      <div key={item.id} className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <strong className="text-sm text-slate-900 dark:text-slate-100">{item.text}</strong>
+                            <span className="text-[10px] uppercase tracking-wide rounded-full px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">{item.category}</span>
+                          </div>
+                          <span className={`text-[10px] font-semibold uppercase ${verified ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                            {verified ? `Source verified · line ${item.sourceLine}` : 'No exact source line'}
+                          </span>
+                        </div>
+                        {item.sourceExcerpt ? (
+                          <blockquote className="text-xs text-slate-600 dark:text-slate-300 border-l-2 border-emerald-400 pl-3">“{item.sourceExcerpt}”</blockquote>
+                        ) : (
+                          <p className="text-xs text-amber-700 dark:text-amber-400">The Job Analyst proposed this skill, but it could not be matched to an exact JD line. It is excluded from source-verified requirements.</p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400">Your review: {review}</span>
+                          <button type="button" disabled={!verified || item.category === 'INFERRED'} onClick={() => setRequirementReviews((current) => ({ ...current, [reviewKey]: 'ACCEPTED' }))} className="text-xs px-3 py-1.5 rounded-md border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 disabled:opacity-40">Accept</button>
+                          <button type="button" onClick={() => setRequirementReviews((current) => ({ ...current, [reviewKey]: 'REJECTED' }))} className="text-xs px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300">Reject</button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                Review choices are session-only in this first iteration. The existing fit score is not recalculated from these choices yet; source verification and candidate approval are shown separately.
+              </p>
+            </div>
+          )}
 
           {/* Action & Export Toolbar */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
