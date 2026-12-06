@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "feat/**"
+      - "feature/**"
       - "fix/**"
       - "hardening/**"
   pull_request:
