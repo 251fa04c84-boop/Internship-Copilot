@@ -31,6 +31,16 @@ export interface JobRequirementLedger {
   scoringReadyCount: number;
 }
 
+/** Accept only the three supported review states from untrusted request data. */
+export function sanitizeRequirementDecisions(value: unknown): Record<string, RequirementReviewStatus> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const allowed = new Set<unknown>(['PENDING', 'ACCEPTED', 'REJECTED']);
+  const entries = Object.entries(value as Record<string, unknown>).filter(
+    ([key, decision]) => key.length > 0 && key.length <= 512 && allowed.has(decision)
+  );
+  return Object.fromEntries(entries) as Record<string, RequirementReviewStatus>;
+}
+
 export function requirementDecisionKey(text: string, category: RequirementCategory): string {
   return `${category}:${normalizeRequirementText(text)}`;
 }
