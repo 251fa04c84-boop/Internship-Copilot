@@ -32,6 +32,7 @@ import {
   enforceDeterministicVerificationGate,
   validateCriticRuntime,
 } from './schemas.ts';
+import { buildJobRequirementLedger } from '../../src/utils/jobRequirementLedger.ts';
 
 export const DEFAULT_MODEL_NAME = 'gemini-4-hydrogen';
 export const MODEL_NAME = DEFAULT_MODEL_NAME;
@@ -545,10 +546,17 @@ Return exact verbatim supporting CV lines for every item. Automatically rewrite 
     };
   });
 
+  const jobRequirementLedger = buildJobRequirementLedger(
+    jobDescriptionText,
+    jobAnalysis.requiredSkills,
+    jobAnalysis.preferredSkills
+  );
+
   return {
     cvExtraction,
     jobAnalysis,
     fitScore,
+    jobRequirementLedger,
     initialBullets,
     initialCommunication,
     improvements,
