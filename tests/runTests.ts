@@ -667,6 +667,13 @@ async function runAllTests() {
     assert.deepEqual(applyRequirementReviewsToJobAnalysis(analysis, reorderedLedger, decisions).requiredSkills, ['TypeScript']);
   });
 
+  await test('0.6 JD ledger recognizes expanded Required and Preferred section headings', () => {
+    const jd = 'REQUIRED SKILLS & QUALIFICATIONS:\n- React\nPREFERRED SKILLS (NICE TO HAVE):\n- Docker';
+    const ledger = buildJobRequirementLedger(jd, ['React'], ['Docker']);
+    assert.equal(ledger.requirements[0].category, 'REQUIRED');
+    assert.equal(ledger.requirements[1].category, 'PREFERRED');
+  });
+
   // ============================================================================
   // GROUP 1: SAMPLE DATA & INPUT VALIDATION
   // ============================================================================
