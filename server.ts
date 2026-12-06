@@ -26,14 +26,23 @@ export interface AppConfigOptions {
 }
 
 export function resolveTrustProxyHops(options: AppConfigOptions = {}): number {
-  if (typeof options.trustProxyHops === 'number' && Number.isFinite(options.trustProxyHops)) {
-    const floored = Math.floor(options.trustProxyHops);
-    return floored > 0 ? floored : 0;
+  if (options.trustProxyHops !== undefined) {
+    if (
+      typeof options.trustProxyHops === 'number' &&
+      Number.isInteger(options.trustProxyHops) &&
+      Number.isSafeInteger(options.trustProxyHops) &&
+      options.trustProxyHops > 0
+    ) {
+      return options.trustProxyHops;
+    }
+    return 0;
   }
-  const rawEnv = (process.env.TRUST_PROXY_HOPS || '').trim();
-  if (!rawEnv) return 0;
-  const parsed = Number.parseInt(rawEnv, 10);
-  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+  const rawEnv = process.env.TRUST_PROXY_HOPS;
+  if (typeof rawEnv !== 'string') return 0;
+  const trimmed = rawEnv.trim();
+  if (!/^\d+$/.test(trimmed)) return 0;
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return 0;
   return parsed;
 }
 

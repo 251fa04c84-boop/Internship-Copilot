@@ -13,7 +13,9 @@ import {
   decomposeAndVerifyBulletClaims,
   findExactSourceSpan,
   findUnverifiedNumbersInText,
+  lineSupportsFactualToken,
   parseCVLines,
+  singularizeToken,
   validateAnalysisInputs,
   verifyCommunicationSentencesAgainstCV,
   verifyEmailSubjectAgainstCV,
@@ -3310,6 +3312,287 @@ async function runAllTests() {
     assert.ok(analyzeViewSource.includes('Step 1: Add CV'));
     assert.ok(analyzeViewSource.includes('Step 2: Add Job'));
     assert.ok(analyzeViewSource.includes('Step 3: Results'));
+  });
+
+  await test('15.1 [Priority 0 — Factual Token Boundary Matching] Rejects substring collisions ("art"/"departmental", "sql"/"nosql", "java"/"javascript", "react"/"reactive") while preserving singular/plural and technical tokens', () => {
+    // 1. Direct token-boundary assertions for all 4 adversarial substring collision pairs
+    assert.equal(
+      lineSupportsFactualToken(
+        'Processed 1,200+ citation entries during departmental project submissions with 94% automated resolution accuracy.',
+        'art'
+      ),
+      false,
+      '"art" must not match "departmental"'
+    );
+    assert.equal(
+      lineSupportsFactualToken('Designed NoSQL document storage and caching layers for session state.', 'sql'),
+      false,
+      '"sql" must not match "nosql"'
+    );
+    assert.equal(
+      lineSupportsFactualToken(
+        'Migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript.',
+        'java'
+      ),
+      false,
+      '"java" must not match "javascript"'
+    );
+    assert.equal(
+      lineSupportsFactualToken('Implemented reactive event-driven telemetry streams for sensor nodes.', 'react'),
+      false,
+      '"react" must not match "reactive"'
+    );
+
+    // 2. Technical tokens with punctuation (+, #, ., /) must match accurately without false prefix matches
+    assert.equal(lineSupportsFactualToken('Programmed firmware in C++ and Python.', 'c++'), true);
+    assert.equal(lineSupportsFactualToken('Programmed firmware in C++ and Python.', 'c'), false);
+    assert.equal(lineSupportsFactualToken('Programmed firmware in C++ and Python.', 'c#'), false);
+    assert.equal(lineSupportsFactualToken('Built backend services in C# and .NET.', 'c#'), true);
+    assert.equal(lineSupportsFactualToken('Built backend services in C# and .NET.', '.net'), true);
+    assert.equal(lineSupportsFactualToken('Engineered REST APIs with Node.js.', 'node.js'), true);
+
+    // 3. Legitimate singular/plural pairs must continue matching in both directions
+    const singularPluralPairs: Array<[string, string]> = [
+      ['component', 'components'],
+      ['endpoint', 'endpoints'],
+      ['entry', 'entries'],
+      ['query', 'queries'],
+      ['batch', 'batches'],
+      ['api', 'apis'],
+      ['dashboard', 'dashboards'],
+      ['pipeline', 'pipelines'],
+    ];
+    for (const [singular, plural] of singularPluralPairs) {
+      assert.equal(
+        singularizeToken(singular),
+        singularizeToken(plural),
+        `singularizeToken must unify "${singular}" and "${plural}"`
+      );
+      assert.equal(
+        lineSupportsFactualToken(`Built modular ${plural} for internal workflows.`, singular),
+        true,
+        `Line with plural "${plural}" must support singular "${singular}"`
+      );
+      assert.equal(
+        lineSupportsFactualToken(`Built a modular ${singular} for internal workflows.`, plural),
+        true,
+        `Line with singular "${singular}" must support plural "${plural}"`
+      );
+    }
+
+    // 4. End-to-end claim verifier rejection of substring-smuggled claims
+    const artLine =
+      'Processed 1,200+ citation entries during departmental project submissions with 94% automated resolution accuracy.';
+    const artAudit = decomposeAndVerifyBulletClaims(
+      'Processed 1,200+ art citation entries during departmental project submissions with 94% automated resolution accuracy.',
+      [artLine],
+      SAMPLE_CV_TEXT
+    );
+    assert.equal(artAudit.allVerified, false, 'Bullet smuggling "art" via "departmental" must be rejected');
+    assert.ok(artAudit.unsupportedClaimsFound.some((u) => u.toLowerCase().includes('art')));
+
+    const customNoSqlAndReactiveCv = `AARAV SHARMA
+B.Tech in Computer Science and Engineering (3rd Year)
+PROJECTS
+1. StreamFlow — Event Telemetry Engine
+- Designed NoSQL document storage and implemented reactive event streams across 12 worker nodes.
+- Migrated 14 legacy dashboard components from plain JavaScript to TypeScript.`;
+
+    const sqlAudit = decomposeAndVerifyBulletClaims(
+      'Designed SQL document storage across 12 worker nodes.',
+      ['Designed NoSQL document storage and implemented reactive event streams across 12 worker nodes.'],
+      customNoSqlAndReactiveCv
+    );
+    assert.equal(sqlAudit.allVerified, false, 'Bullet smuggling "SQL" via "NoSQL" must be rejected');
+
+    const reactAudit = decomposeAndVerifyBulletClaims(
+      'Implemented React event streams across 12 worker nodes.',
+      ['Designed NoSQL document storage and implemented reactive event streams across 12 worker nodes.'],
+      customNoSqlAndReactiveCv
+    );
+    assert.equal(reactAudit.allVerified, false, 'Bullet smuggling "React" via "reactive" must be rejected');
+
+    const javaAudit = decomposeAndVerifyBulletClaims(
+      'Migrated 14 legacy dashboard components from plain Java to TypeScript.',
+      ['Migrated 14 legacy dashboard components from plain JavaScript to TypeScript.'],
+      customNoSqlAndReactiveCv
+    );
+    assert.equal(javaAudit.allVerified, false, 'Bullet smuggling "Java" via "JavaScript" must be rejected');
+
+    // 5. Honest claims including legitimate singular/plural paraphrase remain VERIFIED
+    const honestParaphraseAudit = decomposeAndVerifyBulletClaims(
+      'Migrated 14 legacy dashboard component modules from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop error cases.',
+      [
+        'Migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.',
+      ],
+      SAMPLE_CV_TEXT
+    );
+    // Note: "component" matches "components" and "error" matches "errors"; verify direct singular/plural paraphrase without extra nouns
+    const honestPluralSingularAudit = decomposeAndVerifyBulletClaims(
+      'Migrated 14 legacy dashboard component from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop error.',
+      [
+        'Migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.',
+      ],
+      SAMPLE_CV_TEXT
+    );
+    assert.equal(
+      honestPluralSingularAudit.allVerified,
+      true,
+      'Honest claim with singular/plural variations ("component" vs "components", "error" vs "errors") must remain VERIFIED'
+    );
+    assert.equal(honestParaphraseAudit.allVerified, false, 'Unverified extra nouns ("modules", "cases") must still be rejected');
+  });
+
+  await test('15.2 [Priority 1 — Trust Proxy Hop Validation] resolveTrustProxyHops() rejects malformed strings, decimals, and negative values while preserving safe default 0', () => {
+    const prevEnv = process.env.TRUST_PROXY_HOPS;
+    try {
+      const malformedEnvValues = [
+        '1abc',
+        '1.5',
+        '-1',
+        '-99',
+        '+1',
+        '0x1',
+        '1e2',
+        'true',
+        'yes',
+        'invalid',
+        '1 2',
+        'NaN',
+        'Infinity',
+        '',
+        '   ',
+        '0',
+      ];
+      for (const badVal of malformedEnvValues) {
+        process.env.TRUST_PROXY_HOPS = badVal;
+        assert.equal(
+          resolveTrustProxyHops({}),
+          0,
+          `Malformed or zero TRUST_PROXY_HOPS="${badVal}" must resolve to safe default 0`
+        );
+      }
+
+      // Valid positive integer env values
+      process.env.TRUST_PROXY_HOPS = '1';
+      assert.equal(resolveTrustProxyHops({}), 1);
+      process.env.TRUST_PROXY_HOPS = '2';
+      assert.equal(resolveTrustProxyHops({}), 2);
+
+      // Malformed numeric option values must fail closed to 0 even when env var is '2'
+      assert.equal(resolveTrustProxyHops({ trustProxyHops: 1.5 }), 0, 'Decimal option 1.5 must resolve to 0');
+      assert.equal(resolveTrustProxyHops({ trustProxyHops: -1 }), 0, 'Negative option -1 must resolve to 0');
+      assert.equal(resolveTrustProxyHops({ trustProxyHops: Number.NaN }), 0, 'NaN option must resolve to 0');
+      assert.equal(
+        resolveTrustProxyHops({ trustProxyHops: Number.POSITIVE_INFINITY }),
+        0,
+        'Infinity option must resolve to 0'
+      );
+      assert.equal(resolveTrustProxyHops({ trustProxyHops: 0 }), 0);
+      assert.equal(resolveTrustProxyHops({ trustProxyHops: 1 }), 1);
+      assert.equal(resolveTrustProxyHops({ trustProxyHops: 3 }), 3);
+    } finally {
+      if (prevEnv === undefined) {
+        delete process.env.TRUST_PROXY_HOPS;
+      } else {
+        process.env.TRUST_PROXY_HOPS = prevEnv;
+      }
+    }
+  });
+
+  await test('15.3 [Priority 2 — Cross-Project Numeric Isolation With Identical Metric Subjects] Rejects cross-project metric borrowing even when two projects share the exact same metric subject words', () => {
+    const identicalSubjectMultiProjectCv = `AARAV SHARMA
+B.Tech in Computer Science and Engineering (3rd Year)
+Indian Institute of Information Technology, Pune
+
+EDUCATION
+- B.Tech in Computer Science and Engineering, IIIT Pune (2023 – 2027 Expected) | CGPA: 8.74 / 10.0
+
+TECHNICAL SKILLS
+- Languages & Backend: TypeScript, Python, Node.js, Express, FastAPI, PostgreSQL, Pytest
+
+PROJECTS
+1. AlphaService — Order Routing API (Node.js, Express, PostgreSQL, Pytest)
+- Engineered REST API endpoints with Express and PostgreSQL, reducing average query latency from 420ms to 145ms.
+- Created modular pytest unit tests covering 28 API edge cases.
+
+2. BetaPortal — Inventory Analytics Portal (Python, FastAPI, PostgreSQL, Pytest)
+- Built inventory reporting views with FastAPI and PostgreSQL, reducing average query latency from 310ms to 95ms.
+- Created modular pytest unit tests covering 16 API edge cases.`;
+
+    const alphaLine1 =
+      'Engineered REST API endpoints with Express and PostgreSQL, reducing average query latency from 420ms to 145ms.';
+    const alphaLine2 = 'Created modular pytest unit tests covering 28 API edge cases.';
+    const betaLine1 =
+      'Built inventory reporting views with FastAPI and PostgreSQL, reducing average query latency from 310ms to 95ms.';
+    const betaLine2 = 'Created modular pytest unit tests covering 16 API edge cases.';
+
+    // 1. Honest claims for each project pass verification
+    const honestAlpha = decomposeAndVerifyBulletClaims(alphaLine1, [alphaLine1], identicalSubjectMultiProjectCv);
+    assert.equal(honestAlpha.allVerified, true);
+    assert.equal(honestAlpha.status, 'VERIFIED');
+
+    const honestBeta = decomposeAndVerifyBulletClaims(betaLine1, [betaLine1], identicalSubjectMultiProjectCv);
+    assert.equal(honestBeta.allVerified, true);
+    assert.equal(honestBeta.status, 'VERIFIED');
+
+    // 2. BetaPortal bullet borrowing AlphaService's "420ms to 145ms" (same subject "reducing average query latency") while citing BetaPortal line
+    const borrowedLatencySingleLine = decomposeAndVerifyBulletClaims(
+      'Built inventory reporting views with FastAPI and PostgreSQL, reducing average query latency from 420ms to 145ms.',
+      [betaLine1],
+      identicalSubjectMultiProjectCv
+    );
+    assert.equal(
+      borrowedLatencySingleLine.allVerified,
+      false,
+      'Must reject AlphaService latency numbers (420ms->145ms) on a BetaPortal bullet even when metric subject ("reducing average query latency") is identical'
+    );
+    assert.ok(
+      borrowedLatencySingleLine.unsupportedClaimsFound.some((u) => u.includes('420ms') || u.includes('145ms'))
+    );
+
+    // 3. BetaPortal bullet borrowing AlphaService's "420ms to 145ms" while citing BOTH BetaPortal and AlphaService lines to attempt a cross-project splice
+    const borrowedLatencyBothLines = decomposeAndVerifyBulletClaims(
+      'Built inventory reporting views with FastAPI and PostgreSQL, reducing average query latency from 420ms to 145ms.',
+      [betaLine1, alphaLine1],
+      identicalSubjectMultiProjectCv
+    );
+    assert.equal(
+      borrowedLatencyBothLines.allVerified,
+      false,
+      'Must reject cross-project splice even when both projects are cited in claimedSupportingLines'
+    );
+    assert.ok(
+      borrowedLatencyBothLines.unsupportedClaimsFound.some((u) =>
+        u.toLowerCase().includes('cross-entity') || u.toLowerCase().includes('cross-section')
+      )
+    );
+
+    // 4. BetaPortal bullet borrowing AlphaService's "28 API edge cases" (identical wording except 28 vs 16)
+    const borrowedEdgeCases = decomposeAndVerifyBulletClaims(
+      'Built inventory reporting views with FastAPI and PostgreSQL and created modular pytest unit tests covering 28 API edge cases.',
+      [betaLine1, betaLine2],
+      identicalSubjectMultiProjectCv
+    );
+    assert.equal(
+      borrowedEdgeCases.allVerified,
+      false,
+      'Must reject AlphaService 28 API edge cases when bound to BetaPortal (which has 16 API edge cases)'
+    );
+    assert.ok(borrowedEdgeCases.unsupportedClaimsFound.some((u) => u.includes('28')));
+
+    // 5. Communication sentence naming BetaPortal but borrowing AlphaService's 420ms->145ms query latency
+    const commSpliceAudit = verifyCommunicationSentencesAgainstCV({
+      text: 'For BetaPortal, I built inventory reporting views with FastAPI and PostgreSQL, reducing average query latency from 420ms to 145ms.',
+      originalCvText: identicalSubjectMultiProjectCv,
+      companyName: 'Veridian Cloud Systems India',
+      roleTitle: 'Software Engineering Intern',
+    });
+    assert.equal(
+      commSpliceAudit.allVerified,
+      false,
+      'Communication verifier must reject cross-project identical-subject metric borrowing for named project BetaPortal'
+    );
   });
 
   // Optional Live Gemini Test (only runs when RUN_LIVE_GEMINI_TEST=true and live key exists)
