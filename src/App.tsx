@@ -112,7 +112,7 @@ export default function App() {
     }
   };
 
-  const handleRunAnalysis = async () => {
+  const handleRunAnalysis = async (requirementDecisions: Record<string, 'PENDING' | 'ACCEPTED' | 'REJECTED'> = {}) => {
     setIsRunning(true);
     setIsServerWaking(false);
     setAnalysisError(null);
@@ -140,6 +140,7 @@ export default function App() {
           cvText,
           jobDescriptionText,
           tone: communicationTone,
+          requirementDecisions,
         }),
       });
 
