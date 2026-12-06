@@ -1,3 +1,5 @@
+import type { JobAnalysisResult } from '../types/internpilot.ts';
+
 /**
  * Evidence ledger for requirements extracted from a job description.
  *
@@ -127,4 +129,32 @@ export function isRequirementEligibleForScoring(requirement: JobRequirementEvide
   return requirement.sourceStatus === 'VERIFIED'
     && requirement.category !== 'INFERRED'
     && requirement.reviewStatus === 'ACCEPTED';
+}
+
+
+/**
+ * Produces the job-analysis view permitted to influence scoring.
+ * Pending, rejected, inferred, and source-unverified items are excluded.
+ * This is a pure helper; callers must invoke it after collecting candidate decisions.
+ */
+export function applyRequirementReviewsToJobAnalysis(
+  jobAnalysis: JobAnalysisResult,
+  ledger: JobRequirementLedger,
+  decisions: Record<string, RequirementReviewStatus>
+): JobAnalysisResult {
+  const accepted = ledger.requirements
+    .map((item) => reviewJobRequirement(item, decisions[item.id] ?? item.reviewStatus))
+    .filter(isRequirementEligibleForScoring);
+  const acceptedRequired = new Set(
+    accepted.filter((item) => item.category === 'REQUIRED').map((item) => normalizeRequirementText(item.text))
+  );
+  const acceptedPreferred = new Set(
+    accepted.filter((item) => item.category === 'PREFERRED').map((item) => normalizeRequirementText(item.text))
+  );
+
+  return {
+    ...jobAnalysis,
+    requiredSkills: jobAnalysis.requiredSkills.filter((skill) => acceptedRequired.has(normalizeRequirementText(skill))),
+    preferredSkills: jobAnalysis.preferredSkills.filter((skill) => acceptedPreferred.has(normalizeRequirementText(skill))),
+  };
 }
