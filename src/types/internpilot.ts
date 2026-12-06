@@ -1,3 +1,5 @@
+import type { JobRequirementLedger } from '../utils/jobRequirementLedger.ts';
+
 export type SkillEvidenceTier =
   | 'EMPLOYMENT_EVIDENCE'
   | 'PROJECT_EVIDENCE'
@@ -258,6 +260,8 @@ export type CommunicationTone = 'Professional' | 'Technical' | 'Friendly';
 export interface FullAnalysisReport {
   cvExtraction: CVExtractionResult;
   jobAnalysis: JobAnalysisResult;
+  /** Source-verified JD requirement ledger; candidate review remains pending until UI confirmation. */
+  jobRequirementLedger?: JobRequirementLedger;
   fitScore: FitScoreResult;
   initialBullets: TailoredBulletDraft[];
   initialCommunication: CommunicationDraft;
