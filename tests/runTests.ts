@@ -29,7 +29,7 @@ import {
   resetCorruptedTrackerStorage,
   updateTrackedApplicationStatus,
 } from '../src/utils/trackerStorage.ts';
-import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, isRequirementEligibleForScoring, reviewJobRequirement } from '../src/utils/jobRequirementLedger.ts';
+import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, isRequirementEligibleForScoring, requirementDecisionKey, reviewJobRequirement } from '../src/utils/jobRequirementLedger.ts';
 import {
   computeDeterministicFitScore,
   enforceDeterministicVerificationGate,
@@ -647,6 +647,24 @@ async function runAllTests() {
     assert.deepEqual(filtered.requiredSkills, ['React']);
     assert.deepEqual(filtered.preferredSkills, ['Docker']);
     assert.deepEqual(jobAnalysis.requiredSkills, ['React', 'TypeScript', 'Kubernetes'], 'Input must remain unchanged');
+  });
+
+  await test('0.5 Requirement decisions use stable text/category keys rather than generated ledger IDs', () => {
+    const jd = 'Required Skills:\n- React\n- TypeScript';
+    const ledger = buildJobRequirementLedger(jd, ['React', 'TypeScript'], []);
+    const decisions = {
+      [requirementDecisionKey('TypeScript', 'REQUIRED')]: 'ACCEPTED' as const,
+    };
+    const reorderedLedger = {
+      ...ledger,
+      requirements: [...ledger.requirements].reverse(),
+    };
+    const analysis = {
+      companyName: 'Example', roleTitle: 'Intern',
+      requiredSkills: ['React', 'TypeScript'], preferredSkills: [],
+      educationRequirements: [], experienceRequirements: [], responsibilities: [], keywords: [],
+    };
+    assert.deepEqual(applyRequirementReviewsToJobAnalysis(analysis, reorderedLedger, decisions).requiredSkills, ['TypeScript']);
   });
 
   // ============================================================================
