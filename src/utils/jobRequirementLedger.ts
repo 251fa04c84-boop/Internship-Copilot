@@ -47,10 +47,10 @@ function includesAsPhrase(line: string, requirement: string): boolean {
 
 function sectionForLine(line: string, current: RequirementCategory): RequirementCategory {
   const heading = line.trim().replace(/^[-*•#\s]+/, '').replace(/[:\s]+$/, '').toLowerCase();
-  if (/^(required skills(?:\s*(?:&|and)\s*qualifications?)?|requirements|qualifications|required qualifications|must have|minimum qualifications)(?:\s*\\([^)]*\\))?$/.test(heading)) {
+  if (/^(required skills(?:\s*(?:&|and)\s*qualifications?)?|requirements|qualifications|required qualifications|must have|minimum qualifications)(?:\s*\([^)]*\))?$/.test(heading)) {
     return 'REQUIRED';
   }
-  if (/^(preferred skills|preferred qualifications|nice to have|bonus|good to have)(?:\s*\\([^)]*\\))?$/.test(heading)) {
+  if (/^(preferred skills|preferred qualifications|nice to have|bonus|good to have)(?:\s*\([^)]*\))?$/.test(heading)) {
     return 'PREFERRED';
   }
   return current;
