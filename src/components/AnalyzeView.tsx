@@ -833,11 +833,11 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                 <div>
                   <h3 className="font-semibold text-sm text-slate-900 dark:text-slate-100">Job Description Evidence Ledger</h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Each proposed skill is checked against the original job-description text.
+                    Each proposed skill is checked against the original job-description text. Unreviewed requirements are excluded from scoring; accept source-backed items below and recalculate to apply them.
                   </p>
                 </div>
                 <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                  {report.jobRequirementLedger.verifiedCount} source-verified · {report.jobRequirementLedger.unverifiedCount} unverified
+                  {report.jobRequirementLedger.verifiedCount} source-verified · {report.jobRequirementLedger.unverifiedCount} unverified · {report.jobRequirementLedger.scoringReadyCount} approved for scoring
                 </div>
               </div>
               {report.jobRequirementLedger.requirements.length === 0 ? (
