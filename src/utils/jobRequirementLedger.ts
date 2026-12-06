@@ -31,6 +31,10 @@ export interface JobRequirementLedger {
   scoringReadyCount: number;
 }
 
+export function requirementDecisionKey(text: string, category: RequirementCategory): string {
+  return `${category}:${normalizeRequirementText(text)}`;
+}
+
 function normalizeRequirementText(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
@@ -143,7 +147,7 @@ export function applyRequirementReviewsToJobAnalysis(
   decisions: Record<string, RequirementReviewStatus>
 ): JobAnalysisResult {
   const accepted = ledger.requirements
-    .map((item) => reviewJobRequirement(item, decisions[item.id] ?? item.reviewStatus))
+    .map((item) => reviewJobRequirement(item, decisions[requirementDecisionKey(item.text, item.category)] ?? decisions[item.id] ?? item.reviewStatus))
     .filter(isRequirementEligibleForScoring);
   const acceptedRequired = new Set(
     accepted.filter((item) => item.category === 'REQUIRED').map((item) => normalizeRequirementText(item.text))
