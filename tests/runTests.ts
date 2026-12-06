@@ -587,7 +587,7 @@ async function runAllTests() {
   console.log('==============================================================================\n');
 
   await test('0.1 Job requirement ledger verifies exact JD source lines and records deterministic offsets', () => {
-    const jd = 'Role: Backend Intern\\nRequired Skills:\\n- TypeScript and Node.js\\nPreferred Skills:\\n- Docker';
+    const jd = 'Role: Backend Intern\nRequired Skills:\n- TypeScript and Node.js\nPreferred Skills:\n- Docker';
     const ledger = buildJobRequirementLedger(jd, ['TypeScript', 'Node.js', 'Kubernetes'], ['Docker']);
     assert.equal(ledger.requirements.length, 4);
     assert.equal(ledger.verifiedCount, 3);
@@ -616,7 +616,7 @@ async function runAllTests() {
   });
 
   await test('0.3 Only source-verified explicit requirements accepted by the candidate become scoring eligible', () => {
-    const jd = 'Required Skills:\\n- React\\nPreferred Skills:\\n- SQL';
+    const jd = 'Required Skills:\n- React\nPreferred Skills:\n- SQL';
     const ledger = buildJobRequirementLedger(jd, ['React'], ['SQL']);
     const required = reviewJobRequirement(ledger.requirements[0], 'ACCEPTED');
     const preferred = reviewJobRequirement(ledger.requirements[1], 'REJECTED');
@@ -626,7 +626,7 @@ async function runAllTests() {
   });
 
   await test('0.4 Candidate decisions fail closed when filtering job requirements for scoring', () => {
-    const jd = 'Required Skills:\\n- React\\n- TypeScript\\nPreferred Skills:\\n- Docker';
+    const jd = 'Required Skills:\n- React\n- TypeScript\nPreferred Skills:\n- Docker';
     const ledger = buildJobRequirementLedger(jd, ['React', 'TypeScript', 'Kubernetes'], ['Docker']);
     const jobAnalysis = {
       companyName: 'Example',
