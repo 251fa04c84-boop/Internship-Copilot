@@ -1554,6 +1554,29 @@ async function runAllTests() {
     }
   });
 
+  await test('9.0 Explicitly empty reviewed skill arrays do not fall back to unreviewed JD extraction', () => {
+    const score = computeDeterministicFitScore({
+      originalCvText: SAMPLE_CV_TEXT,
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+      jobAnalysis: {
+        companyName: 'Veridian',
+        roleTitle: 'Software Engineering Intern',
+        requiredSkills: [],
+        preferredSkills: [],
+        educationRequirements: [],
+        experienceRequirements: [],
+        responsibilities: [],
+        keywords: [],
+      },
+    });
+
+    assert.equal(score.scoreBreakdown.requiredSkillsScore, 0);
+    assert.equal(score.scoreBreakdown.preferredSkillsScore, 0);
+    assert.deepEqual(score.matchedSkills, []);
+    assert.deepEqual(score.partiallyMatchedSkills, []);
+    assert.deepEqual(score.missingSkills, []);
+  });
+
   await test('9.1 Candidate requirement approvals flow through the full pipeline and change deterministic skill scoring', async () => {
     const baseline = await runInternPilotPipeline({
       cvText: SAMPLE_CV_TEXT,
