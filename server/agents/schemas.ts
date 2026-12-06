@@ -636,11 +636,11 @@ export function computeDeterministicFitScore(params: {
   // Extract required and preferred skills from jobAnalysis OR deterministically from jobDescriptionText
   const fallbackFromJd = extractSkillsDeterministicallyFromJD(trimmedJd);
   const rawRequired =
-    jobAnalysis && Array.isArray(jobAnalysis.requiredSkills) && jobAnalysis.requiredSkills.length > 0
+    jobAnalysis && Array.isArray(jobAnalysis.requiredSkills)
       ? jobAnalysis.requiredSkills
       : fallbackFromJd.requiredSkills;
   const rawPreferred =
-    jobAnalysis && Array.isArray(jobAnalysis.preferredSkills) && jobAnalysis.preferredSkills.length > 0
+    jobAnalysis && Array.isArray(jobAnalysis.preferredSkills)
       ? jobAnalysis.preferredSkills
       : fallbackFromJd.preferredSkills;
 
