@@ -833,7 +833,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                 <div>
                   <h3 className="font-semibold text-sm text-slate-900 dark:text-slate-100">Job Description Evidence Ledger</h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Each proposed skill is checked against the original job-description text. Unreviewed requirements are excluded from scoring; accept source-backed items below and recalculate to apply them.
+                    Each proposed skill is checked against the original job-description text. Only accepted, source-verified skills enter the required/preferred skill components; project/experience and education dimensions are scored separately.
                   </p>
                 </div>
                 <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
@@ -875,7 +875,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                 </div>
               )}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 pt-4">
-                <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Only accepted, source-verified requirements are included in the next fit-score calculation. Unreviewed items remain excluded.</p>
+                <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Only accepted, source-verified skills affect the required/preferred skill components. Project/experience and education components remain separately scored.</p>
                 <button type="button" disabled={isRunning || report.jobRequirementLedger.requirements.length === 0} onClick={() => onRunAnalysis(requirementReviews)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50">Recalculate using my reviews</button>
               </div>
             </div>
