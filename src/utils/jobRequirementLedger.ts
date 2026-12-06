@@ -1,0 +1,130 @@
+/**
+ * Evidence ledger for requirements extracted from a job description.
+ *
+ * Model-proposed requirements are never trusted on their own: each item must
+ * match an exact source line in the original JD. Only source-verified,
+ * explicitly stated, candidate-accepted requirements are eligible for scoring.
+ */
+
+export type RequirementCategory = 'REQUIRED' | 'PREFERRED' | 'INFERRED';
+export type RequirementSourceStatus = 'VERIFIED' | 'UNVERIFIED';
+export type RequirementReviewStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
+
+export interface JobRequirementEvidence {
+  id: string;
+  text: string;
+  category: RequirementCategory;
+  sourceStatus: RequirementSourceStatus;
+  reviewStatus: RequirementReviewStatus;
+  sourceExcerpt: string | null;
+  sourceStart: number | null;
+  sourceEnd: number | null;
+  sourceLine: number | null;
+}
+
+export interface JobRequirementLedger {
+  requirements: JobRequirementEvidence[];
+  verifiedCount: number;
+  unverifiedCount: number;
+  scoringReadyCount: number;
+}
+
+function normalizeRequirementText(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function includesAsPhrase(line: string, requirement: string): boolean {
+  const normalizedLine = ` ${normalizeRequirementText(line)} `;
+  const normalizedRequirement = normalizeRequirementText(requirement);
+  return Boolean(normalizedRequirement) && normalizedLine.includes(` ${normalizedRequirement} `);
+}
+
+function sectionForLine(line: string, current: RequirementCategory): RequirementCategory {
+  const heading = line.trim().replace(/^[-*•#\s]+/, '').replace(/[:\s]+$/, '').toLowerCase();
+  if (/^(required skills|requirements|qualifications|required qualifications|must have|minimum qualifications)$/.test(heading)) {
+    return 'REQUIRED';
+  }
+  if (/^(preferred skills|preferred qualifications|nice to have|bonus|good to have)$/.test(heading)) {
+    return 'PREFERRED';
+  }
+  return current;
+}
+
+function findSource(jd: string, requirement: string): { excerpt: string; start: number; end: number; line: number; category: RequirementCategory } | null {
+  let offset = 0;
+  let lineNumber = 0;
+  let section: RequirementCategory = 'INFERRED';
+  for (const line of jd.split(/\r?\n/)) {
+    lineNumber += 1;
+    const detected = sectionForLine(line, section);
+    if (detected !== section) section = detected;
+    const start = offset;
+    const end = start + line.length;
+    if (line.trim() && includesAsPhrase(line, requirement)) {
+      return { excerpt: line, start, end, line: lineNumber, category: section };
+    }
+    offset = end + (jd.slice(end, end + 2) === '\r\n' ? 2 : 1);
+  }
+  return null;
+}
+
+/**
+ * Reconciles Job Analyst skill proposals against exact JD lines.
+ * Missing quotes remain visible as UNVERIFIED but cannot enter scoring.
+ */
+export function buildJobRequirementLedger(
+  jobDescriptionText: string,
+  requiredSkills: string[],
+  preferredSkills: string[]
+): JobRequirementLedger {
+  const proposals = [
+    ...requiredSkills.map((text) => ({ text, proposedCategory: 'REQUIRED' as const })),
+    ...preferredSkills.map((text) => ({ text, proposedCategory: 'PREFERRED' as const })),
+  ];
+  const seen = new Set<string>();
+  const requirements: JobRequirementEvidence[] = [];
+
+  for (const proposal of proposals) {
+    const text = typeof proposal.text === 'string' ? proposal.text.trim() : '';
+    const key = `${proposal.proposedCategory}:${normalizeRequirementText(text)}`;
+    if (!text || seen.has(key)) continue;
+    seen.add(key);
+    const source = findSource(jobDescriptionText, text);
+    const category: RequirementCategory = source
+      ? source.category === 'INFERRED' ? 'INFERRED' : source.category
+      : 'INFERRED';
+    requirements.push({
+      id: `req-${requirements.length + 1}`,
+      text,
+      category,
+      sourceStatus: source ? 'VERIFIED' : 'UNVERIFIED',
+      reviewStatus: 'PENDING',
+      sourceExcerpt: source?.excerpt ?? null,
+      sourceStart: source?.start ?? null,
+      sourceEnd: source?.end ?? null,
+      sourceLine: source?.line ?? null,
+    });
+  }
+
+  const verifiedCount = requirements.filter((item) => item.sourceStatus === 'VERIFIED').length;
+  const unverifiedCount = requirements.length - verifiedCount;
+  const scoringReadyCount = requirements.filter(
+    (item) => item.sourceStatus === 'VERIFIED' && item.category !== 'INFERRED' && item.reviewStatus === 'ACCEPTED'
+  ).length;
+
+  return { requirements, verifiedCount, unverifiedCount, scoringReadyCount };
+}
+
+/** Candidate review is explicit; rejected or inferred requirements never qualify for scoring. */
+export function reviewJobRequirement(
+  requirement: JobRequirementEvidence,
+  decision: RequirementReviewStatus
+): JobRequirementEvidence {
+  return { ...requirement, reviewStatus: decision };
+}
+
+export function isRequirementEligibleForScoring(requirement: JobRequirementEvidence): boolean {
+  return requirement.sourceStatus === 'VERIFIED'
+    && requirement.category !== 'INFERRED'
+    && requirement.reviewStatus === 'ACCEPTED';
+}
