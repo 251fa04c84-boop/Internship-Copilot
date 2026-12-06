@@ -29,7 +29,7 @@ import {
   resetCorruptedTrackerStorage,
   updateTrackedApplicationStatus,
 } from '../src/utils/trackerStorage.ts';
-import { buildJobRequirementLedger, isRequirementEligibleForScoring, reviewJobRequirement } from '../src/utils/jobRequirementLedger.ts';
+import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, isRequirementEligibleForScoring, reviewJobRequirement } from '../src/utils/jobRequirementLedger.ts';
 import {
   computeDeterministicFitScore,
   enforceDeterministicVerificationGate,
@@ -623,6 +623,30 @@ async function runAllTests() {
     assert.equal(isRequirementEligibleForScoring(required), true);
     assert.equal(isRequirementEligibleForScoring(preferred), false);
     assert.equal(isRequirementEligibleForScoring(ledger.requirements[0]), false);
+  });
+
+  await test('0.4 Candidate decisions fail closed when filtering job requirements for scoring', () => {
+    const jd = 'Required Skills:\\n- React\\n- TypeScript\\nPreferred Skills:\\n- Docker';
+    const ledger = buildJobRequirementLedger(jd, ['React', 'TypeScript', 'Kubernetes'], ['Docker']);
+    const jobAnalysis = {
+      companyName: 'Example',
+      roleTitle: 'Intern',
+      requiredSkills: ['React', 'TypeScript', 'Kubernetes'],
+      preferredSkills: ['Docker'],
+      educationRequirements: [],
+      experienceRequirements: [],
+      responsibilities: [],
+      keywords: [],
+    };
+    const filtered = applyRequirementReviewsToJobAnalysis(jobAnalysis, ledger, {
+      'req-1': 'ACCEPTED',
+      'req-2': 'PENDING',
+      'req-3': 'ACCEPTED',
+      'req-4': 'ACCEPTED',
+    });
+    assert.deepEqual(filtered.requiredSkills, ['React']);
+    assert.deepEqual(filtered.preferredSkills, ['Docker']);
+    assert.deepEqual(jobAnalysis.requiredSkills, ['React', 'TypeScript', 'Kubernetes'], 'Input must remain unchanged');
   });
 
   // ============================================================================
