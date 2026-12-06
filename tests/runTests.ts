@@ -603,12 +603,13 @@ async function runAllTests() {
   });
 
   await test('0.2 JD ledger fails closed on fabricated or altered requirement quotes and excludes inferred requirements', () => {
-    const jd = 'Qualifications:\\n- Python experience required\\nNice to Have:\\n- Docker';
+    const jd = 'Python experience required';
     const ledger = buildJobRequirementLedger(jd, ['Python', 'Kubernetes'], ['Docker']);
     const fabricated = ledger.requirements.find((item) => item.text === 'Kubernetes')!;
     const inferred = ledger.requirements.find((item) => item.text === 'Python')!;
     assert.equal(fabricated.sourceExcerpt, null);
     assert.equal(fabricated.sourceStatus, 'UNVERIFIED');
+    assert.equal(inferred.sourceStatus, 'VERIFIED');
     assert.equal(inferred.category, 'INFERRED');
     assert.equal(isRequirementEligibleForScoring(reviewJobRequirement(inferred, 'ACCEPTED')), false);
     assert.equal(isRequirementEligibleForScoring(reviewJobRequirement(fabricated, 'ACCEPTED')), false);
