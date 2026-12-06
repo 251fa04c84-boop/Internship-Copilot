@@ -1497,6 +1497,58 @@ async function runAllTests() {
     }
   });
 
+  await test('9.1 Candidate requirement approvals flow through the full pipeline and change deterministic skill scoring', async () => {
+    const baseline = await runInternPilotPipeline({
+      cvText: SAMPLE_CV_TEXT,
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+      generator: createDeterministicMockGenerator(),
+    });
+
+    assert.equal(baseline.jobRequirementLedger.scoringReadyCount, 0);
+    assert.deepEqual(baseline.jobAnalysis.requiredSkills, [], 'Pending requirements must not reach the Fit Scorer');
+    assert.deepEqual(baseline.jobAnalysis.preferredSkills, [], 'Pending preferred requirements must not reach the Fit Scorer');
+    assert.equal(
+      baseline.fitScore.scoreBreakdown.requiredSkillsScore,
+      0,
+      'No candidate-approved requirements must award no required-skill points'
+    );
+
+    const acceptedTypeScriptKey = requirementDecisionKey('TypeScript', 'REQUIRED');
+    const reviewed = await runInternPilotPipeline({
+      cvText: SAMPLE_CV_TEXT,
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+      generator: createDeterministicMockGenerator(),
+      requirementDecisions: { [acceptedTypeScriptKey]: 'ACCEPTED' },
+    });
+
+    const acceptedRequirement = reviewed.jobRequirementLedger.requirements.find(
+      (item) => item.text === 'TypeScript' && item.category === 'REQUIRED'
+    );
+    assert.ok(acceptedRequirement, 'TypeScript must be present as an extracted required requirement');
+    assert.equal(acceptedRequirement?.reviewStatus, 'ACCEPTED');
+    assert.equal(reviewed.jobRequirementLedger.scoringReadyCount, 1);
+    assert.deepEqual(reviewed.jobAnalysis.requiredSkills, ['TypeScript']);
+    assert.deepEqual(reviewed.jobAnalysis.preferredSkills, []);
+    assert.ok(
+      reviewed.fitScore.scoreBreakdown.requiredSkillsScore > baseline.fitScore.scoreBreakdown.requiredSkillsScore,
+      'Accepting source-backed TypeScript evidence must increase the deterministic required-skill score'
+    );
+    assert.ok(
+      reviewed.fitScore.matchedSkills.some((skill) => skill.skill === 'TypeScript'),
+      'Accepted TypeScript must be scored against the candidate CV evidence'
+    );
+    assert.equal(
+      reviewed.fitScore.scoreBreakdown.projectsAndExperienceScore,
+      baseline.fitScore.scoreBreakdown.projectsAndExperienceScore,
+      'Requirement approval must not alter the separately scored projects/experience component'
+    );
+    assert.equal(
+      reviewed.fitScore.scoreBreakdown.educationAndFoundationsScore,
+      baseline.fitScore.scoreBreakdown.educationAndFoundationsScore,
+      'Requirement approval must not alter the separately scored education component'
+    );
+  });
+
   await test('9.2 Export quality omits REMOVED unverified claims and 12-point Judge Demonstration Proof executes deterministically', () => {
     const judgeReport = buildDeterministicJudgeDemoReport();
     assert.equal(judgeReport.timeline.length, 9);
