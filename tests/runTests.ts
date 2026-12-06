@@ -29,7 +29,7 @@ import {
   resetCorruptedTrackerStorage,
   updateTrackedApplicationStatus,
 } from '../src/utils/trackerStorage.ts';
-import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, isRequirementEligibleForScoring, requirementDecisionKey, reviewJobRequirement } from '../src/utils/jobRequirementLedger.ts';
+import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, isRequirementEligibleForScoring, requirementDecisionKey, reviewJobRequirement, sanitizeRequirementDecisions } from '../src/utils/jobRequirementLedger.ts';
 import {
   computeDeterministicFitScore,
   enforceDeterministicVerificationGate,
@@ -702,6 +702,25 @@ async function runAllTests() {
       analysis.requiredSkills,
       ['React', 'TypeScript', 'Terraform'],
       'Applying review decisions must not mutate the original Job Analyst result'
+    );
+  });
+
+  await test('0.8 Untrusted requirement decisions accept only bounded keys and supported review states', () => {
+    assert.deepEqual(sanitizeRequirementDecisions(null), {});
+    assert.deepEqual(sanitizeRequirementDecisions(['ACCEPTED']), {});
+    assert.deepEqual(
+      sanitizeRequirementDecisions({
+        'REQUIRED:react': 'ACCEPTED',
+        'PREFERRED:docker': 'REJECTED',
+        'REQUIRED:python': 'APPROVED',
+        'REQUIRED:java': 1,
+        '': 'ACCEPTED',
+        ['x'.repeat(513)]: 'ACCEPTED',
+      }),
+      {
+        'REQUIRED:react': 'ACCEPTED',
+        'PREFERRED:docker': 'REJECTED',
+      }
     );
   });
 
