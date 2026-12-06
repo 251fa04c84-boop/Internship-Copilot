@@ -29,6 +29,7 @@ import {
   resetCorruptedTrackerStorage,
   updateTrackedApplicationStatus,
 } from '../src/utils/trackerStorage.ts';
+import { buildJobRequirementLedger, isRequirementEligibleForScoring, reviewJobRequirement } from '../src/utils/jobRequirementLedger.ts';
 import {
   computeDeterministicFitScore,
   enforceDeterministicVerificationGate,
@@ -584,6 +585,44 @@ async function runAllTests() {
   console.log('==============================================================================');
   console.log('INTERNPILOT AI — DETERMINISTIC & ADVERSARIAL ENGINEERING HARDENING TEST SUITE');
   console.log('==============================================================================\n');
+
+  await test('0.1 Job requirement ledger verifies exact JD source lines and records deterministic offsets', () => {
+    const jd = 'Role: Backend Intern\\nRequired Skills:\\n- TypeScript and Node.js\\nPreferred Skills:\\n- Docker';
+    const ledger = buildJobRequirementLedger(jd, ['TypeScript', 'Node.js', 'Kubernetes'], ['Docker']);
+    assert.equal(ledger.requirements.length, 4);
+    assert.equal(ledger.verifiedCount, 3);
+    assert.equal(ledger.unverifiedCount, 1);
+    const typescript = ledger.requirements[0];
+    assert.equal(typescript.sourceStatus, 'VERIFIED');
+    assert.equal(typescript.category, 'REQUIRED');
+    assert.equal(typescript.sourceExcerpt, '- TypeScript and Node.js');
+    assert.equal(jd.slice(typescript.sourceStart!, typescript.sourceEnd!), typescript.sourceExcerpt);
+    assert.equal(typescript.sourceLine, 3);
+    assert.equal(ledger.requirements[2].sourceStatus, 'UNVERIFIED');
+    assert.equal(ledger.requirements[2].category, 'INFERRED');
+  });
+
+  await test('0.2 JD ledger fails closed on fabricated or altered requirement quotes and excludes inferred requirements', () => {
+    const jd = 'Qualifications:\\n- Python experience required\\nNice to Have:\\n- Docker';
+    const ledger = buildJobRequirementLedger(jd, ['Python', 'Kubernetes'], ['Docker']);
+    const fabricated = ledger.requirements.find((item) => item.text === 'Kubernetes')!;
+    const inferred = ledger.requirements.find((item) => item.text === 'Python')!;
+    assert.equal(fabricated.sourceExcerpt, null);
+    assert.equal(fabricated.sourceStatus, 'UNVERIFIED');
+    assert.equal(inferred.category, 'INFERRED');
+    assert.equal(isRequirementEligibleForScoring(reviewJobRequirement(inferred, 'ACCEPTED')), false);
+    assert.equal(isRequirementEligibleForScoring(reviewJobRequirement(fabricated, 'ACCEPTED')), false);
+  });
+
+  await test('0.3 Only source-verified explicit requirements accepted by the candidate become scoring eligible', () => {
+    const jd = 'Required Skills:\\n- React\\nPreferred Skills:\\n- SQL';
+    const ledger = buildJobRequirementLedger(jd, ['React'], ['SQL']);
+    const required = reviewJobRequirement(ledger.requirements[0], 'ACCEPTED');
+    const preferred = reviewJobRequirement(ledger.requirements[1], 'REJECTED');
+    assert.equal(isRequirementEligibleForScoring(required), true);
+    assert.equal(isRequirementEligibleForScoring(preferred), false);
+    assert.equal(isRequirementEligibleForScoring(ledger.requirements[0]), false);
+  });
 
   // ============================================================================
   // GROUP 1: SAMPLE DATA & INPUT VALIDATION
