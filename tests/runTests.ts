@@ -1584,7 +1584,7 @@ async function runAllTests() {
       generator: createDeterministicMockGenerator(),
     });
 
-    assert.equal(baseline.jobRequirementLedger.scoringReadyCount, 0);
+    assert.equal(baseline.jobRequirementLedger?.scoringReadyCount, 0);
     assert.deepEqual(baseline.jobAnalysis.requiredSkills, [], 'Pending requirements must not reach the Fit Scorer');
     assert.deepEqual(baseline.jobAnalysis.preferredSkills, [], 'Pending preferred requirements must not reach the Fit Scorer');
     assert.equal(
@@ -1601,12 +1601,12 @@ async function runAllTests() {
       requirementDecisions: { [acceptedTypeScriptKey]: 'ACCEPTED' },
     });
 
-    const acceptedRequirement = reviewed.jobRequirementLedger.requirements.find(
+    const acceptedRequirement = reviewed.jobRequirementLedger?.requirements.find(
       (item) => item.text === 'TypeScript' && item.category === 'REQUIRED'
     );
     assert.ok(acceptedRequirement, 'TypeScript must be present as an extracted required requirement');
     assert.equal(acceptedRequirement?.reviewStatus, 'ACCEPTED');
-    assert.equal(reviewed.jobRequirementLedger.scoringReadyCount, 1);
+    assert.equal(reviewed.jobRequirementLedger?.scoringReadyCount, 1);
     assert.deepEqual(reviewed.jobAnalysis.requiredSkills, ['TypeScript']);
     assert.deepEqual(reviewed.jobAnalysis.preferredSkills, []);
     assert.ok(
