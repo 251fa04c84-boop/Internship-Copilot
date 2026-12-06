@@ -1,9 +1,9 @@
 # InternPilot AI — Hackathon Judge Demonstration Guide
 
-**Project:** InternPilot AI  
-**Hackathon:** BuildWithBold India 2026 National Hackathon  
-**Track:** Agentic AI + Full-Stack Product Engineering  
-**Core Competitive Advantage:** Every generated factual claim is decomposed and traced to authentic verbatim CV lines with context-aware numeric verification, and unsupported claims (even those injected by the Critic agent) are deterministically stripped or rewritten before the user receives the final application dossier.
+**Project:** InternPilot AI
+**Hackathon:** BuildWithBold India 2026 National Hackathon
+**Track:** Agentic AI + Full-Stack Product Engineering
+**Core Competitive Advantage:** InternPilot is designed to decompose generated resume claims and outreach into auditable units, match them to original CV evidence, apply numeric/context checks, and run a second verification pass after Critic revision. The rule-based verifier is a guardrail rather than a proof of universal semantic truth; candidates should inspect the evidence drawer and review the final dossier.
 
 ---
 
@@ -48,14 +48,14 @@ All demonstrations use 100% synthetic data defined in `src/data/sampleData.ts` (
 
 ## 3. Reproducing the Proof via Terminal CLI (`npm test`)
 
-Judges can verify all deterministic and adversarial guarantees offline in under 3 seconds by running:
+Judges can run the deterministic and adversarial regression suite offline with:
 
 ```bash
 npm test
 ```
 
 This executes `tests/runTests.ts` (reporting the exact passed, failed, and skipped test counts in the runner output), covering:
-- **Evidence Provenance & Cross-Discipline Verifier Robustness:** Fail-closed evidence matching, strict per-claim provenance binding (`claimId`, `sourceCvLineIds`, `entityGroup`, `extractedFactualTerms`, `numericMentions`, `exactSourceSpan`), unrelated first source line exclusion, multi-claim per-line attribution, exact contiguous source-span extraction without token-overlap fallbacks, valid paraphrase verification, cross-project/cross-employer metric borrowing rejection, and domain-agnostic verification across **Computer Science**, **ECE / Embedded Systems**, and **Data Analytics / Business Intelligence** fixture CVs (`0` false positives on honest bullets and `0` false negatives on injected fake claims).
+- **Evidence Provenance & Cross-Discipline Verifier Robustness:** Fail-closed evidence matching, strict per-claim provenance binding (`claimId`, `sourceCvLineIds`, `entityGroup`, `extractedFactualTerms`, `numericMentions`, `exactSourceSpan`), unrelated first source line exclusion, multi-claim per-line attribution, exact contiguous source-span extraction without token-overlap fallbacks, valid paraphrase verification, cross-project/cross-employer metric borrowing rejection, and domain-agnostic verification across **Computer Science**, **ECE / Embedded Systems**, and **Data Analytics / Business Intelligence** fixture CVs (`0` false positives and `0` false negatives within this defined synthetic regression fixture set; this is not a real-world accuracy guarantee).
 - **Context-Aware Numeric Verification:** Unit categories and scales (`420ms` vs `420%`, `420ms` vs `420 seconds`, `180us` vs `180ms`, `94%` vs `94ms`, `650+` vs `650k`, `14 components` vs `14-person team`, `9 runtime errors` vs `9-month internship`, intra-line subject swaps, and swapped `from 145ms to 420ms` / `145ms -> 420ms` directions).
 - **Sentence-Level Outreach & Tone Verification:** Independent sentence-by-sentence email, subject, and LinkedIn verification across all three selectable tones (`Professional`, `Technical`, `Friendly`), proving distinct wording while still passing the deterministic verification gate and rejecting injected claims.
 - **Post-Critic Pass 2 Interception:** Interception of adversarial Critic injections (`Kubernetes`, `14->40`, `9->95%`, `Stripe`, `Google`, `IEEE research paper`, `led a team`, `650->6,500`, `Razorpay` in email subject, and stale Critic evidence references).
