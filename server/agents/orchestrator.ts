@@ -32,7 +32,7 @@ import {
   enforceDeterministicVerificationGate,
   validateCriticRuntime,
 } from './schemas.ts';
-import { buildJobRequirementLedger } from '../../src/utils/jobRequirementLedger.ts';
+import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, requirementDecisionKey, type RequirementReviewStatus } from '../../src/utils/jobRequirementLedger.ts';
 
 export const DEFAULT_MODEL_NAME = 'gemini-4-hydrogen';
 export const MODEL_NAME = DEFAULT_MODEL_NAME;
@@ -219,6 +219,7 @@ export async function runInternPilotPipeline(params: {
   tone?: CommunicationTone;
   onTimelineUpdate?: TimelineUpdateCallback;
   abortSignal?: AbortSignal;
+  requirementDecisions?: Record<string, RequirementReviewStatus>;
 }): Promise<FullAnalysisReport> {
   const { cvText, jobDescriptionText, generator, onTimelineUpdate, abortSignal } = params;
   const resolvedTone = normalizeCommunicationTone(params.tone);
@@ -270,7 +271,7 @@ export async function runInternPilotPipeline(params: {
   }
 
   // PHASE 1: Agent A (CV Extractor) & Agent B (Job Analyst) in parallel
-  const [cvExtraction, jobAnalysis] = await Promise.all([
+  const [cvExtraction, extractedJobAnalysis] = await Promise.all([
     runStep<CVExtractionResult>('cv_extractor', async () => {
       const result = await generator.generateJson({
         agentId: 'cv_extractor',
@@ -304,6 +305,24 @@ export async function runInternPilotPipeline(params: {
       };
     }),
   ]);
+
+  // Rebuild the evidence ledger on the server and fail closed unless the candidate explicitly accepts a source-backed requirement.
+  const jobRequirementLedger = buildJobRequirementLedger(
+    jobDescriptionText,
+    extractedJobAnalysis.requiredSkills,
+    extractedJobAnalysis.preferredSkills
+  );
+  const decisions = params.requirementDecisions ?? {};
+  const reviewedRequirements = jobRequirementLedger.requirements.map((item) => ({
+    ...item,
+    reviewStatus: decisions[requirementDecisionKey(item.text, item.category)] ?? 'PENDING',
+  }));
+  const reviewedLedger = {
+    ...jobRequirementLedger,
+    requirements: reviewedRequirements,
+    scoringReadyCount: reviewedRequirements.filter((item) => item.sourceStatus === 'VERIFIED' && item.category !== 'INFERRED' && item.reviewStatus === 'ACCEPTED').length,
+  };
+  const jobAnalysis = applyRequirementReviewsToJobAnalysis(extractedJobAnalysis, reviewedLedger, decisions);
 
   // PHASE 2: Agent C (Fit Scorer — Deterministic Rubric Calculated in Code)
   const fitScore = await runStep<FitScoreResult>('fit_scorer', async () => {
@@ -546,17 +565,11 @@ Return exact verbatim supporting CV lines for every item. Automatically rewrite 
     };
   });
 
-  const jobRequirementLedger = buildJobRequirementLedger(
-    jobDescriptionText,
-    jobAnalysis.requiredSkills,
-    jobAnalysis.preferredSkills
-  );
-
   return {
     cvExtraction,
     jobAnalysis,
     fitScore,
-    jobRequirementLedger,
+    jobRequirementLedger: reviewedLedger,
     initialBullets,
     initialCommunication,
     improvements,
