@@ -32,7 +32,7 @@ import {
   enforceDeterministicVerificationGate,
   validateCriticRuntime,
 } from './schemas.ts';
-import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, requirementDecisionKey, type RequirementReviewStatus } from '../../src/utils/jobRequirementLedger.ts';
+import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, requirementDecisionKey, sanitizeRequirementDecisions, type RequirementReviewStatus } from '../../src/utils/jobRequirementLedger.ts';
 
 export const DEFAULT_MODEL_NAME = 'gemini-4-hydrogen';
 export const MODEL_NAME = DEFAULT_MODEL_NAME;
@@ -312,7 +312,7 @@ export async function runInternPilotPipeline(params: {
     extractedJobAnalysis.requiredSkills,
     extractedJobAnalysis.preferredSkills
   );
-  const decisions = params.requirementDecisions ?? {};
+  const decisions = sanitizeRequirementDecisions(params.requirementDecisions);
   const reviewedRequirements = jobRequirementLedger.requirements.map((item) => ({
     ...item,
     reviewStatus: decisions[requirementDecisionKey(item.text, item.category)] ?? 'PENDING',
