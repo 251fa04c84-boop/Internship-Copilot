@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookmarkPlus,
@@ -142,6 +142,20 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<ResultTab>('fit_score');
   const [requirementReviews, setRequirementReviews] = useState<Record<string, RequirementReviewStatus>>({});
+
+  // The server-returned ledger is authoritative after every completed analysis.
+  // This prevents decisions from a previous JD/run lingering in the review controls.
+  useEffect(() => {
+    const requirements = report?.jobRequirementLedger?.requirements ?? [];
+    setRequirementReviews(
+      Object.fromEntries(
+        requirements.map((item) => [
+          requirementDecisionKey(item.text, item.category),
+          item.reviewStatus,
+        ])
+      )
+    );
+  }, [report?.generatedAt]);
   const [showWhyDifferentDemo, setShowWhyDifferentDemo] = useState<boolean>(true);
   const [expandedEvidenceIds, setExpandedEvidenceIds] = useState<Record<string, boolean>>({
     bullet_1: true,
@@ -846,7 +860,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                 <div className="space-y-3">
                   {report.jobRequirementLedger.requirements.map((item) => {
                     const reviewKey = requirementDecisionKey(item.text, item.category);
-                    const review = requirementReviews[reviewKey] || 'PENDING';
+                    const review = requirementReviews[reviewKey] ?? item.reviewStatus ?? 'PENDING';
                     const verified = item.sourceStatus === 'VERIFIED';
                     return (
                       <div key={item.id} className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
@@ -866,8 +880,8 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                         )}
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[10px] text-slate-500 dark:text-slate-400">Your review: {review}</span>
-                          <button type="button" disabled={!verified || item.category === 'INFERRED'} onClick={() => setRequirementReviews((current) => ({ ...current, [reviewKey]: 'ACCEPTED' }))} className="text-xs px-3 py-1.5 rounded-md border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 disabled:opacity-40">Accept</button>
-                          <button type="button" onClick={() => setRequirementReviews((current) => ({ ...current, [reviewKey]: 'REJECTED' }))} className="text-xs px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300">Reject</button>
+                          <button type="button" disabled={isRunning || !verified || item.category === 'INFERRED'} onClick={() => setRequirementReviews((current) => ({ ...current, [reviewKey]: 'ACCEPTED' }))} className="text-xs px-3 py-1.5 rounded-md border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 disabled:opacity-40">Accept</button>
+                          <button type="button" disabled={isRunning} onClick={() => setRequirementReviews((current) => ({ ...current, [reviewKey]: 'REJECTED' }))} className="text-xs px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300">Reject</button>
                         </div>
                       </div>
                     );
