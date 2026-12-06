@@ -31,7 +31,7 @@ import { formatReportAsTxt, triggerTxtDownload } from '../utils/exportTxt.ts';
 import { triggerDocxDownload } from '../utils/exportDocx.ts';
 import { extractTextFromPdfFile } from '../utils/pdfParser.ts';
 import { buildDeterministicJudgeDemoReport } from '../utils/judgeDemoProof.ts';
-import type { RequirementReviewStatus } from '../utils/jobRequirementLedger.ts';
+import { requirementDecisionKey, type RequirementReviewStatus } from '../utils/jobRequirementLedger.ts';
 
 interface AnalyzeViewProps {
   cvText: string;
@@ -47,7 +47,7 @@ interface AnalyzeViewProps {
   isServerWaking?: boolean;
   error: string | null;
   report: FullAnalysisReport | null;
-  onRunAnalysis: () => void;
+  onRunAnalysis: (decisions?: Record<string, RequirementReviewStatus>) => void;
   onLoadJudgeDemoProof?: () => void;
   onSaveToTracker: (company: string, role: string, score: number) => void;
   savedSuccessMessage: string | null;
@@ -845,7 +845,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               ) : (
                 <div className="space-y-3">
                   {report.jobRequirementLedger.requirements.map((item) => {
-                    const reviewKey = `${report.generatedAt}:${item.id}`;
+                    const reviewKey = requirementDecisionKey(item.text, item.category);
                     const review = requirementReviews[reviewKey] || 'PENDING';
                     const verified = item.sourceStatus === 'VERIFIED';
                     return (
@@ -874,9 +874,10 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                   })}
                 </div>
               )}
-              <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                Review choices are session-only in this first iteration. The existing fit score is not recalculated from these choices yet; source verification and candidate approval are shown separately.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 pt-4">
+                <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Only accepted, source-verified requirements are included in the next fit-score calculation. Unreviewed items remain excluded.</p>
+                <button type="button" disabled={isRunning || report.jobRequirementLedger.requirements.length === 0} onClick={() => onRunAnalysis(requirementReviews)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50">Recalculate using my reviews</button>
+              </div>
             </div>
           )}
 
