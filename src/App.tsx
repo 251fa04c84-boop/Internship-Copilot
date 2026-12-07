@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import {
   AgentTimelineEvent,
   ApplicationStatus,
@@ -20,9 +20,11 @@ import {
   updateTrackedApplicationStatus,
 } from './utils/trackerStorage';
 import { HomeView } from './components/HomeView';
-import { AnalyzeView } from './components/AnalyzeView';
-import { TrackerView } from './components/TrackerView';
-import { AboutView } from './components/AboutView';
+
+// Defer heavier screens until the user opens them to keep the mobile-first landing bundle small.
+const AnalyzeView = lazy(() => import('./components/AnalyzeView').then((module) => ({ default: module.AnalyzeView })));
+const TrackerView = lazy(() => import('./components/TrackerView').then((module) => ({ default: module.TrackerView })));
+const AboutView = lazy(() => import('./components/AboutView').then((module) => ({ default: module.AboutView })));
 import { buildDeterministicJudgeDemoReport } from './utils/judgeDemoProof';
 
 type ScreenId = 'home' | 'analyze' | 'tracker' | 'about';
@@ -344,6 +346,13 @@ export default function App() {
 
       {/* Main Content Container (1440px baseline centered) */}
       <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-8 pt-6">
+        <Suspense
+          fallback={
+            <div role="status" aria-live="polite" className="min-h-[45vh] flex items-center justify-center text-sm text-slate-500 dark:text-slate-400">
+              Loading workspace…
+            </div>
+          }
+        >
         {activeScreen === 'home' && (
           <HomeView
             onNavigateAnalyze={handleNavigateAnalyze}
@@ -402,6 +411,7 @@ export default function App() {
         {activeScreen === 'about' && (
           <AboutView onNavigateAnalyze={handleNavigateAnalyze} />
         )}
+        </Suspense>
       </main>
 
       {/* Quiet Footer with Privacy Guarantee & Theme Switcher */}
