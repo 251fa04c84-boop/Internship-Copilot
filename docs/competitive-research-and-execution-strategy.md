@@ -92,7 +92,7 @@ Useful patterns observed:
 5. **Stale-input protection:** cached job keywords are accepted only when a hash still matches the current job description; deterministic ATS scoring uses the saved tailored content and the source master as grounding context.
 
 Adaptation decisions for InternPilot:
-- Adopt the same *principle* of invalidating or clearly flagging reports when source inputs change. The current branch now clears an old report when CV/JD text or the analysis tone changes, and warns when candidate requirement decisions have changed; exports and tracker saving are disabled until the analysis is rerun.
+- Adopt the same *principle* of invalidating or clearly flagging reports when source inputs change. For live analysis reports, the current branch clears the old report when CV/JD text or tone changes; the deterministic sample demo is rebuilt when its tone changes. Candidate requirement-decision edits keep the ledger visible but show a stale-state warning and disable exports/tracker saving until the analysis is rerun.
 - Keep InternPilot's own non-persistent CV/JD model; do not import Resume Matcher’s database or persistence architecture.
 - Consider an output parseability/format verification stage only if InternPilot adds PDF resume export. For current TXT/DOCX exports, keep validation tied to the exact final accepted report and add round-trip tests where a parser is available.
 - No Resume Matcher code was copied. This is a pattern-level source review; no external project was installed or executed.
