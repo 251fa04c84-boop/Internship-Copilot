@@ -1832,6 +1832,26 @@ async function runAllTests() {
     assert.ok(ledgerTxt.includes('[ACCEPTED] [REQUIRED] [Source: VERIFIED] TypeScript'));
     assert.ok(ledgerTxt.includes('[REJECTED] [PREFERRED] [Source: VERIFIED] Kubernetes'));
     assert.ok(ledgerTxt.includes('[PENDING] [INFERRED] [Source: UNVERIFIED] Unlisted tool'));
+
+    const reconciledExportReport: typeof judgeReport = {
+      ...reportWithLedger,
+      improvements: judgeReport.improvements.map((item, index) => ({
+        ...item,
+        gapAddressed: index === 0 ? 'Reconciled safe fallback' : item.gapAddressed,
+        recommendation: index === 0
+          ? 'Document verified project evidence without introducing unapproved technologies.'
+          : item.recommendation,
+        concreteAction: index === 0
+          ? 'Add reproducible setup and test instructions using only work already completed.'
+          : item.concreteAction,
+      })),
+    };
+    const reconciledTxt = formatReportAsTxt(reconciledExportReport);
+    assert.ok(reconciledTxt.includes('Reconciled safe fallback'));
+    assert.ok(reconciledTxt.includes('Document verified project evidence without introducing unapproved technologies.'));
+    const { serializedTextPreview: reconciledDocxPreview } = await generateReportDocxBuffer(reconciledExportReport);
+    assert.ok(reconciledDocxPreview.includes('Reconciled safe fallback'));
+    assert.ok(reconciledDocxPreview.includes('Document verified project evidence without introducing unapproved technologies.'));
     const claimAuditReport: typeof judgeReport = {
       ...judgeReport,
       finalVerification: {
