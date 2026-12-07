@@ -52,7 +52,7 @@ import {
   sanitizeErrorMessage,
 } from '../server.ts';
 import { formatReportAsTxt } from '../src/utils/exportTxt.ts';
-import { generateReportDocxBuffer } from '../src/utils/exportDocx.ts';
+import { buildVerifiedDocxDossierModel, generateReportDocxBuffer } from '../src/utils/exportDocx.ts';
 import { evaluateExtractedPdfPages } from '../src/utils/pdfParser.ts';
 import {
   buildDeterministicJudgeDemoReport,
@@ -1693,6 +1693,29 @@ async function runAllTests() {
       !exportedTxt.includes('SECRET_HALLUCINATED_CLAIM_THAT_WAS_REMOVED'),
       'Exported TXT dossier must contain ONLY final verified content, never removed hallucinations'
     );
+
+    const reportWithLedger: typeof judgeReport = {
+      ...reportWithRemoved,
+      jobRequirementLedger: {
+        verifiedCount: 2,
+        unverifiedCount: 1,
+        scoringReadyCount: 1,
+        requirements: [
+          { id: 'req-1', text: 'TypeScript', category: 'REQUIRED', sourceStatus: 'VERIFIED', reviewStatus: 'ACCEPTED', sourceExcerpt: 'Required skills: TypeScript', sourceStart: 0, sourceEnd: 27, sourceLine: 1 },
+          { id: 'req-2', text: 'Kubernetes', category: 'PREFERRED', sourceStatus: 'VERIFIED', reviewStatus: 'REJECTED', sourceExcerpt: 'Preferred: Kubernetes', sourceStart: 28, sourceEnd: 50, sourceLine: 2 },
+          { id: 'req-3', text: 'Unlisted tool', category: 'INFERRED', sourceStatus: 'UNVERIFIED', reviewStatus: 'PENDING', sourceExcerpt: null, sourceStart: null, sourceEnd: null, sourceLine: null },
+        ],
+      },
+    };
+    const ledgerTxt = formatReportAsTxt(reportWithLedger);
+    assert.ok(ledgerTxt.includes('Accepted for skill scoring: 1'));
+    assert.ok(ledgerTxt.includes('[ACCEPTED] [REQUIRED] [Source: VERIFIED] TypeScript'));
+    assert.ok(ledgerTxt.includes('[REJECTED] [PREFERRED] [Source: VERIFIED] Kubernetes'));
+    assert.ok(ledgerTxt.includes('[PENDING] [INFERRED] [Source: UNVERIFIED] Unlisted tool'));
+    const docxModel = buildVerifiedDocxDossierModel(reportWithLedger);
+    assert.equal(docxModel.requirementLedger.length, 3);
+    assert.ok(docxModel.requirementLedgerSummary.includes('Accepted for skill scoring: 1'));
+    assert.ok(docxModel.requirementLedger.some((item) => item.reviewStatus === 'REJECTED' && item.text === 'Kubernetes'));
   });
 
   await test('9.3 Mobile responsiveness and ARIA accessibility landmarks are present in UI views', () => {
