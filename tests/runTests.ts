@@ -940,7 +940,7 @@ async function runAllTests() {
       'PROJECTS',
       'CampusPulse — third-year project team tracker',
       'Built a campus issue tracker using TypeScript and PostgreSQL.',
-    ].join('\\n');
+    ].join('\n');
     const audit = verifyCommunicationSentencesAgainstCV({
       text: 'I am a third-year B.Tech Computer Science student.',
       originalCvText: cvWithMisleadingProjectYear,
@@ -958,7 +958,7 @@ async function runAllTests() {
       'B.Tech in Computer Science and Engineering, Example University (2024 – 2028 Expected)',
       'PROJECTS',
       'Built a project called M.Tech Tracker for IIT Bombay students.',
-    ].join('\\n');
+    ].join('\n');
     const audit = verifyCommunicationSentencesAgainstCV({
       text: 'I am an M.Tech student at IIT Bombay.',
       originalCvText: cvWithMisleadingEducationMentions,
