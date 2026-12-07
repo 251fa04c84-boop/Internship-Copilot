@@ -641,7 +641,7 @@ async function runAllTests() {
       '- Maintain Python services',
       'Day-to-Day:',
       '- Work with PostgreSQL',
-    ].join('\\n');
+    ].join('\n');
     const ledger = buildJobRequirementLedger(jd, ['TypeScript', 'Node.js', 'Python', 'PostgreSQL'], []);
     const bySkill = new Map(ledger.requirements.map((item) => [item.text, item]));
     assert.equal(bySkill.get('TypeScript')?.category, 'REQUIRED');
