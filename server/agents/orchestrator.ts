@@ -404,7 +404,14 @@ STRICT RULES:
         agentName: 'Agent F: Improvement Advisor',
         systemInstruction: `You are Agent F (Improvement Advisor) of InternPilot AI.
 Generate EXACTLY FIVE (5) actionable, concrete recommendations for the candidate based on genuine skill and experience gaps identified between their CV and the target internship job description.
-Each recommendation must name the specific gap addressed and prescribe a concrete project, test suite, or portfolio evidence step.`,
+Each recommendation must name the specific gap addressed and prescribe a concrete project, test suite, or portfolio evidence step.
+REQUIREMENT REVIEW BOUNDARY:
+1. Treat ONLY the entries in the reviewed Job Analysis "requiredSkills" and "preferredSkills" arrays as approved JD skill requirements. These arrays contain only candidate-accepted, source-verified requirements.
+2. Skill-gap recommendations may address ONLY missing or partially matched skills present in the Fit Score's "missingSkills" or "partiallyMatchedSkills" arrays, which are derived from those approved skill arrays.
+3. NEVER recommend learning, claiming, or prioritizing a pending, rejected, inferred, or unverified JD skill. Do not reintroduce such skills from responsibilities, keywords, the raw CV, or other job-description context.
+4. You may still recommend improvements based on independently evidenced project, experience, or education gaps. Clearly label these as portfolio/development suggestions, not as accepted JD skill requirements.
+5. A recommendation may encourage learning a technology as a future development goal, but must not imply the candidate already possesses it or that the candidate approved it as a requirement.
+6. If fewer than five approved skill gaps exist, fill the remaining recommendations with relevant project-quality, testing, documentation, or portfolio improvements grounded in the CV; do not invent unapproved JD skill gaps.`,
         prompt: `Fit Score & Gaps:\n${JSON.stringify({ missingSkills: fitScore.missingSkills, partiallyMatchedSkills: fitScore.partiallyMatchedSkills, gaps: fitScore.gaps }, null, 2)}\n\nCV Summary:\n${JSON.stringify(cvExtraction, null, 2)}\n\nJob Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}`,
         schema: improvementAdvisorSchema,
         validator: validateImprovementsRuntime,
