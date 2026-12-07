@@ -2020,8 +2020,28 @@ async function runAllTests() {
     assert.ok(demoLedger, 'Judge demo must include a job requirement evidence ledger');
     assert.equal(demoLedger.requirements.length, 15);
     assert.ok(demoLedger.verifiedCount > 0, 'Explicit sample JD requirements should resolve to exact source lines');
-    assert.equal(demoLedger.scoringReadyCount, 0, 'No requirement is score-eligible before candidate review');
-    assert.ok(demoLedger.requirements.every((item) => item.reviewStatus === 'PENDING'));
+    assert.ok(demoLedger.scoringReadyCount > 0, 'The fictional judge fixture must include explicit sample candidate review decisions');
+    assert.equal(
+      demoLedger.scoringReadyCount,
+      demoLedger.requirements.filter((item) =>
+        item.sourceStatus === 'VERIFIED' && item.category !== 'INFERRED' && item.reviewStatus === 'ACCEPTED'
+      ).length
+    );
+    assert.ok(demoLedger.requirements
+      .filter((item) => item.sourceStatus === 'VERIFIED' && item.category !== 'INFERRED')
+      .every((item) => item.reviewStatus === 'ACCEPTED'));
+    assert.ok(demoLedger.requirements
+      .filter((item) => item.sourceStatus === 'UNVERIFIED' || item.category === 'INFERRED')
+      .every((item) => item.reviewStatus === 'PENDING'));
+    const demoScore = judgeReport.fitScore;
+    assert.equal(
+      demoScore.overallScore,
+      demoScore.scoreBreakdown.requiredSkillsScore
+        + demoScore.scoreBreakdown.preferredSkillsScore
+        + demoScore.scoreBreakdown.projectsAndExperienceScore
+        + demoScore.scoreBreakdown.educationAndFoundationsScore,
+      'Displayed demo score must equal the sum of its rubric components'
+    );
     const preferredKubernetes = demoLedger.requirements.find((item) => item.text === 'Kubernetes');
     assert.equal(preferredKubernetes?.category, 'PREFERRED');
     assert.equal(preferredKubernetes?.sourceStatus, 'VERIFIED');
