@@ -1783,10 +1783,10 @@ async function runAllTests() {
     assert.ok(claimAuditTxt.includes('Accepted text: Built a full-stack maintenance ticketing web app'));
     const claimAuditDocxModel = buildVerifiedDocxDossierModel(claimAuditReport);
     assert.equal(claimAuditDocxModel.activeBullets[0].claimBreakdown.length, 1);
-    const claimAuditDocx = await generateReportDocxBuffer(claimAuditReport);
-    assert.ok(claimAuditDocx.serializedTextPreview.includes('Claim-Level Evidence Audit:'));
-    assert.ok(claimAuditDocx.serializedTextPreview.includes('Unsupported: Unsupported metric "99%"'));
-    assert.ok(claimAuditDocx.serializedTextPreview.includes('Accepted text: Built a full-stack maintenance ticketing web app'));
+    const { serializedTextPreview: claimAuditDocxPreview } = await generateReportDocxBuffer(claimAuditReport);
+    assert.ok(claimAuditDocxPreview.includes('Claim-Level Evidence Audit:'));
+    assert.ok(claimAuditDocxPreview.includes('Unsupported: Unsupported metric "99%"'));
+    assert.ok(claimAuditDocxPreview.includes('Accepted text: Built a full-stack maintenance ticketing web app'));
 
     const docxModel = buildVerifiedDocxDossierModel(reportWithLedger);
     assert.equal(docxModel.requirementLedger.length, 3);
