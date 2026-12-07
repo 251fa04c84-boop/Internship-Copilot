@@ -118,6 +118,24 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   report.finalVerification.communication.supportingCvLines.forEach((ev) => {
     lines.push(`  "${ev}"`);
   });
+  const appendCommunicationAudits = (label: string, audits: NonNullable<typeof report.finalVerification.communication.emailSentenceAudits>) => {
+    lines.push(`${label} Sentence Evidence Audit:`);
+    if (audits.length === 0) {
+      lines.push('  No sentence-level audit records available.');
+      return;
+    }
+    audits.forEach((audit, idx) => {
+      lines.push(`  [${idx + 1}] [${audit.status}] ${audit.sentenceText}`);
+      if (audit.finalSentenceText !== audit.sentenceText) {
+        lines.push(`    Accepted text: ${audit.finalSentenceText || '[none retained]'}`);
+      }
+      audit.exactSupportingCvLines.forEach((sourceLine) => lines.push(`    Supporting CV line: "${sourceLine}"`));
+      audit.unsupportedPortions.forEach((portion) => lines.push(`    Unsupported: ${portion}`));
+      if (audit.exactSourceSpan) lines.push(`    Matched source span: "${audit.exactSourceSpan}"`);
+    });
+  };
+  appendCommunicationAudits('Email', report.finalVerification.communication.emailSentenceAudits || []);
+  appendCommunicationAudits('LinkedIn', report.finalVerification.communication.linkedinSentenceAudits || []);
   lines.push('');
 
   // 4. FIVE ACTIONABLE IMPROVEMENT RECOMMENDATIONS
