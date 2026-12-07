@@ -304,6 +304,23 @@ export function buildDeterministicJudgeDemoReport(
     ['Docker', 'GitHub Actions', 'GraphQL', 'Kubernetes', 'Apache Kafka']
   );
 
+  // This fictional judge fixture represents a candidate who has already reviewed
+  // and accepted every explicit, source-verified JD skill. Inferred/unverified
+  // proposals remain pending. Live analyses still begin with all decisions pending.
+  const reviewedRequirements = jobRequirementLedger.requirements.map((item) => ({
+    ...item,
+    reviewStatus: item.sourceStatus === 'VERIFIED' && item.category !== 'INFERRED'
+      ? 'ACCEPTED' as const
+      : 'PENDING' as const,
+  }));
+  const jobRequirementLedgerForDemo = {
+    ...jobRequirementLedger,
+    requirements: reviewedRequirements,
+    scoringReadyCount: reviewedRequirements.filter((item) =>
+      item.sourceStatus === 'VERIFIED' && item.category !== 'INFERRED' && item.reviewStatus === 'ACCEPTED'
+    ).length,
+  };
+
   return {
     cvExtraction: {
       candidateName: 'Aarav Sharma',
@@ -398,7 +415,7 @@ export function buildDeterministicJudgeDemoReport(
         },
       ],
     },
-    jobRequirementLedger,
+    jobRequirementLedger: jobRequirementLedgerForDemo,
     jobAnalysis: {
       companyName,
       roleTitle,
