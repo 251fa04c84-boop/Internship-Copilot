@@ -5,7 +5,7 @@ import {
   Paragraph,
   TextRun,
 } from 'docx';
-import type { FullAnalysisReport } from '../types/internpilot.ts';
+import type { FullAnalysisReport, StructuredClaimVerificationResult } from '../types/internpilot.ts';
 
 export interface VerifiedDocxDossierModel {
   title: string;
@@ -22,6 +22,7 @@ export interface VerifiedDocxDossierModel {
     targetRequirement: string;
     finalBulletText: string;
     supportingCvLines: string[];
+    claimBreakdown: StructuredClaimVerificationResult[];
   }>;
   emailSubject: string;
   emailBody: string;
@@ -50,6 +51,7 @@ export function buildVerifiedDocxDossierModel(
       targetRequirement: b.targetRequirement,
       finalBulletText: b.finalBulletText.trim(),
       supportingCvLines: b.supportingCvLines,
+      claimBreakdown: b.claimBreakdown || [],
     }));
 
   return {
@@ -190,6 +192,32 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
           }),
           evText
         );
+      }
+
+      if (b.claimBreakdown.length > 0) {
+        const auditHeading = '   Claim-Level Evidence Audit:';
+        pushParagraph(new Paragraph({ children: [new TextRun({ text: auditHeading, bold: true })] }), auditHeading);
+        for (let claimIdx = 0; claimIdx < b.claimBreakdown.length; claimIdx++) {
+          const claim = b.claimBreakdown[claimIdx];
+          const claimLine = `   [${claim.claimId || `claim_${claimIdx + 1}`}] [${claim.verificationStatus}] ${claim.atomicClaimText || claim.claimText}`;
+          pushParagraph(new Paragraph({ children: [new TextRun({ text: claimLine, bold: true })] }), claimLine);
+          for (const sourceLine of claim.exactSupportingCvLines) {
+            const sourceText = `      Claim CV Evidence: "${sourceLine}"`;
+            pushParagraph(new Paragraph({ children: [new TextRun({ text: sourceText, italics: true })] }), sourceText);
+          }
+          if (claim.exactSourceSpan) {
+            const spanText = `      Matched source span: "${claim.exactSourceSpan}"`;
+            pushParagraph(new Paragraph({ children: [new TextRun({ text: spanText })] }), spanText);
+          }
+          for (const portion of claim.unsupportedPortions) {
+            const unsupportedText = `      Unsupported: ${portion}`;
+            pushParagraph(new Paragraph({ children: [new TextRun({ text: unsupportedText, color: '9A3412' })] }), unsupportedText);
+          }
+          if (claim.finalAcceptedText !== undefined) {
+            const acceptedText = `      Accepted text: ${claim.finalAcceptedText || '[none retained]'}`;
+            pushParagraph(new Paragraph({ children: [new TextRun({ text: acceptedText })] }), acceptedText);
+          }
+        }
       }
     }
   }
