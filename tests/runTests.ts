@@ -1379,8 +1379,9 @@ async function runAllTests() {
     );
   });
 
-  await test('7.3b A failed parallel pipeline agent aborts its in-flight sibling', async () => {
+  await test('7.3b A failed parallel pipeline agent aborts its in-flight sibling and reports the failed stage', async () => {
     let siblingObservedAbort = false;
+    const failedStages: string[] = [];
     const failingParallelGenerator: StructuredLLMGenerator = {
       async generateJson<T>(params: Parameters<StructuredLLMGenerator['generateJson']>[0]): Promise<T> {
         if (params.agentId === 'cv_extractor') {
@@ -1410,10 +1411,14 @@ async function runAllTests() {
         cvText: SAMPLE_CV_TEXT,
         jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
         generator: failingParallelGenerator,
+        onTimelineUpdate: (event) => {
+          if (event.status === 'failed') failedStages.push(event.agentId);
+        },
       }),
       /simulated CV extraction failure/
     );
     assert.equal(siblingObservedAbort, true, 'The still-running parallel sibling must receive cancellation');
+    assert.ok(failedStages.includes('cv_extractor'), 'The failed stage must be emitted to the streaming timeline before sibling cancellation');
   });
 
   await test('7.3a Retry backoff is cancelled immediately and removes its abort listener', async () => {
