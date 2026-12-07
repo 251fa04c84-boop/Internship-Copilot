@@ -694,14 +694,17 @@ async function runAllTests() {
       { id: 'a', gapAddressed: 'Kubernetes', recommendation: 'Learn Kubernetes', concreteAction: 'Build a Kubernetes deployment', priority: 'HIGH' as const },
       { id: 'b', gapAddressed: 'React', recommendation: 'Improve React', concreteAction: 'Build a React app', priority: 'MEDIUM' as const },
       { id: 'c', gapAddressed: 'TypeScript', recommendation: 'Strengthen TypeScript evidence', concreteAction: 'Add tests for the TypeScript module', priority: 'HIGH' as const },
+      { id: 'd', gapAddressed: 'General cloud readiness', recommendation: 'Learn AWS', concreteAction: 'Build a sample AWS deployment', priority: 'LOW' as const },
     ];
-    const reconciled = reconcileImprovementRecommendationsToApprovedGaps(recommendations, reviewedLedger, fitScore);
+    const reconciled = reconcileImprovementRecommendationsToApprovedGaps(recommendations, reviewedLedger, fitScore, ['AWS']);
     assert.equal(reconciled[0].gapAddressed, 'Project evidence quality', 'Pending skills must be replaced with safe portfolio guidance');
     assert.equal(reconciled[0].recommendation.includes('Kubernetes'), false);
     assert.equal(reconciled[1].gapAddressed, 'Testing and reproducibility', 'Accepted but already-matched skills are not skill gaps');
     assert.equal(reconciled[1].recommendation.includes('React'), false);
     assert.equal(reconciled[2].recommendation, recommendations[2].recommendation, 'Accepted, source-verified missing skills remain eligible');
-    assert.equal(reconciled.length, 3);
+    assert.equal(reconciled[3].gapAddressed, 'Portfolio presentation', 'JD keywords outside approved skill gaps must also be replaced');
+    assert.equal(reconciled[3].recommendation.includes('AWS'), false);
+    assert.equal(reconciled.length, 4);
   });
 
   await test('0.5 Requirement decisions use stable text/category keys rather than generated ledger IDs', () => {
