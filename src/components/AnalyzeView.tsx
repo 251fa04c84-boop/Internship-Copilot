@@ -844,7 +844,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
         <section id="step-3-results" className="space-y-6">
           {hasPendingRequirementChanges && (
             <div role="status" aria-live="polite" className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
-              Requirement decisions changed. Run the analysis again to recalculate the fit score and refresh verified materials. Exports and tracker saving are disabled until the report is refreshed.
+              Requirement decisions changed. Run the analysis again to recalculate the fit score and refresh verified materials. Copying, exports, and tracker saving are disabled until the report is refreshed.
             </div>
           )}
           {/* Plain-Language Summary Card (Priority 2 Item 8) */}
@@ -1467,6 +1467,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                           {bullet.status !== 'REMOVED' && (
                             <button
                               type="button"
+                              disabled={hasPendingRequirementChanges}
                               onClick={() => handleCopyText(bullet.id, bullet.finalBulletText)}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors whitespace-nowrap shrink-0"
                             >
