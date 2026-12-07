@@ -1386,7 +1386,7 @@ async function runAllTests() {
     controller.abort();
     await assert.rejects(pending, /cancelled by client/);
     assert.ok(Date.now() - startedAt < 500, 'Abort must interrupt retry backoff without waiting for its timer');
-    assert.equal(controller.signal.listenerCount, undefined);
+    assert.equal(controller.signal.aborted, true);
   });
 
   await test('7.4 Strict request policy rejects missing, malformed, and untrusted origins while accepting only canonical trusted origins', () => {
