@@ -48,6 +48,20 @@ try {
   // A deterministic demo report must disappear as soon as its source CV changes.
   await page.getByRole('button', { name: /Load 12-Point Judge Adversarial Proof/i }).click();
   await page.locator('#step-3-results').waitFor();
+
+  // Candidate review changes must invalidate the displayed report's score and exports.
+  await page.getByRole('heading', { name: 'Job Description Evidence Ledger' }).waitFor();
+  const typeScriptRow = page.locator('#step-3-results')
+    .getByText('TypeScript', { exact: true })
+    .first()
+    .locator('xpath=../../..');
+  await typeScriptRow.getByRole('button', { name: 'Reject' }).click();
+  await page.getByRole('status').getByText(/Requirement decisions changed/i).waitFor();
+  if (!(await page.getByRole('button', { name: 'Export Verified Dossier as plain text file' }).isDisabled())) {
+    throw new Error('TXT export must be disabled while candidate requirement decisions are pending recalculation.');
+  }
+  await page.getByRole('button', { name: 'Recalculate using my reviews' }).waitFor();
+
   await page.locator('#cv-textarea').fill('Updated candidate source text. This invalidates the previous evidence report.');
   await page.locator('#step-3-results').waitFor({ state: 'detached' });
 
