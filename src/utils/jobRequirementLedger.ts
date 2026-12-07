@@ -187,7 +187,7 @@ export function reconcileImprovementRecommendationsToApprovedGaps(
   fitScore: import('../types/internpilot.ts').FitScoreResult
 ): import('../types/internpilot.ts').ImprovementRecommendation[] {
   const normalize = (value: string): string =>
-    value.toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').replace(/\\s+/g, ' ').trim();
+    value.toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').replace(/\s+/g, ' ').trim();
   const containsPhrase = (text: string, phrase: string): boolean => {
     const haystack = ` ${normalize(text)} `;
     const needle = normalize(phrase);
