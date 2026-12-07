@@ -694,8 +694,8 @@ async function runAllTests() {
       { id: 'a', gapAddressed: 'Kubernetes', recommendation: 'Learn Kubernetes', concreteAction: 'Build a Kubernetes deployment', priority: 'HIGH' as const },
       { id: 'b', gapAddressed: 'React', recommendation: 'Improve React', concreteAction: 'Build a React app', priority: 'MEDIUM' as const },
       { id: 'c', gapAddressed: 'TypeScript', recommendation: 'Strengthen TypeScript evidence', concreteAction: 'Add tests for the TypeScript module', priority: 'HIGH' as const },
-      { id: 'd', gapAddressed: 'General cloud readiness', recommendation: 'Learn AWS', concreteAction: 'Build a sample AWS deployment', priority: 'LOW' as const },
-      { id: 'e', gapAddressed: 'Database platform', recommendation: 'Learn MongoDB', concreteAction: 'Build a MongoDB-backed sample', priority: 'LOW' as const },
+      { id: 'd', gapAddressed: 'General cloud readiness', recommendation: 'Learn AWS', concreteAction: 'Build a sample AWS deployment', priority: 'MEDIUM' as const },
+      { id: 'e', gapAddressed: 'Database platform', recommendation: 'Learn MongoDB', concreteAction: 'Build a MongoDB-backed sample', priority: 'MEDIUM' as const },
     ];
     const reconciled = reconcileImprovementRecommendationsToApprovedGaps(recommendations, reviewedLedger, fitScore, ['AWS', 'MongoDB']);
     assert.equal(reconciled[0].gapAddressed, 'Project evidence quality', 'Pending skills must be replaced with safe portfolio guidance');
