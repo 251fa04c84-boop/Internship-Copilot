@@ -1749,6 +1749,45 @@ async function runAllTests() {
     assert.ok(ledgerTxt.includes('[ACCEPTED] [REQUIRED] [Source: VERIFIED] TypeScript'));
     assert.ok(ledgerTxt.includes('[REJECTED] [PREFERRED] [Source: VERIFIED] Kubernetes'));
     assert.ok(ledgerTxt.includes('[PENDING] [INFERRED] [Source: UNVERIFIED] Unlisted tool'));
+    const claimAuditReport: typeof judgeReport = {
+      ...judgeReport,
+      finalVerification: {
+        ...judgeReport.finalVerification,
+        bullets: judgeReport.finalVerification.bullets.map((bullet, idx) => idx === 0 ? {
+          ...bullet,
+          claimBreakdown: [{
+            claimId: 'claim_export_1',
+            originalGeneratedText: bullet.originalBulletText,
+            atomicClaimText: 'Built a ticketing app with an unsupported 99% uptime claim',
+            claimText: 'Built a ticketing app with an unsupported 99% uptime claim',
+            sourceCvLineIds: ['cv_line_12'],
+            entityGroup: 'PROJECTS:CampusPulse',
+            category: 'NUMERIC_RESULT',
+            verificationStatus: 'REWRITTEN',
+            exactSupportingCvLine: 'Built a full-stack maintenance ticketing web app for 650+ hostel residents.',
+            exactSupportingCvLines: ['Built a full-stack maintenance ticketing web app for 650+ hostel residents.'],
+            exactSourceSpan: '650+ hostel residents',
+            unsupportedPortions: ['Unsupported metric "99%"'],
+            verificationReason: 'The CV does not support the 99% uptime metric.',
+            reasonForRejection: 'Unsupported metric "99%"',
+            finalAcceptedText: 'Built a full-stack maintenance ticketing web app for 650+ hostel residents.',
+            verificationMethod: 'CLAIM_DECOMPOSITION_AND_NUMERIC_CONTEXT',
+          }],
+        } : bullet),
+      },
+    };
+    const claimAuditTxt = formatReportAsTxt(claimAuditReport);
+    assert.ok(claimAuditTxt.includes('Claim-Level Evidence Audit:'));
+    assert.ok(claimAuditTxt.includes('Claim CV Evidence:') || claimAuditTxt.includes('Supporting CV line:'));
+    assert.ok(claimAuditTxt.includes('Unsupported: Unsupported metric "99%"'));
+    assert.ok(claimAuditTxt.includes('Accepted text: Built a full-stack maintenance ticketing web app'));
+    const claimAuditDocxModel = buildVerifiedDocxDossierModel(claimAuditReport);
+    assert.equal(claimAuditDocxModel.activeBullets[0].claimBreakdown.length, 1);
+    const claimAuditDocx = await generateReportDocxBuffer(claimAuditReport);
+    assert.ok(claimAuditDocx.serializedTextPreview.includes('Claim-Level Evidence Audit:'));
+    assert.ok(claimAuditDocx.serializedTextPreview.includes('Unsupported: Unsupported metric "99%"'));
+    assert.ok(claimAuditDocx.serializedTextPreview.includes('Accepted text: Built a full-stack maintenance ticketing web app'));
+
     const docxModel = buildVerifiedDocxDossierModel(reportWithLedger);
     assert.equal(docxModel.requirementLedger.length, 3);
     assert.ok(docxModel.requirementLedgerSummary.includes('Accepted for skill scoring: 1'));
