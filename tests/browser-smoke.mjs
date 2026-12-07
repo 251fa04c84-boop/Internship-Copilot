@@ -44,6 +44,13 @@ try {
   await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Analyze' }).click();
   await page.locator('#cv-textarea').waitFor();
   await page.locator('#jd-textarea').waitFor();
+
+  // A deterministic demo report must disappear as soon as its source CV changes.
+  await page.getByRole('button', { name: /Load 12-Point Judge Adversarial Proof/i }).click();
+  await page.locator('#step-3-results').waitFor();
+  await page.locator('#cv-textarea').fill('Updated candidate source text. This invalidates the previous evidence report.');
+  await page.locator('#step-3-results').waitFor({ state: 'detached' });
+
   // Use explicit synthetic inputs so this test exercises the run/cancel UI,
   // independent of whichever sample data happens to be preloaded.
   await page.locator('#cv-textarea').fill(
