@@ -81,6 +81,16 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
     b.supportingCvLines.forEach((ev) => {
       lines.push(`    "${ev}"`);
     });
+    if (b.claimBreakdown && b.claimBreakdown.length > 0) {
+      lines.push('  Claim-Level Evidence Audit:');
+      b.claimBreakdown.forEach((claim, claimIdx) => {
+        lines.push(`    [${claim.claimId || `claim_${claimIdx + 1}`}] [${claim.verificationStatus}] ${claim.atomicClaimText || claim.claimText}`);
+        claim.exactSupportingCvLines.forEach((sourceLine) => lines.push(`      Supporting CV line: "${sourceLine}"`));
+        if (claim.exactSourceSpan) lines.push(`      Matched source span: "${claim.exactSourceSpan}"`);
+        claim.unsupportedPortions.forEach((portion) => lines.push(`      Unsupported: ${portion}`));
+        if (claim.finalAcceptedText !== undefined) lines.push(`      Accepted text: ${claim.finalAcceptedText || '[none retained]'}`);
+      });
+    }
     lines.push('');
   });
 
