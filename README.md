@@ -2,6 +2,7 @@
 
 **What it is:** InternPilot AI is an 8-agent internship application co-pilot that calculates an explainable `0–100` fit score using a deterministic code-side rubric over extracted job requirements and candidate evidence, tailors resume bullets, drafts outreach in three selectable tones (`Professional`, `Technical`, `Friendly`), and exports an evidence-checked `.docx` or `.txt` dossier for candidate review.
 **Live Deployment URL:** [https://internship-copilot-sz6x.onrender.com](https://internship-copilot-sz6x.onrender.com)
+**Release note:** The live Render service currently tracks `main`; the open draft PR changes described here are not live until the dependent PRs are reviewed, approved, and merged.
 **How to test in 60 seconds:** Open the live URL → click **Analyze** → review the **30-Second "Why This Is Different" Demo** at the top or click **"Load 12-Point Judge Adversarial Proof"** to inspect an illustrative side-by-side evidence-checking demo, or upload a PDF CV (selectable-text extraction runs in your browser; scanned/image-only PDFs need text input or separate OCR) and click **"Run 8-Agent Analysis"**.
 **Evidence-integrity approach:** InternPilot AI checks generated resume claims and outreach against the original CV using claim-level evidence matching, numeric/context rules, and a second verification pass after Critic revision. Unsupported details detected by these checks are flagged, rewritten, or removed before export. These deterministic checks are guardrails, not a mathematical guarantee that every possible statement is true; candidates must review all generated material before submitting.
 **Hackathon Track:** BuildWithBold India 2026 National Hackathon — *Agentic AI + Full-Stack Product Engineering*.
@@ -95,6 +96,8 @@
                          +--------------------------------------------+
 ```
 
+**Scoring gate:** Agent B's required/preferred proposals pass through the candidate-controlled requirement ledger before Agent C calculates the score. CV evidence from Agent A is evaluated against the approved scoring inputs; unverified or unapproved JD proposals do not silently become scoring requirements.
+
 ---
 
 ## 3. Environment Configuration & Local Setup
@@ -138,6 +141,7 @@ npm run dev
 - **[Security & Privacy Architecture (`docs/SECURITY.md`)](docs/SECURITY.md):** Detailed specification of browser-local PDF parsing, RFC 6454 serialized `Origin` validation, `TRUST_PROXY_HOPS` rate-limiting behavior, RFC 9110 `Content-Type` enforcement, and API key redaction.
 - **[Competitive Engineering Matrix (`docs/COMPETITIVE_ENGINEERING_MATRIX.md`)](docs/COMPETITIVE_ENGINEERING_MATRIX.md):** Historical engineering benchmark; not an exhaustive or current claim about competitor capabilities.
 - **[Competitive Strategy & Evidence Roadmap (`docs/COMPETITIVE_STRATEGY_2026-12-06.md`)](docs/COMPETITIVE_STRATEGY_2026-12-06.md):** Dated public competitor review, product positioning, three proposed improvements, and judge-demo strategy.
+- **[Competitive Research & Execution Strategy (`docs/competitive-research-and-execution-strategy.md`)](docs/competitive-research-and-execution-strategy.md):** User-supplied competitor references, source-pattern review, license-review limits, and prioritized technical/product roadmap.
 - **[Judge Demonstration Guide (`docs/JUDGE_DEMO_GUIDE.md`)](docs/JUDGE_DEMO_GUIDE.md):** Step-by-step walkthrough of the 12 judge checkpoints and CLI verification.
 
 ---
@@ -149,6 +153,8 @@ Only capabilities that are deterministically tested and verified in this reposit
 | Capability | Verification Status | How It Is Verified |
 |---|---|---|
 | Claim-level CV provenance & exact source spans | **VERIFIED** | `src/utils/validation.ts` (`findExactSourceSpan`, `decomposeAndVerifyBulletClaims`) tested in `tests/runTests.ts` |
+| Candidate-controlled JD requirement approval gate | **VERIFIED** | Requirement source offsets, explicit/inferred classification, accept/reject decisions, and scoring eligibility are covered by adversarial tests in `tests/runTests.ts` |
+| Browser layout, navigation, cancellation, and retry smoke | **VERIFIED** | Playwright Chromium CI checks 320/375/768/1280px widths, primary navigation, cancellation, and retry against a mocked API |
 | Context-aware numeric & unit/subject verification | **VERIFIED** | `src/utils/validation.ts` (`extractNumericMentionsWithContext`, `findUnverifiedNumbersInText`) tested across CS, ECE, and Data Analytics fixture CVs in `tests/runTests.ts` |
 | Post-Critic Pass 2 fail-closed re-verification | **VERIFIED** | `server/agents/orchestrator.ts` & `server/agents/schemas.ts` tested with adversarial Critic injections in `tests/runTests.ts` |
 | Deterministic `0–100` Fit Score rubric | **VERIFIED** | `server/agents/schemas.ts` (`computeDeterministicFitScore`) tested for repeatability and 4 evidence tiers in `tests/runTests.ts` |
