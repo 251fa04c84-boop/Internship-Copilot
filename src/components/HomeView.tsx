@@ -115,7 +115,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
 
           <div className="relative mx-auto w-full max-w-lg">
-            <div className="absolute -inset-3 rotate-2 rounded-[28px] bg-[#9bd66b]/45" />
+            <div className="absolute -inset-2 rotate-2 rounded-[28px] bg-[#9bd66b]/45" />
             <div className="relative rounded-[24px] bg-[#20252b] p-5 text-[#f5f1e8] shadow-2xl sm:p-7">
               <div className="mb-5 flex items-center justify-between font-mono text-[10px] uppercase tracking-widest text-white/55">
                 <span>Evidence review flow</span><span>Illustration</span>
