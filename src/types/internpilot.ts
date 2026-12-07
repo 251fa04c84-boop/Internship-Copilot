@@ -260,7 +260,7 @@ export type CommunicationTone = 'Professional' | 'Technical' | 'Friendly';
 export interface FullAnalysisReport {
   cvExtraction: CVExtractionResult;
   jobAnalysis: JobAnalysisResult;
-  /** Source-verified JD requirement ledger; candidate review remains pending until UI confirmation. */
+  /** Server-reconciled JD requirement ledger, including candidate review decisions used for scoring. */
   jobRequirementLedger?: JobRequirementLedger;
   fitScore: FitScoreResult;
   initialBullets: TailoredBulletDraft[];
