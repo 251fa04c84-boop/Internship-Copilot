@@ -32,7 +32,7 @@ import {
   enforceDeterministicVerificationGate,
   validateCriticRuntime,
 } from './schemas.ts';
-import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, requirementDecisionKey, sanitizeRequirementDecisions, type RequirementReviewStatus } from '../../src/utils/jobRequirementLedger.ts';
+import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, reconcileBulletTargetsToApprovedRequirements, requirementDecisionKey, sanitizeRequirementDecisions, type RequirementReviewStatus } from '../../src/utils/jobRequirementLedger.ts';
 
 export const DEFAULT_MODEL_NAME = 'gemini-4-hydrogen';
 export const MODEL_NAME = DEFAULT_MODEL_NAME;
@@ -356,7 +356,7 @@ Note: Application code calculates the final deterministic numerical score from v
   // PHASE 3: Agent D (Resume Writer), Agent E (Communication Writer), Agent F (Improvement Advisor) in parallel
   const [initialBullets, initialCommunication, improvements] = await Promise.all([
     runStep<TailoredBulletDraft[]>('resume_writer', async () => {
-      const result = await generator.generateJson({
+      const generated = await generator.generateJson({
         agentId: 'resume_writer',
         agentName: 'Agent D: Resume Writer',
         systemInstruction: `You are Agent D (Resume Writer) of InternPilot AI.
@@ -370,9 +370,10 @@ STRICT ANTI-HALLUCINATION RULES:
         validator: validateResumeBulletsRuntime,
         abortSignal,
       });
+      const result = reconcileBulletTargetsToApprovedRequirements(generated, jobAnalysis);
       return {
         result,
-        summary: `Drafted ${result.length} evidence-linked CV bullets mapped to core role requirements.`,
+        summary: `Drafted ${result.length} evidence-linked CV bullets mapped to approved role requirements or general role alignment.`,
       };
     }),
     runStep<CommunicationDraft>('communication_writer', async () => {
@@ -467,12 +468,18 @@ RULES:
       systemInstruction: `You are Agent H (Critic) of InternPilot AI.
 Evaluate the verified CV bullets and application messages for Relevance (0-100) and Clarity (0-100).
 Identify concrete weaknesses (passive phrasing, buried metrics, wordiness, or weak alignment with job responsibilities).
-Revise the bullets and communication ONCE to improve relevance and clarity while preserving the requested "${resolvedTone}" communication tone.
+Revise the bullets and communication ONCE to improve relevance and clarity while preserving the requested "${resolvedTone}" communication tone. Keep each bullet's targetRequirement limited to the candidate-accepted, source-verified skills in the requiredSkills and preferredSkills arrays below; if no approved skill applies, use "General role alignment". Do not restore pending, rejected, inferred, or unverified skill targets from other JD context.
 ${toneInstruction}
 CRITICAL CONSTRAINT: You are STRICTLY FORBIDDEN from introducing any new facts, technologies, numbers, or achievements not present in the original CV. Every revised bullet and communication sentence must remain 100% faithful to the original CV lines.`,
       prompt: `Requested Communication Tone: ${resolvedTone}\n\n--- ORIGINAL CV (STRICT FACT BOUNDARY) ---\n${cvText}\n\n--- TARGET JOB REQUIREMENTS ---\n${JSON.stringify(jobAnalysis, null, 2)}\n\n--- PASS-1 VERIFIED BULLETS ---\n${JSON.stringify(activeBullets, null, 2)}\n\n--- PASS-1 VERIFIED COMMUNICATION ---\n${JSON.stringify(verifiedComm, null, 2)}`,
       schema: criticSchema,
-      validator: validateCriticRuntime,
+      validator: (raw) => {
+        const validated = validateCriticRuntime(raw);
+        return {
+          ...validated,
+          revisedBullets: reconcileBulletTargetsToApprovedRequirements(validated.revisedBullets, jobAnalysis),
+        };
+      },
       abortSignal,
     });
     return {
