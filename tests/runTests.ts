@@ -3534,6 +3534,8 @@ async function runAllTests() {
       summary.explanationSentence.length > 25 && summary.explanationSentence.includes('rewritten'),
       'Summary must include a plain-language sentence explaining what was rewritten/removed and why'
     );
+    assert.ok(summary.explanationSentence.includes('Outreach verification:'), 'Summary must report outreach verification separately from bullet checks');
+    assert.ok(!summary.explanationSentence.includes('verbatim CV lines'), 'Summary must not overstate paraphrase checks as verbatim matching');
 
     const analyzeViewSource = fs.readFileSync('src/components/AnalyzeView.tsx', 'utf8');
     const appSource = fs.readFileSync('src/App.tsx', 'utf8');
