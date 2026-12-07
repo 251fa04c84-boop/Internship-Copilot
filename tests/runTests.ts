@@ -1323,6 +1323,17 @@ async function runAllTests() {
         rawBody: validPayload,
       });
       assert.equal(r2.status, 200);
+      const streamEvents = r2.body.trim().split('\\n').map((line) => JSON.parse(line) as {
+        type: string;
+        timeline?: unknown[];
+        report?: unknown;
+      });
+      assert.ok(streamEvents.some((event) => event.type === 'timeline' && Array.isArray(event.timeline)),
+        'Streaming endpoint must emit parseable timeline events with full timelines');
+      assert.equal(streamEvents.at(-1)?.type, 'complete',
+        'Successful stream must end with exactly one complete terminal event');
+      assert.ok(streamEvents.at(-1)?.report && typeof streamEvents.at(-1)?.report === 'object',
+        'Complete event must include the final report');
 
       // Request 3 to /api/analyze with yet another spoofed X-Forwarded-For -> MUST be blocked with 429!
       const r3 = await sendHttpRequest(server, {
