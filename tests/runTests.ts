@@ -49,6 +49,8 @@ import {
   buildConfiguredTrustedOrigins,
   createApp,
   parseStrictSerializedOrigin,
+  isValidJsonContentType,
+  validateRequestOrigin,
   resolveTrustProxyHops,
   sanitizeErrorMessage,
 } from '../server.ts';
@@ -1364,6 +1366,97 @@ async function runAllTests() {
       },
       /cancelled by client/
     );
+  });
+
+  await test('7.4 Strict request policy rejects missing, malformed, and untrusted origins while accepting only canonical trusted origins', () => {
+    const trusted = buildConfiguredTrustedOrigins({ trustedOrigins: ['https://trusted.example'] });
+    const makeRequest = (origin?: string) => ({
+      method: 'POST',
+      headers: origin === undefined ? {} : { origin },
+    }) as unknown as import('express').Request;
+
+    assert.deepEqual(validateRequestOrigin(makeRequest(), trusted, true), {
+      valid: false,
+      reason: 'MISSING_ORIGIN',
+    });
+    assert.deepEqual(validateRequestOrigin(makeRequest('null'), trusted, true), {
+      valid: false,
+      reason: 'MALFORMED_ORIGIN',
+    });
+    assert.deepEqual(validateRequestOrigin(makeRequest('https://trusted.example/path'), trusted, true), {
+      valid: false,
+      reason: 'MALFORMED_ORIGIN',
+    });
+    assert.deepEqual(validateRequestOrigin(makeRequest('https://attacker.example'), trusted, true), {
+      valid: false,
+      reason: 'UNTRUSTED_ORIGIN',
+    });
+    assert.equal(validateRequestOrigin(makeRequest('https://trusted.example:443'), trusted, true).valid, true);
+  });
+
+  await test('7.5 JSON media-type validation rejects JSON lookalikes and malformed parameters', () => {
+    assert.equal(isValidJsonContentType('application/json'), true);
+    assert.equal(isValidJsonContentType('application/json; charset=utf-8'), true);
+    assert.equal(isValidJsonContentType('application/json; charset="UTF-8"'), true);
+    assert.equal(isValidJsonContentType('application/jsonp'), false);
+    assert.equal(isValidJsonContentType('text/plain'), false);
+    assert.equal(isValidJsonContentType('application/json; charset=iso-8859-1'), false);
+    assert.equal(isValidJsonContentType('application/json;'), false);
+    assert.equal(isValidJsonContentType(undefined), false);
+  });
+
+  await test('7.6 Production API rejects non-JSON bodies and untrusted or absent origins, and sets baseline security headers', async () => {
+    const savedKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = 'HEALTH_TEST_SECRET_VALUE';
+    const app = createApp({
+      productionMode: true,
+      trustedOrigins: ['https://trusted.example'],
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      const invalidType = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: { 'Content-Type': 'text/plain', Origin: 'https://trusted.example' },
+        rawBody: '{}',
+      });
+      assert.equal(invalidType.status, 415);
+      assert.ok(invalidType.body.includes('UNSUPPORTED_MEDIA_TYPE'));
+
+      const missingOrigin = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: { 'Content-Type': 'application/json' },
+        rawBody: JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+      });
+      assert.equal(missingOrigin.status, 403);
+      assert.ok(missingOrigin.body.includes('MISSING_ORIGIN'));
+
+      const untrustedOrigin = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://attacker.example' },
+        rawBody: JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+      });
+      assert.equal(untrustedOrigin.status, 403);
+      assert.ok(untrustedOrigin.body.includes('UNTRUSTED_ORIGIN'));
+
+      const health = await sendHttpRequest(server, { method: 'GET', path: '/api/health' });
+      assert.equal(health.status, 200);
+      assert.equal(health.headers['x-content-type-options'], 'nosniff');
+      assert.equal(health.headers['x-powered-by'], undefined);
+      assert.equal(health.headers['referrer-policy'], 'strict-origin-when-cross-origin');
+      assert.equal(health.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
+      assert.ok(!health.body.includes('HEALTH_TEST_SECRET_VALUE'));
+      assert.ok(!health.body.includes('GEMINI_API_KEY'));
+    } finally {
+      process.env.GEMINI_API_KEY = savedKey;
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   // ============================================================================
