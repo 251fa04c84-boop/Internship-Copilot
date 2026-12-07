@@ -1658,12 +1658,12 @@ export function verifyCommunicationSentencesAgainstCV(params: {
     .map((record) => record.cleanLine)
     .join(' ');
   const DEGREE_CLAIM_PATTERNS: Array<{ regex: RegExp; label: string }> = [
-    { regex: /\\b(?:m\\.?tech|master'?s?\\s+(?:degree|student)|msc|m\\.?sc)\\b/i, label: 'postgraduate degree (M.Tech / MSc / Masters)' },
-    { regex: /\\b(?:b\\.?tech|b\\.?e\\.?|bachelor'?s?\\s+(?:degree|student)|bsc|b\\.?sc)\\b/i, label: 'undergraduate degree (B.Tech / BE / BSc / Bachelors)' },
-    { regex: /\\b(?:ph\\.?d|doctorate|doctoral\\s+(?:degree|candidate))\\b/i, label: 'doctoral degree (PhD)' },
-    { regex: /\\b(?:mba|master of business administration)\\b/i, label: 'MBA degree' },
+    { regex: /\b(?:m\.?tech|master'?s?\s+(?:degree|student)|msc|m\.?sc)\b/i, label: 'postgraduate degree (M.Tech / MSc / Masters)' },
+    { regex: /\b(?:b\.?tech|b\.?e\.?|bachelor'?s?\s+(?:degree|student)|bsc|b\.?sc)\b/i, label: 'undergraduate degree (B.Tech / BE / BSc / Bachelors)' },
+    { regex: /\b(?:ph\.?d|doctorate|doctoral\s+(?:degree|candidate))\b/i, label: 'doctoral degree (PhD)' },
+    { regex: /\b(?:mba|master of business administration)\b/i, label: 'MBA degree' },
   ];
-  const INSTITUTION_CLAIM_PATTERN = /\\b(?:at|from)\\s+((?:[A-Z][A-Za-z&'.-]*\\s+){0,5}(?:University|Institute|College|IIT|NIT|IIIT|Academy))\\b/g;
+  const INSTITUTION_CLAIM_PATTERN = /\b(?:at|from)\s+((?:[A-Z][A-Za-z&'.-]*\s+){0,5}(?:University|Institute|College|IIT|NIT|IIIT|Academy))\b/g;
 
   const ACADEMIC_YEAR_CLAIMS: Array<{ regex: RegExp; label: string; validInCv: boolean }> = [
     { regex: /\b(?:1st[- ]year|first[- ]year|freshman)\b/i, label: '1st-year / freshman academic claim', validInCv: /1st\s*year|first[- ]year/i.test(educationEvidenceText) },
