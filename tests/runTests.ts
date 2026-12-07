@@ -1492,6 +1492,9 @@ async function runAllTests() {
     assert.equal(reloaded.items.length, 2);
     assert.equal('cvText' in reloaded.items[0], false, 'Injected cvText field must be stripped on load');
     assert.equal('jobDescriptionText' in reloaded.items[0], false, 'Injected jobDescriptionText field must be stripped on load');
+    const sanitizedStoredRecords = storage.getItem(TRACKER_STORAGE_KEY) || '';
+    assert.equal(sanitizedStoredRecords.includes('cvText'), false, 'Injected CV field must be removed from persistent storage on load');
+    assert.equal(sanitizedStoredRecords.includes('jobDescriptionText'), false, 'Injected JD field must be removed from persistent storage on load');
 
     // Filter, update, delete, corruption recovery
     assert.equal(filterTrackedApplications(reloaded.items, 'Applied', '').length, 1);
