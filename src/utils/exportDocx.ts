@@ -5,7 +5,7 @@ import {
   Paragraph,
   TextRun,
 } from 'docx';
-import type { FullAnalysisReport, StructuredClaimVerificationResult } from '../types/internpilot.ts';
+import type { FullAnalysisReport, SentenceVerificationAudit, StructuredClaimVerificationResult } from '../types/internpilot.ts';
 
 export interface VerifiedDocxDossierModel {
   title: string;
@@ -27,6 +27,8 @@ export interface VerifiedDocxDossierModel {
   emailSubject: string;
   emailBody: string;
   linkedinMessage: string;
+  emailSentenceAudits: SentenceVerificationAudit[];
+  linkedinSentenceAudits: SentenceVerificationAudit[];
   improvements: Array<{
     index: number;
     priority: string;
@@ -76,6 +78,8 @@ export function buildVerifiedDocxDossierModel(
     emailSubject: report.finalVerification.communication.emailSubject,
     emailBody: report.finalVerification.communication.finalEmailBody,
     linkedinMessage: report.finalVerification.communication.finalLinkedinMessage,
+    emailSentenceAudits: report.finalVerification.communication.emailSentenceAudits || [],
+    linkedinSentenceAudits: report.finalVerification.communication.linkedinSentenceAudits || [],
     improvements: report.improvements.map((item, idx) => ({
       index: idx + 1,
       priority: item.priority,
@@ -258,6 +262,37 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
     );
   }
 
+  const appendSentenceAudits = (heading: string, audits: SentenceVerificationAudit[]) => {
+    const title = `   ${heading} Sentence Evidence Audit`;
+    pushParagraph(new Paragraph({ children: [new TextRun({ text: title, bold: true })] }), title);
+    if (audits.length === 0) {
+      const empty = '      No sentence-level audit records available.';
+      pushParagraph(new Paragraph({ children: [new TextRun({ text: empty })] }), empty);
+      return;
+    }
+    audits.forEach((audit, idx) => {
+      const sentence = `      [${idx + 1}] [${audit.status}] ${audit.sentenceText}`;
+      pushParagraph(new Paragraph({ children: [new TextRun({ text: sentence, bold: true })] }), sentence);
+      if (audit.finalSentenceText !== audit.sentenceText) {
+        const accepted = `         Accepted text: ${audit.finalSentenceText || '[none retained]'}`;
+        pushParagraph(new Paragraph({ children: [new TextRun({ text: accepted })] }), accepted);
+      }
+      for (const sourceLine of audit.exactSupportingCvLines) {
+        const evidence = `         Supporting CV line: "${sourceLine}"`;
+        pushParagraph(new Paragraph({ children: [new TextRun({ text: evidence, italics: true })] }), evidence);
+      }
+      for (const portion of audit.unsupportedPortions) {
+        const unsupported = `         Unsupported: ${portion}`;
+        pushParagraph(new Paragraph({ children: [new TextRun({ text: unsupported, color: '9A3412' })] }), unsupported);
+      }
+      if (audit.exactSourceSpan) {
+        const span = `         Matched source span: "${audit.exactSourceSpan}"`;
+        pushParagraph(new Paragraph({ children: [new TextRun({ text: span })] }), span);
+      }
+    });
+  };
+  appendSentenceAudits('Email', model.emailSentenceAudits);
+
   // Section 3: Verified LinkedIn Outreach Note
   pushParagraph(
     new Paragraph({
@@ -273,6 +308,7 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
     }),
     model.linkedinMessage
   );
+  appendSentenceAudits('LinkedIn', model.linkedinSentenceAudits);
 
   // Section 4: 5-Item Gap-Closure Checklist
   pushParagraph(
