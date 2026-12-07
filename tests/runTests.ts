@@ -1768,6 +1768,8 @@ async function runAllTests() {
       !exportedTxt.includes('SECRET_HALLUCINATED_CLAIM_THAT_WAS_REMOVED'),
       'Exported TXT dossier must contain ONLY final verified content, never removed hallucinations'
     );
+    assert.ok(exportedTxt.includes('The application does not persist CV/JD content in a server database or disk.'));
+    assert.ok(exportedTxt.includes('does not guarantee provider-side deletion or retention.'));
 
     const reportWithLedger: typeof judgeReport = {
       ...reportWithRemoved,
