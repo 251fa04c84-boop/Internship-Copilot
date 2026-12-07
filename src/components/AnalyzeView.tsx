@@ -96,20 +96,23 @@ export function buildPlainLanguageSummary(report: FullAnalysisReport): {
 
   const headline = `${verifiedCount} bullets verified, ${rewrittenCount} rewritten, ${removedCount} removed, fit score ${report.fitScore.overallScore}/100`;
 
+  const outreachStatus = report.finalVerification.communication.status;
+  const outreachSummary = `Outreach verification: ${outreachStatus.toLowerCase()} after sentence-level checks against CV evidence.`;
   let explanationSentence =
-    'Every generated bullet and outreach sentence matched your verbatim CV lines with zero unsupported claims or numbers.';
+    `All retained CV bullets passed the final evidence checks without requiring a rewrite or removal. ${outreachSummary}`;
 
   if (rewrittenCount > 0 || removedCount > 0) {
     const conciseReasons = interceptedDetails
       .slice(0, 3)
       .map((r) => r.replace(/^[^:]+:\s*/, ''))
       .join('; ');
-    explanationSentence =
+    const bulletSummary =
       rewrittenCount > 0 && removedCount > 0
-        ? `${rewrittenCount} bullet(s) were rewritten to verbatim CV facts and ${removedCount} unsupported bullet(s) were removed because the verifier caught ungrounded additions (${conciseReasons || 'unsupported tools or metrics not present in the original CV'}).`
+        ? `${rewrittenCount} bullet(s) were rewritten using supported CV evidence and ${removedCount} unsupported bullet(s) were removed (${conciseReasons || 'unsupported claims or metrics'}).`
         : rewrittenCount > 0
-        ? `${rewrittenCount} bullet(s) were automatically rewritten to your exact CV evidence lines after the verifier stripped ungrounded claims (${conciseReasons || 'invented tools or mismatched metrics'}).`
-        : `${removedCount} bullet(s) were removed because they lacked supporting project or employment evidence in your original CV (${conciseReasons || 'unverified claim'}).`;
+        ? `${rewrittenCount} bullet(s) were rewritten using supported CV evidence (${conciseReasons || 'unsupported claims or metrics'}).`
+        : `${removedCount} bullet(s) were removed because supporting CV evidence was insufficient (${conciseReasons || 'unverified claim'}).`;
+    explanationSentence = `${bulletSummary} ${outreachSummary}`;
   }
 
   return {
