@@ -163,9 +163,13 @@ export default function App() {
         throw new Error('Streaming response body unavailable.');
       }
 
+      if (!response.body) {
+        throw new Error('Analysis server returned an empty response stream. Please retry.');
+      }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      let receivedCompleteReport = false;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -193,12 +197,31 @@ export default function App() {
           if (eventData.type === 'timeline' && Array.isArray(eventData.timeline)) {
             setTimeline(eventData.timeline);
           } else if (eventData.type === 'complete' && eventData.report) {
+            receivedCompleteReport = true;
             setReport(eventData.report);
             setTimeline(eventData.report.timeline);
           } else if (eventData.type === 'error') {
             throw new Error(eventData.error || 'Analysis failed during agent execution.');
           }
         }
+      }
+      if (buffer.trim()) {
+        let finalEvent: { type: 'timeline' | 'complete' | 'error'; timeline?: AgentTimelineEvent[]; report?: FullAnalysisReport; error?: string };
+        try {
+          finalEvent = JSON.parse(buffer.trim());
+        } catch {
+          throw new Error('Received an incomplete JSON event from the analysis server. Please retry.');
+        }
+        if (finalEvent.type === 'complete' && finalEvent.report) {
+          receivedCompleteReport = true;
+          setReport(finalEvent.report);
+          setTimeline(finalEvent.report.timeline);
+        } else if (finalEvent.type === 'error') {
+          throw new Error(finalEvent.error || 'Analysis failed during agent execution.');
+        }
+      }
+      if (!receivedCompleteReport) {
+        throw new Error('Analysis stream ended before a complete report was received. Please retry.');
       }
     } catch (err) {
       const message = (err as Error).message || 'Network or Gemini execution error occurred.';
