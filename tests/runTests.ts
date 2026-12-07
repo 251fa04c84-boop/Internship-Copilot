@@ -63,6 +63,7 @@ import {
   buildToneSpecificSampleOutreach,
 } from '../src/utils/judgeDemoProof.ts';
 import { buildPlainLanguageSummary } from '../src/components/AnalyzeView.tsx';
+import { consumeAnalysisStream } from '../src/utils/analysisStream.ts';
 import type { AgentId, CommunicationTone, CriticEvaluationResult } from '../src/types/internpilot.ts';
 import fs from 'node:fs';
 
@@ -4097,6 +4098,32 @@ async function runAllTests() {
     assert.ok(analyzeViewSource.includes('Step 1: Add CV'));
     assert.ok(analyzeViewSource.includes('Step 2: Add Job'));
     assert.ok(analyzeViewSource.includes('Step 3: Results'));
+  });
+
+  await test('14.10 Analysis NDJSON consumer validates terminal state and retry-safe failures', async () => {
+    const report = buildDeterministicJudgeDemoReport('Professional');
+    const complete = JSON.stringify({ type: 'complete', report });
+    const timeline = JSON.stringify({ type: 'timeline', timeline: report.timeline });
+    const encoder = new TextEncoder();
+    const makeReader = (chunks: string[]) => new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+        controller.close();
+      },
+    }).getReader();
+    const seen: AgentTimelineEvent[][] = [];
+    const split = await consumeAnalysisStream(
+      makeReader([timeline.slice(0, 13), timeline.slice(13) + '\\n' + complete.slice(0, 29), complete.slice(29)]),
+      (events) => seen.push(events),
+    );
+    assert.equal(split, report, 'split chunks produce one final report after EOF');
+    assert.equal(seen.length, 1, 'timeline events are delivered while streaming');
+    await assert.rejects(consumeAnalysisStream(makeReader(['{"type":"timeline",bad}\\n']), () => {}), /malformed JSON stream/);
+    await assert.rejects(consumeAnalysisStream(makeReader([timeline + '\\n']), () => {}), /before a complete report/);
+    await assert.rejects(consumeAnalysisStream(makeReader([complete + '\\n' + complete + '\\n']), () => {}), /after its terminal event/);
+    await assert.rejects(consumeAnalysisStream(makeReader([JSON.stringify({ type: 'error', error: 'synthetic failure' })]), () => {}), /synthetic failure/);
+    await assert.rejects(consumeAnalysisStream(makeReader([complete + '\\n' + timeline]), () => {}), /after its terminal event/);
+    await assert.rejects(consumeAnalysisStream(makeReader([JSON.stringify({ type: 'unknown' })]), () => {}), /unsupported analysis stream event/);
   });
 
   // Optional Live Gemini Test (only runs when RUN_LIVE_GEMINI_TEST=true and live key exists)
