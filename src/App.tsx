@@ -163,9 +163,6 @@ export default function App() {
         throw new Error('Streaming response body unavailable.');
       }
 
-      if (!response.body) {
-        throw new Error('Analysis server returned an empty response stream. Please retry.');
-      }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
@@ -205,6 +202,7 @@ export default function App() {
           }
         }
       }
+      buffer += decoder.decode();
       if (buffer.trim()) {
         let finalEvent: { type: 'timeline' | 'complete' | 'error'; timeline?: AgentTimelineEvent[]; report?: FullAnalysisReport; error?: string };
         try {
