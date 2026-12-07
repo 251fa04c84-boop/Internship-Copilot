@@ -29,7 +29,7 @@ import {
   resetCorruptedTrackerStorage,
   updateTrackedApplicationStatus,
 } from '../src/utils/trackerStorage.ts';
-import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, isRequirementEligibleForScoring, requirementDecisionKey, reviewJobRequirement, sanitizeRequirementDecisions } from '../src/utils/jobRequirementLedger.ts';
+import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, isRequirementEligibleForScoring, reconcileBulletTargetsToApprovedRequirements, requirementDecisionKey, reviewJobRequirement, sanitizeRequirementDecisions } from '../src/utils/jobRequirementLedger.ts';
 import {
   computeDeterministicFitScore,
   enforceDeterministicVerificationGate,
@@ -586,6 +586,24 @@ async function runAllTests() {
   console.log('INTERNPILOT AI — DETERMINISTIC & ADVERSARIAL ENGINEERING HARDENING TEST SUITE');
   console.log('==============================================================================\n');
 
+  await test('JD review gate — generated bullet targets cannot map to pending or rejected skills', () => {
+    const reviewedAnalysis = {
+      companyName: 'Example', roleTitle: 'Engineering Intern',
+      requiredSkills: ['TypeScript'], preferredSkills: ['PostgreSQL'],
+      educationRequirements: [], experienceRequirements: [],
+      responsibilities: ['Work with Kubernetes'], keywords: ['Kubernetes', 'TypeScript', 'PostgreSQL'],
+    };
+    const drafts = [
+      { id: 'a', bulletText: 'Built a TypeScript app.', targetRequirement: 'TypeScript', claimedEvidenceLine: 'Built a TypeScript app.' },
+      { id: 'b', bulletText: 'Used PostgreSQL.', targetRequirement: 'Kubernetes', claimedEvidenceLine: 'Used PostgreSQL.' },
+      { id: 'c', bulletText: 'Built a web app.', targetRequirement: 'Unreviewed skill', claimedEvidenceLine: 'Built a web app.' },
+    ];
+    const reconciled = reconcileBulletTargetsToApprovedRequirements(drafts, reviewedAnalysis);
+    assert.equal(reconciled[0].targetRequirement, 'TypeScript');
+    assert.equal(reconciled[1].targetRequirement, 'General role alignment');
+    assert.equal(reconciled[2].targetRequirement, 'General role alignment');
+    assert.equal(reconciled[1].bulletText, drafts[1].bulletText, 'Target reconciliation must not rewrite factual bullet text');
+  });
   await test('0.1 Job requirement ledger verifies exact JD source lines and records deterministic offsets', () => {
     const jd = 'Role: Backend Intern\nRequired Skills:\n- TypeScript and Node.js\nPreferred Skills:\n- Docker';
     const ledger = buildJobRequirementLedger(jd, ['TypeScript', 'Node.js', 'Kubernetes'], ['Docker']);
