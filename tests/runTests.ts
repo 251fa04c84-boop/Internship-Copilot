@@ -1323,7 +1323,7 @@ async function runAllTests() {
         rawBody: validPayload,
       });
       assert.equal(r2.status, 200);
-      const streamEvents = r2.body.trim().split('\\n').map((line) => JSON.parse(line) as {
+      const streamEvents = r2.body.trim().split('\n').map((line) => JSON.parse(line) as {
         type: string;
         timeline?: unknown[];
         report?: unknown;
