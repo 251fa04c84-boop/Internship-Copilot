@@ -15,6 +15,22 @@ try {
       viewport: window.innerWidth,
       document: document.documentElement.scrollWidth,
       body: document.body.scrollWidth,
+      offenders: [...document.querySelectorAll('body *')]
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            tag: element.tagName.toLowerCase(),
+            className: typeof element.className === 'string' ? element.className : '',
+            text: (element.textContent || '').trim().slice(0, 70),
+            left: Math.round(rect.left * 100) / 100,
+            right: Math.round(rect.right * 100) / 100,
+            width: Math.round(rect.width * 100) / 100,
+            position: style.position,
+          };
+        })
+        .filter((item) => item.right > window.innerWidth || item.left < 0)
+        .slice(0, 12),
     }));
     if (layout.document > width || layout.body > width) {
       throw new Error(`Horizontal overflow at ${width}px: ${JSON.stringify(layout)}`);
