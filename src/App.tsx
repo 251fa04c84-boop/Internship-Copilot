@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   AgentTimelineEvent,
   ApplicationStatus,
@@ -71,6 +71,7 @@ export default function App() {
   const [isServerWaking, setIsServerWaking] = useState<boolean>(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [report, setReport] = useState<FullAnalysisReport | null>(null);
+  const activeAnalysisController = useRef<AbortController | null>(null);
   const [savedSuccessMessage, setSavedSuccessMessage] = useState<string | null>(null);
 
   // Tracker state
@@ -115,6 +116,11 @@ export default function App() {
   };
 
   const handleRunAnalysis = async (requirementDecisions: Record<string, 'PENDING' | 'ACCEPTED' | 'REJECTED'> = {}) => {
+    activeAnalysisController.current?.abort();
+    const controller = new AbortController();
+    activeAnalysisController.current = controller;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+    setReport(null);
     setIsRunning(true);
     setIsServerWaking(false);
     setAnalysisError(null);
@@ -137,6 +143,7 @@ export default function App() {
     try {
       const response = await fetch('/api/analyze/stream', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           cvText,
@@ -165,10 +172,11 @@ export default function App() {
         throw new Error('Streaming response body unavailable.');
       }
 
-      const reader = response.body.getReader();
+      reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
-      let receivedCompleteReport = false;
+      let finalReport: FullAnalysisReport | null = null;
+      let terminalEventReceived = false;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -193,14 +201,19 @@ export default function App() {
             throw new Error('Received malformed JSON stream from analysis server.');
           }
 
+          if (terminalEventReceived) {
+            throw new Error('Analysis stream sent data after its terminal event. Please retry.');
+          }
           if (eventData.type === 'timeline' && Array.isArray(eventData.timeline)) {
             setTimeline(eventData.timeline);
           } else if (eventData.type === 'complete' && eventData.report) {
-            receivedCompleteReport = true;
-            setReport(eventData.report);
-            setTimeline(eventData.report.timeline);
+            terminalEventReceived = true;
+            finalReport = eventData.report;
           } else if (eventData.type === 'error') {
+            terminalEventReceived = true;
             throw new Error(eventData.error || 'Analysis failed during agent execution.');
+          } else {
+            throw new Error('Received an unsupported analysis stream event. Please retry.');
           }
         }
       }
@@ -212,24 +225,43 @@ export default function App() {
         } catch {
           throw new Error('Received an incomplete JSON event from the analysis server. Please retry.');
         }
+        if (terminalEventReceived) {
+          throw new Error('Analysis stream sent data after its terminal event. Please retry.');
+        }
         if (finalEvent.type === 'complete' && finalEvent.report) {
-          receivedCompleteReport = true;
-          setReport(finalEvent.report);
-          setTimeline(finalEvent.report.timeline);
+          terminalEventReceived = true;
+          finalReport = finalEvent.report;
         } else if (finalEvent.type === 'error') {
+          terminalEventReceived = true;
           throw new Error(finalEvent.error || 'Analysis failed during agent execution.');
+        } else if (finalEvent.type === 'timeline' && Array.isArray(finalEvent.timeline)) {
+          setTimeline(finalEvent.timeline);
+        } else {
+          throw new Error('Received an unsupported analysis stream event. Please retry.');
         }
       }
-      if (!receivedCompleteReport) {
+      if (!finalReport) {
         throw new Error('Analysis stream ended before a complete report was received. Please retry.');
       }
+      setReport(finalReport);
+      setTimeline(finalReport.timeline);
     } catch (err) {
-      const message = (err as Error).message || 'Network or Gemini execution error occurred.';
-      setAnalysisError(message);
+      if (activeAnalysisController.current === controller && !controller.signal.aborted) {
+        const message = (err as Error).message || 'Network or Gemini execution error occurred.';
+        setAnalysisError(message);
+      }
+      try {
+        await reader?.cancel();
+      } catch {
+        // The stream may already be closed or errored.
+      }
     } finally {
       clearTimeout(wakingTimeout);
-      setIsServerWaking(false);
-      setIsRunning(false);
+      if (activeAnalysisController.current === controller) {
+        activeAnalysisController.current = null;
+        setIsServerWaking(false);
+        setIsRunning(false);
+      }
     }
   };
 
