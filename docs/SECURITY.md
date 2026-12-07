@@ -7,8 +7,8 @@ InternPilot AI enforces defense-in-depth across browser data handling, API bound
 ## 1. Data Flow, Non-Persistence & Browser-Side PDF Text Extraction
 
 - **Browser-Side PDF Text Extraction:** When a candidate uploads a `.pdf` CV in Step 1 (`src/utils/pdfParser.ts`), the PDF binary is parsed in the browser using `pdfjs-dist` and is not uploaded to the Express server. This works for selectable-text PDFs; scanned/image-only PDFs are detected and require the candidate to provide text or use a separate OCR process.
-- **Transient Analysis Processing:** When running the 8-agent analysis, the plain-text CV and job description are sent over HTTP `POST` to `/api/analyze/stream` (or `/api/analyze`). The Express application processes this text in request memory and forwards it to the configured Google Gemini model. The repository does not persist CV/JD text to an application database or local files. This describes application behavior; hosting-provider and model-provider processing or retention policies are separate and are not guaranteed by this repository.
-- **Minimized `localStorage` Application Tracker:** The browser Application Tracker (`src/utils/trackerStorage.ts`) stores only six limited application-metadata fields per entry (`id`, `company`, `role`, `score`, `status`, `createdAt`, `updatedAt`). Raw CV text and job descriptions are stripped and never persisted.
+- **Transient Analysis Processing:** When running the 8-agent analysis, the plain-text CV and job description are sent over HTTP `POST` to `/api/analyze/stream` (or `/api/analyze`). The Express application processes this text in request memory and forwards it to the configured Google Gemini model. The analysis workflow does not write CV/JD text or uploaded PDF binaries to browser `localStorage`, a server database, or server disk. Inputs and generated reports are held in application memory while the page is in use; refreshing the page resets that React state. This describes application behavior; hosting-provider and model-provider processing or retention policies are separate and are not guaranteed by this repository.
+- **Minimized `localStorage` Application Tracker:** The browser Application Tracker (`src/utils/trackerStorage.ts`) stores seven allowlisted metadata fields per entry (`id`, `company`, `role`, `score`, `status`, `createdAt`, `updatedAt`). It does not store CV/JD text or report contents, and its loader rebuilds records from this allowlist, dropping unexpected fields. The app separately stores only the `internpilot_theme` display preference in `localStorage`.
 
 ---
 
@@ -29,7 +29,7 @@ All `/api/*` requests pass through `validateRequestOrigin()` and `parseStrictSer
 - **Bounded Proxy Hop Configuration (`TRUST_PROXY_HOPS`):**
   - By default (`TRUST_PROXY_HOPS=0` or unset), `createApp()` sets `app.set('trust proxy', false)` and rate-limits strictly by `req.socket.remoteAddress`, preventing clients from bypassing rate limits via spoofed `X-Forwarded-For` headers.
   - When deployed behind a known reverse proxy such as Render (`TRUST_PROXY_HOPS=1` or `createApp({ trustProxyHops: 1 })`), `createApp()` configures `app.set('trust proxy', trustProxyHops)` and rate-limits by `req.ip` (the proxy-resolved client address).
-- **Shared In-Memory Rate Limiter:** Both `/api/analyze` and `/api/analyze/stream` share the same per-IP sliding window (`30` requests per `5` minutes by default), returning HTTP `429 RATE_LIMITED` with a `Retry-After` header when exceeded.
+- **Shared In-Memory Rate Limiter:** Both `/api/analyze` and `/api/analyze/stream` share the same per-IP sliding window (`30` requests per `5` minutes by default), returning HTTP `429 RATE_LIMITED` with a `Retry-After` header when exceeded. The limiter is process-local and is not distributed across multiple server instances.
 
 ---
 
@@ -37,9 +37,9 @@ All `/api/*` requests pass through `validateRequestOrigin()` and `parseStrictSer
 
 - **RFC 9110 `application/json` Enforcement:** `isValidJsonContentType()` requires the media type essence to be `application/json` with only valid `key=value` parameters (e.g., `charset=utf-8`), returning HTTP `415 UNSUPPORTED_MEDIA_TYPE` for `text/plain`, `application/jsonp`, or malformed parameters.
 - **Payload Size Guard (`150KB`):** `express.json({ limit: '150kb' })` blocks oversized payloads with HTTP `413 PAYLOAD_TOO_LARGE` before model invocation, and `validateAnalysisInputs()` enforces character bounds (`80–35,000` chars for CV, `60–35,000` chars for Job Description).
-- **Secret Redaction & Clear Error Codes (`sanitizeErrorMessage`):**
-  - Outgoing error messages scrub any `AIza...` keys or token patterns (`[REDACTED_KEY]`, `[REDACTED_CREDENTIAL]`).
-  - Missing API keys return `503 API_KEY_MISSING`.
-  - Unavailable or misconfigured Gemini models (`GEMINI_MODEL` returning `not found` / `404`) fail fast without wasted retries and return `503 MODEL_UNAVAILABLE`.
-  - Upstream rate limits return `429 QUOTA_EXCEEDED`.
+- **Secret-Safe Error Mapping (`sanitizeErrorMessage`):**
+  - Known actionable categories map to generic user-facing messages and stable codes (missing key, unavailable model, authentication, quota, timeout, and cancellation).
+  - Unknown provider/server errors return a generic fallback rather than echoing arbitrary diagnostic text that might contain CV/JD fragments or unrecognized secrets.
+  - Missing API keys return `503 API_KEY_MISSING`; unavailable models return `503 MODEL_UNAVAILABLE`; upstream rate limits return `429 QUOTA_EXCEEDED`.
+- **Request Deadlines & Cancellation:** Both analysis endpoints have a configurable request deadline (90 seconds by default). The JSON endpoint returns HTTP `504 REQUEST_TIMEOUT`; the streaming endpoint emits a terminal NDJSON timeout event. Client disconnects and timeout events abort the pipeline, and the Gemini SDK receives the `AbortSignal` for client-side transport cancellation. This cannot guarantee that provider-side processing stops or prevent charges for work already received.
 - **Baseline HTTP Security Headers:** Every response sets `X-Content-Type-Options: nosniff`, `X-DNS-Prefetch-Control: off`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()`, with `x-powered-by` disabled.
