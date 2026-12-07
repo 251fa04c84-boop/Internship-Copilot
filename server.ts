@@ -95,8 +95,11 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
     };
   }
 
+  // Unknown upstream errors may contain prompt fragments, CV/JD excerpts, provider
+  // diagnostics, or credentials that do not match known token formats. Never echo
+  // arbitrary provider text to the browser; keep the public response deliberately generic.
   return {
-    userMessage: scrubbed,
+    userMessage: 'Analysis could not be completed due to an unexpected server or provider error. Please retry.',
     code: 'ANALYSIS_ERROR',
     status: 500,
   };
