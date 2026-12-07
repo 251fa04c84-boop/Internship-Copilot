@@ -620,6 +620,17 @@ async function runAllTests() {
     assert.equal(ledger.requirements[2].category, 'INFERRED');
   });
 
+  await test('0.1a Neutral JD sections reset requirement classification instead of inheriting REQUIRED status', () => {
+    const jd = 'Required Skills:\n- TypeScript\nResponsibilities:\n- Build services using Node.js';
+    const ledger = buildJobRequirementLedger(jd, ['TypeScript', 'Node.js'], []);
+    const typescript = ledger.requirements.find((item) => item.text === 'TypeScript')!;
+    const node = ledger.requirements.find((item) => item.text === 'Node.js')!;
+    assert.equal(typescript.category, 'REQUIRED');
+    assert.equal(node.sourceStatus, 'VERIFIED');
+    assert.equal(node.category, 'INFERRED', 'Responsibilities must not inherit the preceding REQUIRED section');
+    assert.equal(isRequirementEligibleForScoring(reviewJobRequirement(node, 'ACCEPTED')), false);
+  });
+
   await test('0.2 JD ledger fails closed on fabricated or altered requirement quotes and excludes inferred requirements', () => {
     const jd = 'Python experience required';
     const ledger = buildJobRequirementLedger(jd, ['Python', 'Kubernetes'], ['Docker']);
