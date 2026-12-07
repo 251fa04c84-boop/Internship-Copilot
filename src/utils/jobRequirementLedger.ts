@@ -184,7 +184,8 @@ export function applyRequirementReviewsToJobAnalysis(
 export function reconcileImprovementRecommendationsToApprovedGaps(
   recommendations: import('../types/internpilot.ts').ImprovementRecommendation[],
   ledger: JobRequirementLedger,
-  fitScore: import('../types/internpilot.ts').FitScoreResult
+  fitScore: import('../types/internpilot.ts').FitScoreResult,
+  jobKeywords: string[] = []
 ): import('../types/internpilot.ts').ImprovementRecommendation[] {
   const normalize = (value: string): string =>
     value.toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -198,6 +199,12 @@ export function reconcileImprovementRecommendationsToApprovedGaps(
   );
   const blockedRequirements = ledger.requirements.filter((item) =>
     !isRequirementEligibleForScoring(item) || !allowedGapSkills.has(normalize(item.text))
+  );
+  // Job Analyst keywords are a second source of named technologies/skills. If a
+  // keyword is not an approved missing/partial skill, do not let the advisor
+  // smuggle it into a recommendation under a generic portfolio-gap label.
+  const blockedKeywords = jobKeywords.filter((keyword) =>
+    typeof keyword === 'string' && normalize(keyword).length > 0 && !allowedGapSkills.has(normalize(keyword))
   );
   const safeFallbacks = [
     {
@@ -232,7 +239,8 @@ export function reconcileImprovementRecommendationsToApprovedGaps(
       recommendation.recommendation,
       recommendation.concreteAction,
     ].join(' ');
-    const blocked = blockedRequirements.some((item) => containsPhrase(recommendationText, item.text));
+    const blocked = blockedRequirements.some((item) => containsPhrase(recommendationText, item.text))
+      || blockedKeywords.some((keyword) => containsPhrase(recommendationText, keyword));
     if (!blocked) return recommendation;
     return {
       ...safeFallbacks[index % safeFallbacks.length],
