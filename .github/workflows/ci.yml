@@ -78,6 +78,40 @@ jobs:
 
           curl -fsS http://127.0.0.1:3456/api/health | grep -q '"status":"ok"'
           curl -fsS http://127.0.0.1:3456/ | grep -q 'InternPilot AI'
+
+      - name: Install temporary Playwright browser test tooling
+        run: |
+          npm install --no-save --no-package-lock playwright@1.57.0
+          npx playwright install --with-deps chromium
+
+      - name: Browser smoke — responsive navigation, cancellation & retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          NODE_ENV=production PORT=3456 node server.ts &
+          SERVER_PID=$!
+          cleanup() {
+            if kill -0 "$SERVER_PID" 2>/dev/null; then
+              kill "$SERVER_PID" 2>/dev/null || true
+              wait "$SERVER_PID" 2>/dev/null || true
+            fi
+          }
+          trap cleanup EXIT INT TERM
+          READY=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3456/api/health >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "Browser-test server failed to become ready." >&2
+            exit 1
+          fi
+          BASE_URL=http://127.0.0.1:3456 node tests/browser-smoke.mjs
+        env:
+          GEMINI_API_KEY: "MY_GEMINI_API_KEY"
         env:
           GEMINI_API_KEY: "MY_GEMINI_API_KEY"
 
