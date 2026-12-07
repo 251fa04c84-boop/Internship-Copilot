@@ -1788,6 +1788,31 @@ async function runAllTests() {
     assert.ok(claimAuditDocxPreview.includes('Unsupported: Unsupported metric "99%"'));
     assert.ok(claimAuditDocxPreview.includes('Accepted text: Built a full-stack maintenance ticketing web app'));
 
+    const removedClaimReport: typeof claimAuditReport = {
+      ...claimAuditReport,
+      finalVerification: {
+        ...claimAuditReport.finalVerification,
+        bullets: claimAuditReport.finalVerification.bullets.map((bullet, idx) => idx === 0 ? {
+          ...bullet,
+          claimBreakdown: [{
+            ...claimAuditReport.finalVerification.bullets[0].claimBreakdown![0],
+            verificationStatus: 'REMOVED',
+            exactSupportingCvLine: '',
+            exactSupportingCvLines: [],
+            exactSourceSpan: '',
+            unsupportedPortions: ['No source evidence supports this claim.'],
+            finalAcceptedText: '',
+          }],
+        } : bullet),
+      },
+    };
+    const removedClaimTxt = formatReportAsTxt(removedClaimReport);
+    assert.ok(removedClaimTxt.includes('No supporting CV lines retained.'));
+    assert.ok(removedClaimTxt.includes('No exact CV source span matched.'));
+    const { serializedTextPreview: removedClaimDocxPreview } = await generateReportDocxBuffer(removedClaimReport);
+    assert.ok(removedClaimDocxPreview.includes('No supporting CV lines retained.'));
+    assert.ok(removedClaimDocxPreview.includes('No exact CV source span matched.'));
+
     const docxModel = buildVerifiedDocxDossierModel(reportWithLedger);
     assert.equal(docxModel.requirementLedger.length, 3);
     assert.ok(docxModel.requirementLedgerSummary.includes('Accepted for skill scoring: 1'));
