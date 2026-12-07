@@ -16,6 +16,10 @@ on:
       - "fix/**"
       - "hardening/**"
 
+concurrency:
+  group: internpilot-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -23,6 +27,7 @@ jobs:
   verify:
     name: Type-Check, Adversarial Tests, Build & Production Smoke Test
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -78,6 +83,12 @@ jobs:
 
           curl -fsS http://127.0.0.1:3456/api/health | grep -q '"status":"ok"'
           curl -fsS http://127.0.0.1:3456/ | grep -q 'InternPilot AI'
+
+      - name: Cache Playwright browser binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-1.57.0
 
       - name: Install temporary Playwright browser test tooling
         run: |
