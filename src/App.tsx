@@ -116,6 +116,13 @@ export default function App() {
     }
   };
 
+  const handleCancelAnalysis = () => {
+    const controller = activeAnalysisController.current;
+    if (!controller) return;
+    setAnalysisError('Analysis cancelled. You can safely retry.');
+    controller.abort();
+  };
+
   const handleRunAnalysis = async (requirementDecisions: Record<string, 'PENDING' | 'ACCEPTED' | 'REJECTED'> = {}) => {
     activeAnalysisController.current?.abort();
     const controller = new AbortController();
@@ -346,6 +353,7 @@ export default function App() {
             error={analysisError}
             report={report}
             onRunAnalysis={handleRunAnalysis}
+            onCancelAnalysis={handleCancelAnalysis}
             onLoadJudgeDemoProof={() => {
               setCvText(SAMPLE_CV_TEXT);
               setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
