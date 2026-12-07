@@ -1647,6 +1647,44 @@ async function runAllTests() {
     );
   });
 
+  await test('9.1a Pass 2 retains all Pass-1 evidence when Critic revises a bullet using multiple CV lines', async () => {
+    const firstCampusPulseLine =
+      'Built a full-stack maintenance ticketing web app serving 650+ hostel residents across 3 campus blocks.';
+    const secondCampusPulseLine =
+      'Engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms.';
+    const multiEvidenceCriticBullet = {
+      id: 'bullet_1',
+      bulletText:
+        'Built a full-stack maintenance ticketing web app serving 650+ hostel residents across 3 campus blocks; engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms.',
+      targetRequirement: 'General role alignment',
+      // Critic schema supplies only one evidence line; Pass 1 had already established the second.
+      claimedEvidenceLine: firstCampusPulseLine,
+    };
+
+    const report = await runInternPilotPipeline({
+      cvText: SAMPLE_CV_TEXT,
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+      generator: createDeterministicMockGenerator({
+        revisedBullets: [multiEvidenceCriticBullet],
+      }),
+    });
+
+    const finalBullet = report.finalVerification.bullets[0];
+    assert.equal(finalBullet.status, 'VERIFIED');
+    assert.equal(finalBullet.finalBulletText, multiEvidenceCriticBullet.bulletText);
+    assert.ok(finalBullet.supportingCvLines.includes(firstCampusPulseLine));
+    assert.ok(finalBullet.supportingCvLines.includes(secondCampusPulseLine));
+    assert.equal(
+      finalBullet.claimBreakdown?.length,
+      2,
+      'Both independently supported clauses must retain their own claim-level provenance'
+    );
+    assert.ok(
+      finalBullet.claimBreakdown?.every((claim) => claim.verificationStatus === 'VERIFIED'),
+      'Pass 2 must independently verify both claims against the original CV'
+    );
+  });
+
   await test('9.2 Export quality omits REMOVED unverified claims and 12-point Judge Demonstration Proof executes deterministically', () => {
     const judgeReport = buildDeterministicJudgeDemoReport();
     assert.equal(judgeReport.timeline.length, 9);
