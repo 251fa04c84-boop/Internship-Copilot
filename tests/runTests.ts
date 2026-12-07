@@ -1753,6 +1753,28 @@ async function runAllTests() {
       ...judgeReport,
       finalVerification: {
         ...judgeReport.finalVerification,
+        communication: {
+          ...judgeReport.finalVerification.communication,
+          emailSentenceAudits: [{
+            sentenceText: 'Built an API used by 650+ residents.',
+            finalSentenceText: 'Built an API used by 650+ residents.',
+            isFactual: true,
+            status: 'VERIFIED',
+            exactSupportingCvLines: ['Built a full-stack maintenance ticketing web app for 650+ hostel residents.'],
+            exactSourceSpan: '650+ hostel residents',
+            unsupportedPortions: [],
+            verificationMethod: 'SENTENCE_LEVEL_FACT_CHECK',
+          }],
+          linkedinSentenceAudits: [{
+            sentenceText: 'I am a 3rd-year student.',
+            finalSentenceText: 'I am a 3rd-year student.',
+            isFactual: true,
+            status: 'VERIFIED',
+            exactSupportingCvLines: ['B.Tech Computer Science, 3rd Year'],
+            unsupportedPortions: [],
+            verificationMethod: 'SENTENCE_LEVEL_FACT_CHECK',
+          }],
+        },
         bullets: judgeReport.finalVerification.bullets.map((bullet, idx) => idx === 0 ? {
           ...bullet,
           claimBreakdown: [{
@@ -1777,13 +1799,23 @@ async function runAllTests() {
       },
     };
     const claimAuditTxt = formatReportAsTxt(claimAuditReport);
+    assert.ok(claimAuditTxt.includes('Email Sentence Evidence Audit:'));
+    assert.ok(claimAuditTxt.includes('LinkedIn Sentence Evidence Audit:'));
+    assert.ok(claimAuditTxt.includes('Built an API used by 650+ residents.'));
+    assert.ok(claimAuditTxt.includes('Matched source span: "650+ hostel residents"'));
     assert.ok(claimAuditTxt.includes('Claim-Level Evidence Audit:'));
     assert.ok(claimAuditTxt.includes('Claim CV Evidence:') || claimAuditTxt.includes('Supporting CV line:'));
     assert.ok(claimAuditTxt.includes('Unsupported: Unsupported metric "99%"'));
     assert.ok(claimAuditTxt.includes('Accepted text: Built a full-stack maintenance ticketing web app'));
     const claimAuditDocxModel = buildVerifiedDocxDossierModel(claimAuditReport);
     assert.equal(claimAuditDocxModel.activeBullets[0].claimBreakdown.length, 1);
+    assert.equal(claimAuditDocxModel.emailSentenceAudits.length, 1);
+    assert.equal(claimAuditDocxModel.linkedinSentenceAudits.length, 1);
     const { serializedTextPreview: claimAuditDocxPreview } = await generateReportDocxBuffer(claimAuditReport);
+    assert.ok(claimAuditDocxPreview.includes('Email Sentence Evidence Audit'));
+    assert.ok(claimAuditDocxPreview.includes('LinkedIn Sentence Evidence Audit'));
+    assert.ok(claimAuditDocxPreview.includes('Built an API used by 650+ residents.'));
+    assert.ok(claimAuditDocxPreview.includes('Matched source span: "650+ hostel residents"'));
     assert.ok(claimAuditDocxPreview.includes('Claim-Level Evidence Audit:'));
     assert.ok(claimAuditDocxPreview.includes('Unsupported: Unsupported metric "99%"'));
     assert.ok(claimAuditDocxPreview.includes('Accepted text: Built a full-stack maintenance ticketing web app'));
