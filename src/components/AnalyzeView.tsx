@@ -1134,6 +1134,28 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                     </div>
                   </div>
 
+                  <div className="rounded-lg border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/20 p-3 space-y-2 text-[11px] text-slate-700 dark:text-slate-300">
+                    <div className="font-semibold text-blue-900 dark:text-blue-200">What is allowed to affect this score?</div>
+                    {report.jobRequirementLedger ? (
+                      <>
+                        <p>
+                          <strong>{report.jobRequirementLedger.scoringReadyCount}</strong> of{' '}
+                          <strong>{report.jobRequirementLedger.requirements.length}</strong> extracted JD requirements are currently eligible for skill scoring
+                          (source-verified, explicit required/preferred items that you accepted).
+                        </p>
+                        <p>
+                          Pending, rejected, inferred, and source-unverified requirements are excluded from the required/preferred skill inputs.
+                        </p>
+                      </>
+                    ) : (
+                      <p>The requirement-review ledger is not available for this report, so the approved JD-skill input count cannot be displayed.</p>
+                    )}
+                    <p>
+                      The <strong>45 required-skill points</strong> and <strong>15 preferred-skill points</strong> use those reviewed skill inputs.
+                      <strong> Projects &amp; practical experience (25 points)</strong> and <strong>education &amp; foundations (15 points)</strong> are evaluated separately from CV evidence; they are not approved through the JD-skill review ledger.
+                    </p>
+                  </div>
+
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pt-2 border-t border-slate-200 dark:border-slate-800">
                     {report.fitScore.scoreExplanation}
                   </p>
