@@ -2559,6 +2559,56 @@ async function runAllTests() {
     }
   });
 
+  await test('10.20a Analysis endpoints return timeout responses even when a generator ignores AbortSignal', async () => {
+    const hangingGenerator: StructuredLLMGenerator = {
+      async generateJson<T>(): Promise<T> {
+        return new Promise<T>(() => {
+          // Deliberately never settles and ignores the optional AbortSignal.
+        });
+      },
+    };
+    const app = createApp({
+      requestTimeoutMs: 25,
+      customGeneratorFactory: () => hangingGenerator,
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      const payload = JSON.stringify({
+        cvText: SAMPLE_CV_TEXT,
+        jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+      });
+      const standard = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://127.0.0.1:3000',
+        },
+        rawBody: payload,
+      });
+      assert.equal(standard.status, 504);
+      assert.ok(standard.body.includes('REQUEST_TIMEOUT'));
+
+      const streaming = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze/stream',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://127.0.0.1:3000',
+        },
+        rawBody: payload,
+      });
+      assert.equal(streaming.status, 200);
+      assert.ok(streaming.body.includes('"code":"REQUEST_TIMEOUT"'));
+      assert.ok(streaming.body.includes('"type":"error"'));
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   await test('10.20 [Phase 2 #20] Request cancellation and client disconnect abort in-flight pipeline execution and clean up resources', async () => {
     let pipelineAbortedObserve = false;
     const baseMock = createDeterministicMockGenerator();
