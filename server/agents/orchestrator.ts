@@ -420,7 +420,8 @@ REQUIREMENT REVIEW BOUNDARY:
       const result = reconcileImprovementRecommendationsToApprovedGaps(
         generated,
         reviewedLedger,
-        fitScore
+        fitScore,
+        extractedJobAnalysis.keywords
       );
       return {
         result,
