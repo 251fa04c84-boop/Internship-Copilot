@@ -73,3 +73,26 @@ This is the core demo narrative: **requirement → candidate decision → score 
 ## Review limits
 
 This pass sampled repository README files and selected license files. It did not inspect every source file, run any reference repository, benchmark quality or latency, verify live services, or conduct a legal review. The recommendations are strategic hypotheses to validate against InternPilot's own user tests and measured CI/runtime evidence.
+
+
+## Deeper source-pattern review — Resume Matcher
+
+Beyond its README, the [Resume Matcher](https://github.com/srbhr/Resume-Matcher) source was sampled in:
+- `apps/backend/app/mcp_server/tools/validate_tailored_resume.py`
+- `apps/backend/app/mcp_server/tools/tailor_and_verify.py`
+- `apps/backend/app/mcp_server/tools/verify_resume.py`
+- `apps/backend/app/mcp_server/tools/_shared.py`
+- `apps/backend/app/routers/resumes.py`
+
+Useful patterns observed:
+1. **Dry-run before persistence:** `validate_tailored_resume` runs preservation checks without writing data.
+2. **Explicit preservation report:** `tailoring_report` returns validity, violations, grounding warnings, changed-field counts, and a repaired candidate when preservation rules would need to alter it.
+3. **Honest partial-success semantics:** `tailor_and_verify` distinguishes validation failure (nothing saved) from verification failure after a successful save, and tells the caller not to duplicate the save.
+4. **Output-level verification:** `verify_resume` renders the actual PDF, checks page count, parses the rendered PDF back, and combines parse, writing, and ATS issues.
+5. **Stale-input protection:** cached job keywords are accepted only when a hash still matches the current job description; deterministic ATS scoring uses the saved tailored content and the source master as grounding context.
+
+Adaptation decisions for InternPilot:
+- Adopt the same *principle* of invalidating or clearly flagging reports when source inputs change. The current branch now clears an old report when CV/JD text or the analysis tone changes, and warns when candidate requirement decisions have changed; exports and tracker saving are disabled until the analysis is rerun.
+- Keep InternPilot's own non-persistent CV/JD model; do not import Resume Matcher’s database or persistence architecture.
+- Consider an output parseability/format verification stage only if InternPilot adds PDF resume export. For current TXT/DOCX exports, keep validation tied to the exact final accepted report and add round-trip tests where a parser is available.
+- No Resume Matcher code was copied. This is a pattern-level source review; no external project was installed or executed.
