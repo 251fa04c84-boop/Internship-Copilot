@@ -250,12 +250,21 @@ export async function runInternPilotPipeline(params: {
   requirementDecisions?: Record<string, RequirementReviewStatus>;
 }): Promise<FullAnalysisReport> {
   const { cvText, jobDescriptionText, generator, onTimelineUpdate, abortSignal } = params;
+  const pipelineAbortController = new AbortController();
+  const pipelineAbortSignal = pipelineAbortController.signal;
+  const abortFromCaller = () => pipelineAbortController.abort();
+  if (pipelineAbortSignal.aborted) {
+    pipelineAbortController.abort();
+  } else {
+    abortSignal?.addEventListener('abort', abortFromCaller, { once: true });
+  }
+  const cleanupCallerAbortListener = () => abortSignal?.removeEventListener('abort', abortFromCaller);
   const resolvedTone = normalizeCommunicationTone(params.tone);
   const toneInstruction = getToneStyleInstruction(resolvedTone);
   const timeline: AgentTimelineEvent[] = INITIAL_TIMELINE_STEPS.map((s) => ({ ...s }));
 
   const checkAborted = () => {
-    if (abortSignal?.aborted) {
+    if (pipelineAbortSignal.aborted) {
       throw new Error('Request cancelled by client.');
     }
   };
@@ -274,7 +283,7 @@ export async function runInternPilotPipeline(params: {
         summary: summary ?? timeline[idx].summary,
         durationMs: durationMs ?? timeline[idx].durationMs,
       };
-      if (onTimelineUpdate && !abortSignal?.aborted) {
+      if (onTimelineUpdate && !pipelineAbortSignal.aborted) {
         onTimelineUpdate(timeline[idx], timeline.map((t) => ({ ...t })));
       }
     }
@@ -293,6 +302,8 @@ export async function runInternPilotPipeline(params: {
       updateStep(agentId, 'completed', summary, Date.now() - start);
       return result;
     } catch (err) {
+      pipelineAbortController.abort();
+      cleanupCallerAbortListener();
       updateStep(agentId, 'failed', (err as Error).message, Date.now() - start);
       throw err;
     }
@@ -309,7 +320,7 @@ export async function runInternPilotPipeline(params: {
         prompt: `Extract structured CV evidence from the following CV text:\n\n--- ORIGINAL CV START ---\n${cvText}\n--- ORIGINAL CV END ---`,
         schema: cvExtractorSchema,
         validator: (raw) => validateCVExtractionRuntime(raw, cvText),
-        abortSignal,
+        abortSignal: pipelineAbortSignal,
       });
       return {
         result,
@@ -325,7 +336,7 @@ export async function runInternPilotPipeline(params: {
         prompt: `Analyze the following internship job description:\n\n--- JOB DESCRIPTION START ---\n${jobDescriptionText}\n--- JOB DESCRIPTION END ---`,
         schema: jobAnalystSchema,
         validator: validateJobAnalysisRuntime,
-        abortSignal,
+        abortSignal: pipelineAbortSignal,
       });
       return {
         result,
@@ -373,7 +384,7 @@ Note: Application code calculates the final deterministic numerical score from v
           cvExtraction,
           jobAnalysis,
         }),
-      abortSignal,
+      abortSignal: pipelineAbortSignal,
     });
     return {
       result,
@@ -396,7 +407,7 @@ STRICT ANTI-HALLUCINATION RULES:
         prompt: `Original CV:\n${cvText}\n\nExtracted CV Evidence:\n${JSON.stringify(cvExtraction, null, 2)}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}`,
         schema: resumeWriterSchema,
         validator: validateResumeBulletsRuntime,
-        abortSignal,
+        abortSignal: pipelineAbortSignal,
       });
       const result = reconcileBulletTargetsToApprovedRequirements(generated, jobAnalysis);
       return {
@@ -419,7 +430,7 @@ STRICT RULES:
         prompt: `Requested Communication Tone: ${resolvedTone}\n\nOriginal CV:\n${cvText}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}\n\nFit Strengths:\n${JSON.stringify(fitScore.strengths)}`,
         schema: communicationWriterSchema,
         validator: validateCommunicationRuntime,
-        abortSignal,
+        abortSignal: pipelineAbortSignal,
       });
       return {
         result,
@@ -443,7 +454,7 @@ REQUIREMENT REVIEW BOUNDARY:
         prompt: `Fit Score & Gaps:\n${JSON.stringify({ missingSkills: fitScore.missingSkills, partiallyMatchedSkills: fitScore.partiallyMatchedSkills, gaps: fitScore.gaps }, null, 2)}\n\nCV Summary:\n${JSON.stringify(cvExtraction, null, 2)}\n\nJob Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}`,
         schema: improvementAdvisorSchema,
         validator: validateImprovementsRuntime,
-        abortSignal,
+        abortSignal: pipelineAbortSignal,
       });
       const result = reconcileImprovementRecommendationsToApprovedGaps(
         generated,
@@ -477,7 +488,7 @@ RULES:
           companyName: jobAnalysis.companyName,
           roleTitle: jobAnalysis.roleTitle,
         }),
-      abortSignal,
+      abortSignal: pipelineAbortSignal,
     });
     return {
       result,
@@ -521,7 +532,7 @@ CRITICAL CONSTRAINT: You are STRICTLY FORBIDDEN from introducing any new facts, 
           revisedBullets: reconcileBulletTargetsToApprovedRequirements(validated.revisedBullets, jobAnalysis),
         };
       },
-      abortSignal,
+      abortSignal: pipelineAbortSignal,
     });
     return {
       result,
@@ -612,7 +623,7 @@ Return exact verbatim supporting CV lines for every item. Automatically rewrite 
           }
         );
       },
-      abortSignal,
+      abortSignal: pipelineAbortSignal,
     });
     return {
       result,
@@ -620,6 +631,7 @@ Return exact verbatim supporting CV lines for every item. Automatically rewrite 
     };
   });
 
+  cleanupCallerAbortListener();
   return {
     cvExtraction,
     jobAnalysis,
