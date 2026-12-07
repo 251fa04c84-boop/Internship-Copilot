@@ -5,6 +5,7 @@ import type {
   VerifiedBullet,
 } from '../types/internpilot.ts';
 import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT } from '../data/sampleData.ts';
+import { buildJobRequirementLedger } from './jobRequirementLedger.ts';
 import {
   classifySkillEvidenceTier,
   decomposeAndVerifyBulletClaims,
@@ -297,6 +298,12 @@ export function buildDeterministicJudgeDemoReport(
 
   void SAMPLE_JOB_DESCRIPTION_TEXT;
 
+  const jobRequirementLedger = buildJobRequirementLedger(
+    SAMPLE_JOB_DESCRIPTION_TEXT,
+    ['TypeScript', 'JavaScript', 'Python', 'React', 'Node.js', 'Express', 'FastAPI', 'PostgreSQL', 'Git', 'Pytest'],
+    ['Docker', 'GitHub Actions', 'GraphQL', 'Kubernetes', 'Apache Kafka']
+  );
+
   return {
     cvExtraction: {
       candidateName: 'Aarav Sharma',
@@ -391,6 +398,7 @@ export function buildDeterministicJudgeDemoReport(
         },
       ],
     },
+    jobRequirementLedger,
     jobAnalysis: {
       companyName,
       roleTitle,
