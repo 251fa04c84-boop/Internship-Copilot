@@ -14,6 +14,8 @@ export interface VerifiedDocxDossierModel {
   roleTitle: string;
   overallScore: number;
   communicationTone: string;
+  requirementLedger: Array<{ text: string; category: string; sourceStatus: string; reviewStatus: string; sourceExcerpt: string | null; sourceLine: number | null }>;
+  requirementLedgerSummary: string;
   activeBullets: Array<{
     index: number;
     status: 'VERIFIED' | 'REWRITTEN';
@@ -57,6 +59,17 @@ export function buildVerifiedDocxDossierModel(
     roleTitle: report.jobAnalysis.roleTitle || 'Target Internship Role',
     overallScore: report.fitScore.overallScore,
     communicationTone: report.communicationTone || 'Professional',
+    requirementLedger: (report.jobRequirementLedger?.requirements || []).map((item) => ({
+      text: item.text,
+      category: item.category,
+      sourceStatus: item.sourceStatus,
+      reviewStatus: item.reviewStatus,
+      sourceExcerpt: item.sourceExcerpt,
+      sourceLine: item.sourceLine,
+    })),
+    requirementLedgerSummary: report.jobRequirementLedger
+      ? `Verified source matches: ${report.jobRequirementLedger.verifiedCount} | Unverified proposals: ${report.jobRequirementLedger.unverifiedCount} | Accepted for skill scoring: ${report.jobRequirementLedger.scoringReadyCount}`
+      : 'Requirement review ledger unavailable; skill scoring review provenance cannot be confirmed from this export.',
     activeBullets,
     emailSubject: report.finalVerification.communication.emailSubject,
     emailBody: report.finalVerification.communication.finalEmailBody,
@@ -107,11 +120,39 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
     metaLine
   );
 
-  // Section 1: Verified Tailored CV Bullets (REMOVED bullets excluded)
+  // Section 1: Candidate-reviewed JD requirement provenance
   pushParagraph(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      children: [new TextRun({ text: '1. Verified Tailored CV Bullets (Pass 2 Audited)', bold: true })],
+      children: [new TextRun({ text: '1. Job Requirement Review Ledger', bold: true })],
+    }),
+    '1. Job Requirement Review Ledger'
+  );
+  pushParagraph(
+    new Paragraph({ children: [new TextRun({ text: model.requirementLedgerSummary })] }),
+    model.requirementLedgerSummary
+  );
+  pushParagraph(
+    new Paragraph({ children: [new TextRun({ text: 'Only source-verified, candidate-accepted REQUIRED/PREFERRED entries are eligible for skill scoring.' })] }),
+    'Only source-verified, candidate-accepted REQUIRED/PREFERRED entries are eligible for skill scoring.'
+  );
+  if (model.requirementLedger.length === 0) {
+    pushParagraph(new Paragraph({ children: [new TextRun({ text: 'No requirement ledger entries are available.' })] }), 'No requirement ledger entries are available.');
+  }
+  for (const item of model.requirementLedger) {
+    const entry = `[${item.reviewStatus}] [${item.category}] [Source: ${item.sourceStatus}] ${item.text}`;
+    pushParagraph(new Paragraph({ children: [new TextRun({ text: entry, bold: true })] }), entry);
+    if (item.sourceExcerpt) {
+      const source = `JD source (line ${item.sourceLine ?? 'unknown'}): "${item.sourceExcerpt}"`;
+      pushParagraph(new Paragraph({ children: [new TextRun({ text: source, italics: true })] }), source);
+    }
+  }
+
+  // Section 2: Verified Tailored CV Bullets (REMOVED bullets excluded)
+  pushParagraph(
+    new Paragraph({
+      heading: HeadingLevel.HEADING_2,
+      children: [new TextRun({ text: '2. Verified Tailored CV Bullets (Pass 2 Audited)', bold: true })],
     }),
     '1. Verified Tailored CV Bullets (Pass 2 Audited)'
   );
@@ -157,7 +198,7 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
   pushParagraph(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      children: [new TextRun({ text: '2. Verified Internship Application Email', bold: true })],
+      children: [new TextRun({ text: '3. Verified Internship Application Email', bold: true })],
     }),
     '2. Verified Internship Application Email'
   );
@@ -185,7 +226,7 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
   pushParagraph(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      children: [new TextRun({ text: '3. Verified LinkedIn Outreach Note', bold: true })],
+      children: [new TextRun({ text: '4. Verified LinkedIn Outreach Note', bold: true })],
     }),
     '3. Verified LinkedIn Outreach Note'
   );
@@ -201,7 +242,7 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
   pushParagraph(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      children: [new TextRun({ text: '4. Actionable 5-Item Gap-Closure Checklist', bold: true })],
+      children: [new TextRun({ text: '5. Actionable 5-Item Gap-Closure Checklist', bold: true })],
     }),
     '4. Actionable 5-Item Gap-Closure Checklist'
   );
