@@ -29,7 +29,7 @@ import {
   resetCorruptedTrackerStorage,
   updateTrackedApplicationStatus,
 } from '../src/utils/trackerStorage.ts';
-import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, isRequirementEligibleForScoring, reconcileBulletTargetsToApprovedRequirements, requirementDecisionKey, reviewJobRequirement, sanitizeRequirementDecisions } from '../src/utils/jobRequirementLedger.ts';
+import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, isRequirementEligibleForScoring, reconcileBulletTargetsToApprovedRequirements, reconcileImprovementRecommendationsToApprovedGaps, requirementDecisionKey, reviewJobRequirement, sanitizeRequirementDecisions } from '../src/utils/jobRequirementLedger.ts';
 import {
   computeDeterministicFitScore,
   enforceDeterministicVerificationGate,
@@ -665,6 +665,34 @@ async function runAllTests() {
     assert.deepEqual(filtered.requiredSkills, ['React']);
     assert.deepEqual(filtered.preferredSkills, ['Docker']);
     assert.deepEqual(jobAnalysis.requiredSkills, ['React', 'TypeScript', 'Kubernetes'], 'Input must remain unchanged');
+  });
+
+  await test('0.4a Improvement recommendations cannot reintroduce unapproved or non-gap JD skills', () => {
+    const jd = 'Required Skills:\n- TypeScript\n- React\n- Kubernetes';
+    const ledger = buildJobRequirementLedger(jd, ['TypeScript', 'React', 'Kubernetes'], []);
+    const reviewedLedger = {
+      ...ledger,
+      requirements: ledger.requirements.map((item) => ({
+        ...item,
+        reviewStatus: item.text === 'TypeScript' || item.text === 'React' ? 'ACCEPTED' as const : 'PENDING' as const,
+      })),
+    };
+    const fitScore = {
+      missingSkills: [{ skill: 'TypeScript' }],
+      partiallyMatchedSkills: [],
+    } as Parameters<typeof reconcileImprovementRecommendationsToApprovedGaps>[2];
+    const recommendations = [
+      { id: 'a', gapAddressed: 'Kubernetes', recommendation: 'Learn Kubernetes', concreteAction: 'Build a Kubernetes deployment', priority: 'HIGH' as const },
+      { id: 'b', gapAddressed: 'React', recommendation: 'Improve React', concreteAction: 'Build a React app', priority: 'MEDIUM' as const },
+      { id: 'c', gapAddressed: 'TypeScript', recommendation: 'Strengthen TypeScript evidence', concreteAction: 'Add tests for the TypeScript module', priority: 'HIGH' as const },
+    ];
+    const reconciled = reconcileImprovementRecommendationsToApprovedGaps(recommendations, reviewedLedger, fitScore);
+    assert.equal(reconciled[0].gapAddressed, 'Project evidence quality', 'Pending skills must be replaced with safe portfolio guidance');
+    assert.equal(reconciled[0].recommendation.includes('Kubernetes'), false);
+    assert.equal(reconciled[1].gapAddressed, 'Testing and reproducibility', 'Accepted but already-matched skills are not skill gaps');
+    assert.equal(reconciled[1].recommendation.includes('React'), false);
+    assert.equal(reconciled[2].recommendation, recommendations[2].recommendation, 'Accepted, source-verified missing skills remain eligible');
+    assert.equal(reconciled.length, 3);
   });
 
   await test('0.5 Requirement decisions use stable text/category keys rather than generated ledger IDs', () => {
