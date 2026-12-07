@@ -678,9 +678,18 @@ async function runAllTests() {
       })),
     };
     const fitScore = {
-      missingSkills: [{ skill: 'TypeScript' }],
+      overallScore: 0,
+      scoreBreakdown: { requiredSkillsScore: 0, preferredSkillsScore: 0, projectsAndExperienceScore: 0, educationAndFoundationsScore: 0 },
+      matchedSkills: [{ skill: 'React', status: 'MATCHED' as const, rationale: 'Direct evidence' }],
       partiallyMatchedSkills: [],
-    } as Parameters<typeof reconcileImprovementRecommendationsToApprovedGaps>[2];
+      missingSkills: [{ skill: 'TypeScript', status: 'MISSING' as const, rationale: 'No direct evidence' }],
+      strengths: [],
+      gaps: [],
+      awardedExplanations: [],
+      deductionExplanations: [],
+      scoreExplanation: '',
+      disclaimer: '',
+    };
     const recommendations = [
       { id: 'a', gapAddressed: 'Kubernetes', recommendation: 'Learn Kubernetes', concreteAction: 'Build a Kubernetes deployment', priority: 'HIGH' as const },
       { id: 'b', gapAddressed: 'React', recommendation: 'Improve React', concreteAction: 'Build a React app', priority: 'MEDIUM' as const },
