@@ -337,6 +337,14 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
     );
   }
 
+  const privacyNotice = 'Data Flow & Privacy Notice: PDFs are parsed in the browser. Extracted CV text and the job description are sent through the stateless Express verification proxy to the configured Google Gemini API. The application does not persist CV/JD content in a server database or disk. Hosting and Gemini providers have separate retention policies; this application does not guarantee provider-side deletion or retention.';
+  pushParagraph(
+    new Paragraph({
+      children: [new TextRun({ text: privacyNotice, italics: true, color: '475569' })],
+    }),
+    privacyNotice
+  );
+
   const doc = new Document({
     sections: [
       {
