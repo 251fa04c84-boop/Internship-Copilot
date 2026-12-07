@@ -1313,19 +1313,37 @@ export function validateCriticRuntime(data: unknown): CriticEvaluationResult {
     throw new Error('Critic response failed runtime schema validation.');
   }
 
+  const normalizeScore = (value: number): number =>
+    Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : 0;
+  const usedBulletIds = new Set<string>();
+  const revisedBullets = d.revisedBullets.map((b, i) => {
+    const requestedId = typeof b?.id === 'string' ? b.id.trim() : '';
+    let id = requestedId || `rev_bullet_${i + 1}`;
+    if (usedBulletIds.has(id)) {
+      id = `rev_bullet_${i + 1}`;
+      let suffix = 2;
+      while (usedBulletIds.has(id)) {
+        id = `rev_bullet_${i + 1}_${suffix}`;
+        suffix += 1;
+      }
+    }
+    usedBulletIds.add(id);
+    return {
+      id,
+      bulletText: String(b?.bulletText || '').trim(),
+      targetRequirement: String(b?.targetRequirement || '').trim(),
+      claimedEvidenceLine: String(b?.claimedEvidenceLine || '').trim(),
+    };
+  });
+
   return {
-    relevanceScoreBefore: Math.min(100, Math.max(0, Math.round(d.relevanceScoreBefore))),
-    clarityScoreBefore: Math.min(100, Math.max(0, Math.round(d.clarityScoreBefore))),
-    relevanceScoreAfter: Math.min(100, Math.max(0, Math.round(d.relevanceScoreAfter))),
-    clarityScoreAfter: Math.min(100, Math.max(0, Math.round(d.clarityScoreAfter))),
+    relevanceScoreBefore: normalizeScore(d.relevanceScoreBefore),
+    clarityScoreBefore: normalizeScore(d.clarityScoreBefore),
+    relevanceScoreAfter: normalizeScore(d.relevanceScoreAfter),
+    clarityScoreAfter: normalizeScore(d.clarityScoreAfter),
     weaknessesIdentified: Array.isArray(d.weaknessesIdentified) ? d.weaknessesIdentified : [],
     revisionSummary: String(d.revisionSummary || '').trim(),
-    revisedBullets: d.revisedBullets.map((b, i) => ({
-      id: b.id || `rev_bullet_${i + 1}`,
-      bulletText: String(b.bulletText || '').trim(),
-      targetRequirement: String(b.targetRequirement || '').trim(),
-      claimedEvidenceLine: String(b.claimedEvidenceLine || '').trim(),
-    })),
+    revisedBullets,
     revisedCommunication: {
       emailSubject: String(d.revisedCommunication.emailSubject || '').trim(),
       emailBody: String(d.revisedCommunication.emailBody || '').trim(),
