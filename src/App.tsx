@@ -243,7 +243,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-8 px-4 sm:px-8 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 sm:flex-nowrap sm:gap-8 sm:px-8 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
         {/* Zone 1: Single text element wordmark */}
         <a
           href="#home"
@@ -257,7 +257,7 @@ export default function App() {
         </a>
 
         {/* Zone 2: 4 concise single-line text navigation links */}
-        <nav aria-label="Primary Navigation" className="flex items-center gap-4 sm:gap-7 text-sm font-medium">
+        <nav aria-label="Primary Navigation" className="order-3 flex w-full items-center justify-between gap-2 text-xs font-medium sm:order-none sm:w-auto sm:justify-start sm:gap-7 sm:text-sm">
           <a
             href="#home"
             onClick={(e) => {
