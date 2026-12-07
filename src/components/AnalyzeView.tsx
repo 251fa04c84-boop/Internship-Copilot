@@ -1558,6 +1558,31 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                                         Matched CV Span: &quot;{cb.exactSourceSpan}&quot;
                                       </div>
                                     )}
+                                    {cb.exactSupportingCvLines && cb.exactSupportingCvLines.length > 0 && (
+                                      <div className="space-y-1">
+                                        <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">Claim-specific CV evidence:</div>
+                                        <ul className="space-y-1">
+                                          {cb.exactSupportingCvLines.map((sourceLine, sourceIdx) => (
+                                            <li key={sourceIdx} className="rounded border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/20 p-2 font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                                              &quot;{sourceLine}&quot;
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      </div>
+                                    )}
+                                    {cb.unsupportedPortions && cb.unsupportedPortions.length > 0 && (
+                                      <div className="rounded border border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/20 p-2 space-y-1">
+                                        <div className="font-semibold text-amber-800 dark:text-amber-300">Unsupported portions / reasons:</div>
+                                        <ul className="list-disc list-inside text-amber-800 dark:text-amber-300">
+                                          {cb.unsupportedPortions.map((portion, portionIdx) => <li key={portionIdx}>{portion}</li>)}
+                                        </ul>
+                                      </div>
+                                    )}
+                                    {cb.finalAcceptedText !== undefined && (
+                                      <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                                        Accepted claim text: <span className="font-medium text-slate-800 dark:text-slate-200">{cb.finalAcceptedText || 'No portion retained'}</span>
+                                      </div>
+                                    )}
                                     {cb.extractedFactualTerms && cb.extractedFactualTerms.length > 0 && (
                                       <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                                         Extracted Factual Terms: {cb.extractedFactualTerms.join(', ')}
