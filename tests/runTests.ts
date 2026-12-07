@@ -4111,18 +4111,18 @@ async function runAllTests() {
         controller.close();
       },
     }).getReader();
-    const seen: AgentTimelineEvent[][] = [];
+    const seen: unknown[][] = []
     const split = await consumeAnalysisStream(
-      makeReader([timeline.slice(0, 13), timeline.slice(13) + '\\n' + complete.slice(0, 29), complete.slice(29)]),
+      makeReader([timeline.slice(0, 13), timeline.slice(13) + '\n' + complete.slice(0, 29), complete.slice(29)]),
       (events) => seen.push(events),
     );
-    assert.equal(split, report, 'split chunks produce one final report after EOF');
+    assert.deepEqual(split, report, 'split chunks produce one final report after EOF');
     assert.equal(seen.length, 1, 'timeline events are delivered while streaming');
     await assert.rejects(consumeAnalysisStream(makeReader(['{"type":"timeline",bad}\\n']), () => {}), /malformed JSON stream/);
-    await assert.rejects(consumeAnalysisStream(makeReader([timeline + '\\n']), () => {}), /before a complete report/);
-    await assert.rejects(consumeAnalysisStream(makeReader([complete + '\\n' + complete + '\\n']), () => {}), /after its terminal event/);
+    await assert.rejects(consumeAnalysisStream(makeReader([timeline + '\n']), () => {}), /before a complete report/);
+    await assert.rejects(consumeAnalysisStream(makeReader([complete + '\n' + complete + '\n']), () => {}), /after its terminal event/);
     await assert.rejects(consumeAnalysisStream(makeReader([JSON.stringify({ type: 'error', error: 'synthetic failure' })]), () => {}), /synthetic failure/);
-    await assert.rejects(consumeAnalysisStream(makeReader([complete + '\\n' + timeline]), () => {}), /after its terminal event/);
+    await assert.rejects(consumeAnalysisStream(makeReader([complete + '\n' + timeline]), () => {}), /after its terminal event/);
     await assert.rejects(consumeAnalysisStream(makeReader([JSON.stringify({ type: 'unknown' })]), () => {}), /unsupported analysis stream event/);
   });
 
