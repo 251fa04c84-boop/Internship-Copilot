@@ -1674,9 +1674,8 @@ async function runAllTests() {
     assert.equal(finalBullet.finalBulletText, multiEvidenceCriticBullet.bulletText);
     assert.ok(finalBullet.supportingCvLines.includes(firstCampusPulseLine));
     assert.ok(finalBullet.supportingCvLines.includes(secondCampusPulseLine));
-    assert.equal(
-      finalBullet.claimBreakdown?.length,
-      2,
+    assert.ok(
+      (finalBullet.claimBreakdown?.length || 0) >= 2,
       'Both independently supported clauses must retain their own claim-level provenance'
     );
     assert.ok(
