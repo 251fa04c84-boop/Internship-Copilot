@@ -35,6 +35,7 @@ import {
   enforceDeterministicVerificationGate,
   parseAndValidateJson,
   validateFitScoreRuntime,
+  validateCriticRuntime,
   validateImprovementsRuntime,
   validateResumeBulletsRuntime,
 } from '../server/agents/schemas.ts';
@@ -1156,6 +1157,40 @@ async function runAllTests() {
     assert.equal(report.finalVerification.communication.status, 'REWRITTEN');
     assert.ok(!report.finalVerification.communication.finalEmailBody.includes('Microsoft'));
     assert.ok(!report.finalVerification.communication.finalEmailBody.includes('$1,000,000'));
+  });
+
+  await test('5.2 Critic runtime normalizes non-finite scores and duplicate or blank bullet IDs', () => {
+    const result = validateCriticRuntime({
+      relevanceScoreBefore: Number.NaN,
+      clarityScoreBefore: Number.POSITIVE_INFINITY,
+      relevanceScoreAfter: 125,
+      clarityScoreAfter: -10,
+      weaknessesIdentified: [],
+      revisionSummary: 'Checked output.',
+      revisedBullets: [
+        { id: 'bullet_1', bulletText: 'First revision', targetRequirement: 'General role alignment', claimedEvidenceLine: 'Evidence A' },
+        { id: 'bullet_1', bulletText: 'Second revision', targetRequirement: 'General role alignment', claimedEvidenceLine: 'Evidence B' },
+        { id: '   ', bulletText: 'Third revision', targetRequirement: 'General role alignment', claimedEvidenceLine: 'Evidence C' },
+        { bulletText: 'Fourth revision', targetRequirement: 'General role alignment', claimedEvidenceLine: 'Evidence D' },
+      ],
+      revisedCommunication: {
+        emailSubject: 'Application',
+        emailBody: 'Hello.',
+        linkedinMessage: 'Hello.',
+        claimedEvidenceLines: [],
+      },
+    });
+
+    assert.deepEqual(
+      [result.relevanceScoreBefore, result.clarityScoreBefore, result.relevanceScoreAfter, result.clarityScoreAfter],
+      [0, 0, 100, 0]
+    );
+    const ids = result.revisedBullets.map((bullet) => bullet.id);
+    assert.equal(new Set(ids).size, ids.length, 'Critic bullet IDs must remain unique for stable UI and verifier mapping');
+    assert.equal(ids[0], 'bullet_1');
+    assert.equal(ids[1], 'rev_bullet_2');
+    assert.equal(ids[2], 'rev_bullet_3');
+    assert.equal(ids[3], 'rev_bullet_4');
   });
 
   // ============================================================================
