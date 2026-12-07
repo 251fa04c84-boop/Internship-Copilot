@@ -253,7 +253,7 @@ export async function runInternPilotPipeline(params: {
   const pipelineAbortController = new AbortController();
   const pipelineAbortSignal = pipelineAbortController.signal;
   const abortFromCaller = () => pipelineAbortController.abort();
-  if (pipelineAbortSignal.aborted) {
+  if (abortSignal?.aborted) {
     pipelineAbortController.abort();
   } else {
     abortSignal?.addEventListener('abort', abortFromCaller, { once: true });
