@@ -79,7 +79,7 @@ try {
   );
   await runButton.click();
   await firstRequest;
-  const cancelButton = page.getByRole('button', { name: /Cancel Analysis/i });
+  const cancelButton = page.getByRole('button', { name: /Cancel current analysis/i });
   await cancelButton.waitFor();
   await cancelButton.click();
   await page.getByText('Analysis cancelled. You can safely retry.').waitFor();
