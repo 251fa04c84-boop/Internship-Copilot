@@ -44,6 +44,14 @@ try {
   await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Analyze' }).click();
   await page.locator('#cv-textarea').waitFor();
   await page.locator('#jd-textarea').waitFor();
+  // Use explicit synthetic inputs so this test exercises the run/cancel UI,
+  // independent of whichever sample data happens to be preloaded.
+  await page.locator('#cv-textarea').fill(
+    'TEST CANDIDATE\nBSc Computer Science\nBuilt a React application and a Node.js API.\nWrote automated tests for the application.'
+  );
+  await page.locator('#jd-textarea').fill(
+    'Software Engineering Intern role. Required skills include React, Node.js, REST APIs, and automated testing.'
+  );
 
   let requestCount = 0;
   await page.route('**/api/analyze/stream', async (route) => {
@@ -65,7 +73,12 @@ try {
   });
 
   const runButton = page.getByRole('button', { name: /Run 8-Agent Analysis/i });
+  const firstRequest = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/api/analyze/stream'),
+    { timeout: 10000 }
+  );
   await runButton.click();
+  await firstRequest;
   const cancelButton = page.getByRole('button', { name: /Cancel Analysis/i });
   await cancelButton.waitFor();
   await cancelButton.click();
