@@ -518,13 +518,20 @@ Return exact verbatim supporting CV lines for every item. Automatically rewrite 
             : undefined;
           const pass1Bullet = initialVerification.bullets.find((b) => b.id === criticBullet.id) || initialVerification.bullets[idx];
 
-          const candidateLines =
-            criticBullet.claimedEvidenceLine && criticBullet.claimedEvidenceLine.trim()
-              ? [criticBullet.claimedEvidenceLine]
-              : [
-                  ...(modelBullet && Array.isArray(modelBullet.supportingCvLines) ? modelBullet.supportingCvLines : []),
-                  ...(pass1Bullet ? pass1Bullet.supportingCvLines : []),
-                ];
+          // Preserve every authentic source line already established in Pass 1.
+          // The Critic schema carries only one claimedEvidenceLine, which is insufficient
+          // for a revised bullet containing multiple independently supported claims.
+          // Pass 2 still re-verifies every supplied line and binds each claim to its own
+          // evidence, so retaining the full candidate set does not bypass the gate.
+          const candidateLines = Array.from(
+            new Set([
+              ...(criticBullet.claimedEvidenceLine && criticBullet.claimedEvidenceLine.trim()
+                ? [criticBullet.claimedEvidenceLine]
+                : []),
+              ...(modelBullet && Array.isArray(modelBullet.supportingCvLines) ? modelBullet.supportingCvLines : []),
+              ...(pass1Bullet ? pass1Bullet.supportingCvLines : []),
+            ])
+          );
 
           return {
             id: criticBullet.id || `rev_bullet_${idx + 1}`,
