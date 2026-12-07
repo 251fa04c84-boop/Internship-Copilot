@@ -105,6 +105,24 @@ export default function App() {
     activeAnalysisController.current = null;
   }, []);
 
+  const invalidateCurrentReport = () => {
+    // A report is only valid for the exact inputs and requirement decisions that produced it.
+    setReport(null);
+    setTimeline(DEFAULT_TIMELINE);
+    setAnalysisError(null);
+    setSavedSuccessMessage(null);
+  };
+
+  const handleCvTextChange = (nextText: string) => {
+    setCvText(nextText);
+    invalidateCurrentReport();
+  };
+
+  const handleJobDescriptionTextChange = (nextText: string) => {
+    setJobDescriptionText(nextText);
+    invalidateCurrentReport();
+  };
+
   const handleNavigateAnalyze = (loadSample?: boolean) => {
     if (loadSample) {
       setCvText(SAMPLE_CV_TEXT);
@@ -119,6 +137,8 @@ export default function App() {
     if (report && isSampleLoaded && report.cvExtraction.candidateName === 'Aarav Sharma') {
       const updatedDemo = buildDeterministicJudgeDemoReport(nextTone);
       setReport(updatedDemo);
+    } else {
+      invalidateCurrentReport();
     }
   };
 
@@ -351,9 +371,9 @@ export default function App() {
         {activeScreen === 'analyze' && (
           <AnalyzeView
             cvText={cvText}
-            setCvText={setCvText}
+            setCvText={handleCvTextChange}
             jobDescriptionText={jobDescriptionText}
-            setJobDescriptionText={setJobDescriptionText}
+            setJobDescriptionText={handleJobDescriptionTextChange}
             isSampleLoaded={isSampleLoaded}
             setIsSampleLoaded={setIsSampleLoaded}
             communicationTone={communicationTone}
@@ -365,6 +385,7 @@ export default function App() {
             report={report}
             onRunAnalysis={handleRunAnalysis}
             onCancelAnalysis={handleCancelAnalysis}
+            onRequirementDecisionChange={invalidateCurrentReport}
             onLoadJudgeDemoProof={() => {
               setCvText(SAMPLE_CV_TEXT);
               setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
