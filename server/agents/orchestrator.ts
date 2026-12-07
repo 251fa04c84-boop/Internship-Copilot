@@ -169,6 +169,7 @@ export function createGeminiStructuredGenerator(
               systemInstruction,
               responseMimeType: 'application/json',
               responseSchema: schema,
+              abortSignal,
               thinkingConfig: {
                 thinkingLevel: ThinkingLevel.LOW,
               },
