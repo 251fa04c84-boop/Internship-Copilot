@@ -22,35 +22,35 @@ export function buildToneSpecificSampleOutreach(
       return {
         emailText:
           `Dear Hiring Team at ${companyName},\n\n` +
-          `I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
+          `I am a B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
           `At FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.\n\n` +
           `For CampusPulse, I engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms.\n\n` +
           `Sincerely,\nAarav Sharma`,
         linkedinText:
-          `Hi Hiring Team at ${companyName}, I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. I engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms. Excited to apply!`,
+          `Hi Hiring Team at ${companyName}, I am a B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. I engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms. Excited to apply!`,
       };
     case 'Friendly':
       return {
         emailText:
           `Hello Hiring Team at ${companyName},\n\n` +
-          `I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
+          `I am a B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
           `During my summer internship at FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.\n\n` +
           `Thank you for your time and consideration!\n\n` +
           `Warm regards,\nAarav Sharma`,
         linkedinText:
-          `Hello Hiring Team at ${companyName}, I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. I built a full-stack maintenance ticketing web app serving 650+ hostel residents across 3 campus blocks. Excited to apply!`,
+          `Hello Hiring Team at ${companyName}, I am a B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. I built a full-stack maintenance ticketing web app serving 650+ hostel residents across 3 campus blocks. Excited to apply!`,
       };
     case 'Professional':
     default:
       return {
         emailText:
           `Dear Hiring Team at ${companyName},\n\n` +
-          `I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
+          `I am a B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
           `During my summer internship at FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.\n\n` +
           `Thank you for your time and consideration.\n\n` +
           `Sincerely,\nAarav Sharma`,
         linkedinText:
-          `Hi Hiring Team at ${companyName}, I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. At FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors. Excited to apply!`,
+          `Hi Hiring Team at ${companyName}, I am a B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. At FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors. Excited to apply!`,
       };
   }
 }
