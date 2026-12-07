@@ -3657,6 +3657,8 @@ async function runAllTests() {
     assert.ok(serializedTextPreview.includes(reportWithRemoved.finalVerification.communication.emailSubject));
     assert.ok(serializedTextPreview.includes(reportWithRemoved.finalVerification.communication.finalLinkedinMessage));
     assert.equal(model.improvements.length, 5);
+    assert.ok(serializedTextPreview.includes('The application does not persist CV/JD content in a server database or disk.'));
+    assert.ok(serializedTextPreview.includes('does not guarantee provider-side deletion or retention.'));
   });
 
   await test('14.8 [Round 3 Priority 1 #7 — Tone Selector (Professional / Technical / Friendly)] Tones produce distinct wording while every sentence still passes the deterministic CV verification gate', () => {
