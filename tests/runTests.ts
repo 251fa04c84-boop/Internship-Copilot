@@ -1684,7 +1684,7 @@ async function runAllTests() {
     );
   });
 
-  await test('9.2 Export quality omits REMOVED unverified claims and 12-point Judge Demonstration Proof executes deterministically', () => {
+  await test('9.2 Export quality omits REMOVED unverified claims and 12-point Judge Demonstration Proof executes deterministically', async () => {
     const judgeReport = buildDeterministicJudgeDemoReport();
     assert.equal(judgeReport.timeline.length, 9);
     assert.ok(judgeReport.timeline.every((t) => t.status === 'completed'));
