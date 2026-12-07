@@ -86,7 +86,7 @@ export interface StructuredLLMGenerator {
  * Exponential backoff with non-zero floor jitter for resilient Gemini calls
  * (learned from PriyamKeshri/Resume-ATS-Tracking llm_retry.py).
  */
-async function waitForRetryDelay(delayMs: number, abortSignal?: AbortSignal): Promise<void> {
+export async function waitForRetryDelay(delayMs: number, abortSignal?: AbortSignal): Promise<void> {
   if (!abortSignal) {
     await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
     return;
