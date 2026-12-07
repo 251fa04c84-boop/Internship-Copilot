@@ -518,7 +518,7 @@ export function createApp(options: AppConfigOptions = {}) {
           type: 'error',
           error: 'Analysis request timed out. Please retry.',
           code: 'REQUEST_TIMEOUT',
-        }) + '\\n');
+        }) + '\n');
         res.end();
       }
     }, REQUEST_TIMEOUT_MS);
