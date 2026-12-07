@@ -174,6 +174,75 @@ export function applyRequirementReviewsToJobAnalysis(
 }
 
 
+/**
+ * Enforce the Improvement Advisor's approved-gap boundary after generation.
+ * A requirement can be named as a skill gap only when it is source-verified,
+ * candidate-accepted, and present in the deterministic missing/partial score.
+ * Recommendations that name any other ledger skill are replaced with a
+ * technology-neutral portfolio-quality action rather than silently trusted.
+ */
+export function reconcileImprovementRecommendationsToApprovedGaps(
+  recommendations: import('../types/internpilot.ts').ImprovementRecommendation[],
+  ledger: JobRequirementLedger,
+  fitScore: import('../types/internpilot.ts').FitScoreResult
+): import('../types/internpilot.ts').ImprovementRecommendation[] {
+  const normalize = (value: string): string =>
+    value.toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').replace(/\\s+/g, ' ').trim();
+  const containsPhrase = (text: string, phrase: string): boolean => {
+    const haystack = ` ${normalize(text)} `;
+    const needle = normalize(phrase);
+    return Boolean(needle) && haystack.includes(` ${needle} `);
+  };
+  const allowedGapSkills = new Set(
+    [...fitScore.missingSkills, ...fitScore.partiallyMatchedSkills].map((item) => normalize(item.skill))
+  );
+  const blockedRequirements = ledger.requirements.filter((item) =>
+    !isRequirementEligibleForScoring(item) || !allowedGapSkills.has(normalize(item.text))
+  );
+  const safeFallbacks = [
+    {
+      gapAddressed: 'Project evidence quality',
+      recommendation: 'Make one existing CV project easier to evaluate by documenting its problem, architecture, implementation decisions, and verified outcomes.',
+      concreteAction: 'Create a concise project README with setup steps, an architecture overview, test instructions, and links to artifacts; include only measurements you actually collected.',
+    },
+    {
+      gapAddressed: 'Testing and reproducibility',
+      recommendation: 'Strengthen the reproducibility evidence for an existing project without claiming new tools or outcomes.',
+      concreteAction: 'Add clear test commands, representative test cases, expected results, and a short note explaining how another person can reproduce the project locally.',
+    },
+    {
+      gapAddressed: 'Technical decision clarity',
+      recommendation: 'Explain the engineering decisions behind an existing project so reviewers can understand the trade-offs and constraints.',
+      concreteAction: 'Document two or three real design decisions, the alternatives considered, and the reasons for the chosen approach.',
+    },
+    {
+      gapAddressed: 'Portfolio presentation',
+      recommendation: 'Improve the presentation of an existing project using verifiable implementation evidence.',
+      concreteAction: 'Add a short walkthrough, screenshots where appropriate, project structure, and links to the relevant source files or demo.',
+    },
+    {
+      gapAddressed: 'Impact evidence',
+      recommendation: 'Make the outcomes of existing project work clearer while avoiding unsupported performance or impact claims.',
+      concreteAction: 'Separate implemented features from measured results and add a simple evaluation method before reporting any quantitative outcome.',
+    },
+  ];
+  return recommendations.map((recommendation, index) => {
+    const recommendationText = [
+      recommendation.gapAddressed,
+      recommendation.recommendation,
+      recommendation.concreteAction,
+    ].join(' ');
+    const blocked = blockedRequirements.some((item) => containsPhrase(recommendationText, item.text));
+    if (!blocked) return recommendation;
+    return {
+      ...safeFallbacks[index % safeFallbacks.length],
+      id: recommendation.id || `rec_${index + 1}`,
+      priority: recommendation.priority,
+    };
+  });
+}
+
+
 /** Keep generated bullet-to-JD mappings inside the candidate-approved skill set. */
 export function reconcileBulletTargetsToApprovedRequirements(
   bullets: TailoredBulletDraft[],
