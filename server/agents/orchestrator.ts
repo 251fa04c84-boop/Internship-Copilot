@@ -86,6 +86,33 @@ export interface StructuredLLMGenerator {
  * Exponential backoff with non-zero floor jitter for resilient Gemini calls
  * (learned from PriyamKeshri/Resume-ATS-Tracking llm_retry.py).
  */
+async function waitForRetryDelay(delayMs: number, abortSignal?: AbortSignal): Promise<void> {
+  if (!abortSignal) {
+    await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+    return;
+  }
+  if (abortSignal.aborted) {
+    throw new Error('Request cancelled by client.');
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      abortSignal.removeEventListener('abort', onAbort);
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(new Error('Request cancelled by client.'));
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, delayMs);
+    abortSignal.addEventListener('abort', onAbort, { once: true });
+    if (abortSignal.aborted) onAbort();
+  });
+}
+
 async function withBoundedRetry<T>(
   fn: () => Promise<T>,
   maxAttempts = 2,
@@ -116,7 +143,7 @@ async function withBoundedRetry<T>(
         throw err;
       }
       const delayMs = 450 * attempt + Math.floor(Math.random() * 250);
-      await new Promise((r) => setTimeout(r, delayMs));
+      await waitForRetryDelay(delayMs, abortSignal);
     }
   }
   throw lastError;
