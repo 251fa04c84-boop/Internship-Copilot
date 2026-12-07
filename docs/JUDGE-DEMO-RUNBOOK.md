@@ -10,6 +10,8 @@ Show one verifiable workflow, not a long feature tour:
 
 The differentiator is the evidence chain and the candidate's control over scoring inputs. Do not position InternPilot as a guaranteed ATS pass, a perfect fact checker, or a live job-discovery platform.
 
+**Demo fixture note:** The fictional Judge Demo preloads simulated candidate decisions for explicit, source-verified JD requirements so its displayed rubric score is consistent with the ledger. Unverified or inferred proposals remain pending. This is a prepared sample scenario, not a real candidate's recorded choices; live analyses start with requirements pending until the candidate reviews them. Change a sample decision and recalculate to show how the score inputs respond.
+
 ## Before the session
 
 - Use only the deterministic Judge Demo or a purpose-built synthetic CV and synthetic job description.
