@@ -1352,6 +1352,15 @@ async function runAllTests() {
     assert.ok(!leaked.userMessage.includes('secret123'));
     assert.ok(leaked.userMessage.includes('[REDACTED_KEY]'));
 
+    const unknownProviderError = sanitizeErrorMessage(
+      'Provider debug response included CV fragment "candidate@example.com" and private_token=unrecognized-secret-format'
+    );
+    assert.equal(unknownProviderError.code, 'ANALYSIS_ERROR');
+    assert.equal(unknownProviderError.status, 500);
+    assert.ok(!unknownProviderError.userMessage.includes('candidate@example.com'));
+    assert.ok(!unknownProviderError.userMessage.includes('unrecognized-secret-format'));
+    assert.ok(unknownProviderError.userMessage.includes('unexpected server or provider error'));
+
     // Verify AbortSignal stops pipeline execution immediately
     const abortController = new AbortController();
     abortController.abort();
