@@ -708,6 +708,12 @@ async function runAllTests() {
     assert.equal(reconciled[4].gapAddressed, 'Impact evidence', 'Additional blocked keywords must be replaced without changing the five-item contract');
     assert.equal(reconciled[4].recommendation.includes('MongoDB'), false);
     assert.equal(reconciled.length, 5);
+    for (const index of [0, 1, 3, 4]) {
+      assert.equal(reconciled[index].id, recommendations[index].id, 'Fallback replacement must preserve the recommendation ID');
+      assert.equal(reconciled[index].priority, recommendations[index].priority, 'Fallback replacement must preserve the assigned priority');
+    }
+    assert.equal(reconciled[2].id, recommendations[2].id, 'Allowed recommendations must retain their ID');
+    assert.equal(reconciled[2].priority, recommendations[2].priority, 'Allowed recommendations must retain their priority');
   });
 
   await test('0.5 Requirement decisions use stable text/category keys rather than generated ledger IDs', () => {
