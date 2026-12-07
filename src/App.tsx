@@ -385,7 +385,6 @@ export default function App() {
             report={report}
             onRunAnalysis={handleRunAnalysis}
             onCancelAnalysis={handleCancelAnalysis}
-            onRequirementDecisionChange={invalidateCurrentReport}
             onLoadJudgeDemoProof={() => {
               setCvText(SAMPLE_CV_TEXT);
               setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
