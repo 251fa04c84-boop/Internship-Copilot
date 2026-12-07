@@ -12,6 +12,7 @@ import {
   TrackedApplication,
 } from './types/internpilot';
 import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT } from './data/sampleData';
+import { consumeAnalysisStream } from './utils/analysisStream';
 import {
   addTrackedApplication,
   deleteTrackedApplication,
@@ -173,76 +174,9 @@ export default function App() {
       }
 
       reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let finalReport: FullAnalysisReport | null = null;
-      let terminalEventReceived = false;
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed) continue;
-          let eventData: {
-            type: 'timeline' | 'complete' | 'error';
-            timeline?: AgentTimelineEvent[];
-            report?: FullAnalysisReport;
-            error?: string;
-          };
-          try {
-            eventData = JSON.parse(trimmed);
-          } catch {
-            throw new Error('Received malformed JSON stream from analysis server.');
-          }
-
-          if (terminalEventReceived) {
-            throw new Error('Analysis stream sent data after its terminal event. Please retry.');
-          }
-          if (eventData.type === 'timeline' && Array.isArray(eventData.timeline)) {
-            setTimeline(eventData.timeline);
-          } else if (eventData.type === 'complete' && eventData.report) {
-            terminalEventReceived = true;
-            finalReport = eventData.report;
-          } else if (eventData.type === 'error') {
-            terminalEventReceived = true;
-            throw new Error(eventData.error || 'Analysis failed during agent execution.');
-          } else {
-            throw new Error('Received an unsupported analysis stream event. Please retry.');
-          }
-        }
-      }
-      buffer += decoder.decode();
-      if (buffer.trim()) {
-        let finalEvent: { type: 'timeline' | 'complete' | 'error'; timeline?: AgentTimelineEvent[]; report?: FullAnalysisReport; error?: string };
-        try {
-          finalEvent = JSON.parse(buffer.trim());
-        } catch {
-          throw new Error('Received an incomplete JSON event from the analysis server. Please retry.');
-        }
-        if (terminalEventReceived) {
-          throw new Error('Analysis stream sent data after its terminal event. Please retry.');
-        }
-        if (finalEvent.type === 'complete' && finalEvent.report) {
-          terminalEventReceived = true;
-          finalReport = finalEvent.report;
-        } else if (finalEvent.type === 'error') {
-          terminalEventReceived = true;
-          throw new Error(finalEvent.error || 'Analysis failed during agent execution.');
-        } else if (finalEvent.type === 'timeline' && Array.isArray(finalEvent.timeline)) {
-          setTimeline(finalEvent.timeline);
-        } else {
-          throw new Error('Received an unsupported analysis stream event. Please retry.');
-        }
-      }
-      if (!finalReport) {
-        throw new Error('Analysis stream ended before a complete report was received. Please retry.');
-      }
+      const finalReport = await consumeAnalysisStream(reader, (nextTimeline) => {
+        setTimeline(nextTimeline);
+      });
       setReport(finalReport);
       setTimeline(finalReport.timeline);
     } catch (err) {
