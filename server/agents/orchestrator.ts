@@ -32,7 +32,7 @@ import {
   enforceDeterministicVerificationGate,
   validateCriticRuntime,
 } from './schemas.ts';
-import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, reconcileBulletTargetsToApprovedRequirements, requirementDecisionKey, sanitizeRequirementDecisions, type RequirementReviewStatus } from '../../src/utils/jobRequirementLedger.ts';
+import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, reconcileBulletTargetsToApprovedRequirements, reconcileImprovementRecommendationsToApprovedGaps, requirementDecisionKey, sanitizeRequirementDecisions, type RequirementReviewStatus } from '../../src/utils/jobRequirementLedger.ts';
 
 export const DEFAULT_MODEL_NAME = 'gemini-4-hydrogen';
 export const MODEL_NAME = DEFAULT_MODEL_NAME;
@@ -399,7 +399,7 @@ STRICT RULES:
       };
     }),
     runStep<ImprovementRecommendation[]>('improvement_advisor', async () => {
-      const result = await generator.generateJson({
+      const generated = await generator.generateJson({
         agentId: 'improvement_advisor',
         agentName: 'Agent F: Improvement Advisor',
         systemInstruction: `You are Agent F (Improvement Advisor) of InternPilot AI.
@@ -417,9 +417,14 @@ REQUIREMENT REVIEW BOUNDARY:
         validator: validateImprovementsRuntime,
         abortSignal,
       });
+      const result = reconcileImprovementRecommendationsToApprovedGaps(
+        generated,
+        reviewedLedger,
+        fitScore
+      );
       return {
         result,
-        summary: `Generated exactly 5 prioritized gap-closure recommendations.`,
+        summary: `Generated exactly 5 prioritized recommendations; enforced candidate-approved skill-gap boundary.`,
       };
     }),
   ]);
