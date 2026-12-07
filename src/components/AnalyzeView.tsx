@@ -1553,12 +1553,16 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                                     <div className="text-slate-800 dark:text-slate-200 font-medium">
                                       {cb.atomicClaimText || cb.claimText}
                                     </div>
-                                    {cb.exactSourceSpan && (
+                                    {cb.exactSourceSpan ? (
                                       <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                                         Matched CV Span: &quot;{cb.exactSourceSpan}&quot;
                                       </div>
+                                    ) : (
+                                      <div className="text-[11px] text-amber-700 dark:text-amber-400">
+                                        No exact CV source span matched for this claim.
+                                      </div>
                                     )}
-                                    {cb.exactSupportingCvLines && cb.exactSupportingCvLines.length > 0 && (
+                                    {cb.exactSupportingCvLines && cb.exactSupportingCvLines.length > 0 ? (
                                       <div className="space-y-1">
                                         <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">Claim-specific CV evidence:</div>
                                         <ul className="space-y-1">
@@ -1568,6 +1572,10 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                                             </li>
                                           ))}
                                         </ul>
+                                      </div>
+                                    ) : (
+                                      <div className="text-[11px] text-amber-700 dark:text-amber-400">
+                                        No supporting CV lines retained for this claim.
                                       </div>
                                     )}
                                     {cb.unsupportedPortions && cb.unsupportedPortions.length > 0 && (
