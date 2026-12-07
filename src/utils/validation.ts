@@ -1663,7 +1663,7 @@ export function verifyCommunicationSentencesAgainstCV(params: {
     { regex: /\b(?:ph\.?d|doctorate|doctoral\s+(?:degree|candidate))\b/i, label: 'doctoral degree (PhD)' },
     { regex: /\b(?:mba|master of business administration)\b/i, label: 'MBA degree' },
   ];
-  const INSTITUTION_CLAIM_PATTERN = /\b(?:at|from)\s+((?:[A-Z][A-Za-z&'.-]*\s+){0,5}(?:University|Institute|College|IIT|NIT|IIIT|Academy))\b/g;
+  const INSTITUTION_CLAIM_PATTERN = /\b(?:at|from)\s+((?:(?:IIT|NIT|IIIT)\s+[A-Z][A-Za-z]+)|(?:[A-Z][A-Za-z&'.-]*(?:\s+[A-Z][A-Za-z&'.-]*){0,4}\s+(?:University|Institute|College|Academy)))\b/g;
 
   const ACADEMIC_YEAR_CLAIMS: Array<{ regex: RegExp; label: string; validInCv: boolean }> = [
     { regex: /\b(?:1st[- ]year|first[- ]year|freshman)\b/i, label: '1st-year / freshman academic claim', validInCv: /1st\s*year|first[- ]year/i.test(educationEvidenceText) },
