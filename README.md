@@ -16,6 +16,7 @@
   - **Step 3 (Plain-Language Summary Card, Evidence Drawer & `.DOCX` / `.TXT` Export):** Displays a plain-language summary card at the top of results (`"X bullets verified, Y rewritten, Z removed, fit score N/100"` plus a one-sentence explanation), expandable 5-part claim provenance drawers, and one-click `.DOCX` (`src/utils/exportDocx.ts`) and `.TXT` (`src/utils/exportTxt.ts`) exports that exclude all `REMOVED` claims.
 - **30-Second "Why This Is Different" Judge Demo Mode:** Side-by-side comparison on the Analyze screen showing a typical AI resume bullet with an invented tool (`Kubernetes`) and distorted metric (`420% enterprise revenue`) next to InternPilot AI catching and stripping both against the exact CV evidence line (`420ms to 145ms`).
 - **Cold-Start Resilience for Render Free Tier:** If the initial request takes `> 5s` while a sleeping Render instance spins up, the UI automatically displays `"Waking the server, this can take up to 60 s"`.
+- **Privacy & Local Storage:** CV/JD text is sent to the server and configured Gemini API only when analysis runs; the app does not write CV/JD text or uploaded PDF binaries to browser localStorage, a server database, or server disk. The local Tracker stores only application metadata (`id`, company, role, fit score, status, and timestamps) in browser localStorage; the theme preference is stored separately. Provider retention policies remain separate.
 
 ---
 
