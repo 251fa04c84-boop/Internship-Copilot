@@ -99,6 +99,12 @@ export default function App() {
     setCorruptedStorageError(loaded.corrupted ? loaded.errorMessage || 'Corrupted storage detected.' : null);
   }, []);
 
+  useEffect(() => () => {
+    // Do not leave a network request running if the application root unmounts.
+    activeAnalysisController.current?.abort();
+    activeAnalysisController.current = null;
+  }, []);
+
   const handleNavigateAnalyze = (loadSample?: boolean) => {
     if (loadSample) {
       setCvText(SAMPLE_CV_TEXT);
