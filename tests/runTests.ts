@@ -1379,6 +1379,43 @@ async function runAllTests() {
     );
   });
 
+  await test('7.3b A failed parallel pipeline agent aborts its in-flight sibling', async () => {
+    let siblingObservedAbort = false;
+    const failingParallelGenerator: StructuredLLMGenerator = {
+      async generateJson<T>(params: Parameters<StructuredLLMGenerator['generateJson']>[0]): Promise<T> {
+        if (params.agentId === 'cv_extractor') {
+          throw new Error('simulated CV extraction failure');
+        }
+        if (params.agentId === 'job_analyst') {
+          await new Promise<never>((_resolve, reject) => {
+            const signal = params.abortSignal;
+            if (!signal) {
+              reject(new Error('Expected pipeline AbortSignal'));
+              return;
+            }
+            const onAbort = () => {
+              siblingObservedAbort = true;
+              reject(new Error('sibling cancelled after parallel failure'));
+            };
+            if (signal.aborted) onAbort();
+            else signal.addEventListener('abort', onAbort, { once: true });
+          });
+        }
+        throw new Error('Unexpected agent invocation after phase-one failure');
+      },
+    };
+
+    await assert.rejects(
+      () => runInternPilotPipeline({
+        cvText: SAMPLE_CV_TEXT,
+        jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+        generator: failingParallelGenerator,
+      }),
+      /simulated CV extraction failure/
+    );
+    assert.equal(siblingObservedAbort, true, 'The still-running parallel sibling must receive cancellation');
+  });
+
   await test('7.3a Retry backoff is cancelled immediately and removes its abort listener', async () => {
     const controller = new AbortController();
     const startedAt = Date.now();
