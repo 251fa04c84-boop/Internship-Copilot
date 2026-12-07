@@ -2015,6 +2015,20 @@ async function runAllTests() {
     assert.equal(judgeReport.timeline.length, 9);
     assert.ok(judgeReport.timeline.every((t) => t.status === 'completed'));
 
+    // The deterministic judge fixture must exercise the same source-backed JD ledger as live analysis.
+    const demoLedger = judgeReport.jobRequirementLedger;
+    assert.ok(demoLedger, 'Judge demo must include a job requirement evidence ledger');
+    assert.equal(demoLedger.requirements.length, 15);
+    assert.ok(demoLedger.verifiedCount > 0, 'Explicit sample JD requirements should resolve to exact source lines');
+    assert.equal(demoLedger.scoringReadyCount, 0, 'No requirement is score-eligible before candidate review');
+    assert.ok(demoLedger.requirements.every((item) => item.reviewStatus === 'PENDING'));
+    const preferredKubernetes = demoLedger.requirements.find((item) => item.text === 'Kubernetes');
+    assert.equal(preferredKubernetes?.category, 'PREFERRED');
+    assert.equal(preferredKubernetes?.sourceStatus, 'VERIFIED');
+    const unsupportedPytest = demoLedger.requirements.find((item) => item.text === 'Pytest');
+    assert.equal(unsupportedPytest?.sourceStatus, 'UNVERIFIED');
+    assert.equal(unsupportedPytest?.sourceExcerpt, null);
+
     // Pass 1 caught fabricated Kubernetes and 420% in Bullet 2
     const pass1Bullet2 = judgeReport.initialVerification.bullets[1];
     assert.equal(pass1Bullet2.status, 'REWRITTEN');
