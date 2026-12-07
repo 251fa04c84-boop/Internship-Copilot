@@ -186,6 +186,10 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
           </div>
         </div>
 
+        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          This describes InternPilot&apos;s application behavior only. Hosting and Google Gemini may process or retain submitted text under their own policies; this application does not make retention guarantees for those providers.
+        </p>
+
         <div className="pt-2">
           <button
             type="button"
