@@ -631,6 +631,28 @@ async function runAllTests() {
     assert.equal(isRequirementEligibleForScoring(reviewJobRequirement(node, 'ACCEPTED')), false);
   });
 
+  await test('0.1b Common responsibility and role-overview headings reset requirement classification', () => {
+    const jd = [
+      'Required Skills:',
+      '- TypeScript',
+      'Your Responsibilities:',
+      '- Build services using Node.js',
+      'What You Will Be Doing:',
+      '- Maintain Python services',
+      'Day-to-Day:',
+      '- Work with PostgreSQL',
+    ].join('\\n');
+    const ledger = buildJobRequirementLedger(jd, ['TypeScript', 'Node.js', 'Python', 'PostgreSQL'], []);
+    const bySkill = new Map(ledger.requirements.map((item) => [item.text, item]));
+    assert.equal(bySkill.get('TypeScript')?.category, 'REQUIRED');
+    for (const skill of ['Node.js', 'Python', 'PostgreSQL']) {
+      const item = bySkill.get(skill)!;
+      assert.equal(item.sourceStatus, 'VERIFIED');
+      assert.equal(item.category, 'INFERRED', skill + ' under a non-requirements section must not inherit REQUIRED status');
+      assert.equal(isRequirementEligibleForScoring(reviewJobRequirement(item, 'ACCEPTED')), false);
+    }
+  });
+
   await test('0.2 JD ledger fails closed on fabricated or altered requirement quotes and excludes inferred requirements', () => {
     const jd = 'Python experience required';
     const ledger = buildJobRequirementLedger(jd, ['Python', 'Kubernetes'], ['Docker']);
