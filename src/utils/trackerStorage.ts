@@ -96,6 +96,17 @@ export function loadTrackedApplications(storage: StorageLike | null = getDefault
       }
     }
 
+    // Rewrite only when the stored representation contains unknown fields or invalid entries.
+    // This removes injected CV/JD fields from persistent browser storage immediately on load.
+    const sanitizedSerialized = JSON.stringify(validItems);
+    if (sanitizedSerialized !== raw) {
+      try {
+        storage.setItem(TRACKER_STORAGE_KEY, sanitizedSerialized);
+      } catch {
+        // Loading sanitized in-memory records must still work if browser storage is read-only/full.
+      }
+    }
+
     return {
       items: validItems,
       corrupted: hadInvalid,
