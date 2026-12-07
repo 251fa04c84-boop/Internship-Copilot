@@ -112,6 +112,4 @@ jobs:
           BASE_URL=http://127.0.0.1:3456 node tests/browser-smoke.mjs
         env:
           GEMINI_API_KEY: "MY_GEMINI_API_KEY"
-        env:
-          GEMINI_API_KEY: "MY_GEMINI_API_KEY"
 
