@@ -150,7 +150,7 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
 
   lines.push(divider);
   lines.push(
-    'Data Flow & Privacy Notice: Browser -> Stateless Express Verification Proxy -> Google Gemini API. Zero server database or disk persistence.'
+    'Data Flow & Privacy Notice: The browser parses PDFs locally; extracted CV text and the job description are sent through the stateless Express verification proxy to the configured Google Gemini API. The application does not persist CV/JD content in a server database or disk. Hosting and Gemini providers have separate retention policies; this application does not guarantee provider-side deletion or retention.'
   );
   lines.push(divider);
 
