@@ -47,8 +47,23 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   );
   lines.push('');
 
-  // 2. TAILORED & VERIFIED CV BULLETS (POST-CRITIC FINAL PASS — ONLY FINAL APPROVED CONTENT)
-  lines.push('2. FINAL VERIFIED TAILORED CV BULLETS (POST-CRITIC PASS 2)');
+  // 2. CANDIDATE-REVIEWED JOB REQUIREMENT PROVENANCE
+  lines.push('2. JOB REQUIREMENT REVIEW LEDGER (SCORING ELIGIBILITY)');
+  lines.push(subDivider);
+  if (report.jobRequirementLedger) {
+    lines.push(`Verified source matches: ${report.jobRequirementLedger.verifiedCount} | Unverified proposals: ${report.jobRequirementLedger.unverifiedCount} | Accepted for skill scoring: ${report.jobRequirementLedger.scoringReadyCount}`);
+    lines.push('Only source-verified, candidate-accepted REQUIRED/PREFERRED entries are eligible for skill scoring.');
+    report.jobRequirementLedger.requirements.forEach((item) => {
+      lines.push(`[${item.reviewStatus}] [${item.category}] [Source: ${item.sourceStatus}] ${item.text}`);
+      if (item.sourceExcerpt) lines.push(`  JD source (line ${item.sourceLine ?? 'unknown'}): "${item.sourceExcerpt}"`);
+    });
+  } else {
+    lines.push('Requirement review ledger unavailable in this report; skill scoring review provenance cannot be confirmed from this export.');
+  }
+  lines.push('');
+
+  // 3. TAILORED & VERIFIED CV BULLETS (POST-CRITIC FINAL PASS — ONLY FINAL APPROVED CONTENT)
+  lines.push('3. FINAL VERIFIED TAILORED CV BULLETS (POST-CRITIC PASS 2)');
   lines.push(subDivider);
   lines.push(
     `Critic Scores: Relevance ${report.criticEvaluation.relevanceScoreBefore}/100 -> ${report.criticEvaluation.relevanceScoreAfter}/100 | Clarity ${report.criticEvaluation.clarityScoreBefore}/100 -> ${report.criticEvaluation.clarityScoreAfter}/100`
@@ -70,7 +85,7 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   });
 
   // 3. PERSONALIZED APPLICATION EMAIL & LINKEDIN MESSAGE
-  lines.push('3. VERIFIED APPLICATION EMAIL & LINKEDIN OUTREACH');
+  lines.push('4. VERIFIED APPLICATION EMAIL & LINKEDIN OUTREACH');
   lines.push(subDivider);
   lines.push(`Verification Status: [${report.finalVerification.communication.status}]`);
   lines.push(`Email Subject: ${report.finalVerification.communication.emailSubject}`);
@@ -88,7 +103,7 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   lines.push('');
 
   // 4. FIVE ACTIONABLE IMPROVEMENT RECOMMENDATIONS
-  lines.push('4. FIVE ACTIONABLE GAP-CLOSURE RECOMMENDATIONS');
+  lines.push('5. FIVE ACTIONABLE GAP-CLOSURE RECOMMENDATIONS');
   lines.push(subDivider);
   report.improvements.forEach((rec, idx) => {
     lines.push(`${idx + 1}. [${rec.priority}] Gap Addressed: ${rec.gapAddressed}`);
