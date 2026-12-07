@@ -317,7 +317,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
             <span>
-              PDFs are parsed in your browser. Extracted CV text and your job description are sent to the InternPilot server for analysis using the configured Google Gemini model.
+              PDFs are parsed in your browser. CV text and your job description are sent to the InternPilot server and configured Google Gemini model for analysis. CV/JD text is not saved in browser storage by the app. The Tracker separately saves application metadata (company, role, fit score, status, and timestamps) in your browser's local storage.
             </span>
           </p>
         </div>
