@@ -1350,7 +1350,8 @@ async function runAllTests() {
     const leaked = sanitizeErrorMessage('Upstream failed with key AIzaSyD1234567890abcdefghijklmnop and token=secret123');
     assert.ok(!leaked.userMessage.includes('AIzaSyD1234567890'));
     assert.ok(!leaked.userMessage.includes('secret123'));
-    assert.ok(leaked.userMessage.includes('[REDACTED_KEY]'));
+    assert.equal(leaked.code, 'ANALYSIS_ERROR');
+    assert.ok(leaked.userMessage.includes('unexpected server or provider error'));
 
     const unknownProviderError = sanitizeErrorMessage(
       'Provider debug response included CV fragment "candidate@example.com" and private_token=unrecognized-secret-format'
