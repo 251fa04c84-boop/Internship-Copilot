@@ -882,6 +882,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                           <span className="text-[10px] text-slate-500 dark:text-slate-400">Your review: {review}</span>
                           <button type="button" disabled={isRunning || !verified || item.category === 'INFERRED'} onClick={() => setRequirementReviews((current) => ({ ...current, [reviewKey]: 'ACCEPTED' }))} className="text-xs px-3 py-1.5 rounded-md border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 disabled:opacity-40">Accept</button>
                           <button type="button" disabled={isRunning} onClick={() => setRequirementReviews((current) => ({ ...current, [reviewKey]: 'REJECTED' }))} className="text-xs px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300">Reject</button>
+                          <button type="button" disabled={isRunning || review === 'PENDING'} onClick={() => setRequirementReviews((current) => ({ ...current, [reviewKey]: 'PENDING' }))} className="text-xs px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-40">Reset</button>
                         </div>
                       </div>
                     );
