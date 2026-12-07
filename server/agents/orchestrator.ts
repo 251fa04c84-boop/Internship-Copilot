@@ -302,9 +302,10 @@ export async function runInternPilotPipeline(params: {
       updateStep(agentId, 'completed', summary, Date.now() - start);
       return result;
     } catch (err) {
+      // Publish the failing stage while the stream is still writable, then cancel sibling work.
+      updateStep(agentId, 'failed', (err as Error).message, Date.now() - start);
       pipelineAbortController.abort();
       cleanupCallerAbortListener();
-      updateStep(agentId, 'failed', (err as Error).message, Date.now() - start);
       throw err;
     }
   }
