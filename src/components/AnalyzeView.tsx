@@ -870,7 +870,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                             <span className="text-[10px] uppercase tracking-wide rounded-full px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">{item.category}</span>
                           </div>
                           <span className={`text-[10px] font-semibold uppercase ${verified ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
-                            {verified ? `Source verified · line ${item.sourceLine}` : 'No exact source line'}
+                            {item.category === 'INFERRED' && verified ? `Exact JD text · inferred category · line ${item.sourceLine}` : verified ? `Source verified · line ${item.sourceLine}` : 'No exact source line'}
                           </span>
                         </div>
                         {item.sourceExcerpt ? (
@@ -890,7 +890,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                 </div>
               )}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 pt-4">
-                <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Only accepted, source-verified skills affect the required/preferred skill components. Project/experience and education components remain separately scored.</p>
+                <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Only accepted, source-verified skills affect the required/preferred skill components. Inferred-category items cannot be accepted. Project/experience and education components remain separately scored. Recalculating reruns the analysis pipeline.</p>
                 <button type="button" disabled={isRunning || report.jobRequirementLedger.requirements.length === 0} onClick={() => onRunAnalysis(requirementReviews)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50">Recalculate using my reviews</button>
               </div>
             </div>
