@@ -201,13 +201,21 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
           const claim = b.claimBreakdown[claimIdx];
           const claimLine = `   [${claim.claimId || `claim_${claimIdx + 1}`}] [${claim.verificationStatus}] ${claim.atomicClaimText || claim.claimText}`;
           pushParagraph(new Paragraph({ children: [new TextRun({ text: claimLine, bold: true })] }), claimLine);
-          for (const sourceLine of claim.exactSupportingCvLines) {
-            const sourceText = `      Claim CV Evidence: "${sourceLine}"`;
-            pushParagraph(new Paragraph({ children: [new TextRun({ text: sourceText, italics: true })] }), sourceText);
+          if (claim.exactSupportingCvLines.length > 0) {
+            for (const sourceLine of claim.exactSupportingCvLines) {
+              const sourceText = `      Claim CV Evidence: "${sourceLine}"`;
+              pushParagraph(new Paragraph({ children: [new TextRun({ text: sourceText, italics: true })] }), sourceText);
+            }
+          } else {
+            const missingEvidenceText = '      No supporting CV lines retained.';
+            pushParagraph(new Paragraph({ children: [new TextRun({ text: missingEvidenceText, color: '9A3412' })] }), missingEvidenceText);
           }
           if (claim.exactSourceSpan) {
             const spanText = `      Matched source span: "${claim.exactSourceSpan}"`;
             pushParagraph(new Paragraph({ children: [new TextRun({ text: spanText })] }), spanText);
+          } else {
+            const missingSpanText = '      No exact CV source span matched.';
+            pushParagraph(new Paragraph({ children: [new TextRun({ text: missingSpanText, color: '9A3412' })] }), missingSpanText);
           }
           for (const portion of claim.unsupportedPortions) {
             const unsupportedText = `      Unsupported: ${portion}`;
