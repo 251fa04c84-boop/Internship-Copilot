@@ -47,7 +47,6 @@ interface AnalyzeViewProps {
   report: FullAnalysisReport | null;
   onRunAnalysis: (decisions?: Record<string, RequirementReviewStatus>) => void;
   onCancelAnalysis: () => void;
-  onRequirementDecisionChange: () => void;
   onLoadJudgeDemoProof?: () => void;
   onSaveToTracker: (company: string, role: string, score: number) => void;
   savedSuccessMessage: string | null;
@@ -146,6 +145,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<ResultTab>('fit_score');
   const [requirementReviews, setRequirementReviews] = useState<Record<string, RequirementReviewStatus>>({});
+  const [hasPendingRequirementChanges, setHasPendingRequirementChanges] = useState(false);
 
   // The server-returned ledger is authoritative after every completed analysis.
   // This prevents decisions from a previous JD/run lingering in the review controls.
@@ -159,6 +159,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
         ])
       )
     );
+    setHasPendingRequirementChanges(false);
   }, [report?.generatedAt]);
   const [showWhyDifferentDemo, setShowWhyDifferentDemo] = useState<boolean>(true);
   const [expandedEvidenceIds, setExpandedEvidenceIds] = useState<Record<string, boolean>>({
@@ -841,6 +842,11 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
       {/* STEP 3: RESULTS DASHBOARD WITH PLAIN-LANGUAGE SUMMARY CARD & FOUR TABS */}
       {report && plainSummary && (
         <section id="step-3-results" className="space-y-6">
+          {hasPendingRequirementChanges && (
+            <div role="status" aria-live="polite" className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
+              Requirement decisions changed. Run the analysis again to recalculate the fit score and refresh verified materials. Exports and tracker saving are disabled until the report is refreshed.
+            </div>
+          )}
           {/* Plain-Language Summary Card (Priority 2 Item 8) */}
           <div className="bg-blue-50/70 dark:bg-blue-950/35 border border-blue-200 dark:border-blue-900 rounded-xl p-5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -899,9 +905,9 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                         )}
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[10px] text-slate-500 dark:text-slate-400">Your review: {review}</span>
-                          <button type="button" disabled={isRunning || !verified || item.category === 'INFERRED'} onClick={() => { setRequirementReviews((current) => ({ ...current, [reviewKey]: 'ACCEPTED' })); onRequirementDecisionChange(); }} className="text-xs px-3 py-1.5 rounded-md border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 disabled:opacity-40">Accept</button>
-                          <button type="button" disabled={isRunning} onClick={() => { setRequirementReviews((current) => ({ ...current, [reviewKey]: 'REJECTED' })); onRequirementDecisionChange(); }} className="text-xs px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300">Reject</button>
-                          <button type="button" disabled={isRunning || review === 'PENDING'} onClick={() => { setRequirementReviews((current) => ({ ...current, [reviewKey]: 'PENDING' })); onRequirementDecisionChange(); }} className="text-xs px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-40">Reset</button>
+                          <button type="button" disabled={isRunning || !verified || item.category === 'INFERRED'} onClick={() => { setRequirementReviews((current) => ({ ...current, [reviewKey]: 'ACCEPTED' })); setHasPendingRequirementChanges(true); }} className="text-xs px-3 py-1.5 rounded-md border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 disabled:opacity-40">Accept</button>
+                          <button type="button" disabled={isRunning} onClick={() => { setRequirementReviews((current) => ({ ...current, [reviewKey]: 'REJECTED' })); setHasPendingRequirementChanges(true); }} className="text-xs px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300">Reject</button>
+                          <button type="button" disabled={isRunning || review === 'PENDING'} onClick={() => { setRequirementReviews((current) => ({ ...current, [reviewKey]: 'PENDING' })); setHasPendingRequirementChanges(true); }} className="text-xs px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-40">Reset</button>
                         </div>
                       </div>
                     );
@@ -944,6 +950,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               ) : (
                 <button
                   type="button"
+                  disabled={hasPendingRequirementChanges}
                   onClick={() =>
                     onSaveToTracker(
                       report.jobAnalysis.companyName,
@@ -961,6 +968,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               <button
                 type="button"
                 onClick={handleExportDocx}
+                disabled={hasPendingRequirementChanges}
                 aria-label="Export Verified Dossier as Word DOCX file"
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
@@ -980,6 +988,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               <button
                 type="button"
                 onClick={handleExportTxt}
+                disabled={hasPendingRequirementChanges}
                 aria-label="Export Verified Dossier as plain text file"
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-900 text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
