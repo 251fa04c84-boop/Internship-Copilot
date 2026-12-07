@@ -168,6 +168,7 @@ export default function App() {
       });
 
       clearTimeout(wakingTimeout);
+      if (activeAnalysisController.current !== controller) return;
       setIsServerWaking(false);
 
       if (!response.ok) {
@@ -188,8 +189,12 @@ export default function App() {
 
       reader = response.body.getReader();
       const finalReport = await consumeAnalysisStream(reader, (nextTimeline) => {
-        setTimeline(nextTimeline);
+        // A superseded stream must never overwrite the active run's timeline.
+        if (activeAnalysisController.current === controller) {
+          setTimeline(nextTimeline);
+        }
       });
+      if (activeAnalysisController.current !== controller) return;
       setReport(finalReport);
       setTimeline(finalReport.timeline);
     } catch (err) {
