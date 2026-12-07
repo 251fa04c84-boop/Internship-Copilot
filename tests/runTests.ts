@@ -952,7 +952,26 @@ async function runAllTests() {
     assert.ok(!audit.finalText.includes('third-year B.Tech'));
   });
 
-  await test('4.3 Sentence-level communication verifier sanitizes unsupported LinkedIn outreach claims', () => {
+  await test('4.3 Degree and institution claims require Education-section evidence', () => {
+    const cvWithMisleadingEducationMentions = [
+      'EDUCATION',
+      'B.Tech in Computer Science and Engineering, Example University (2024 – 2028 Expected)',
+      'PROJECTS',
+      'Built a project called M.Tech Tracker for IIT Bombay students.',
+    ].join('\\n');
+    const audit = verifyCommunicationSentencesAgainstCV({
+      text: 'I am an M.Tech student at IIT Bombay.',
+      originalCvText: cvWithMisleadingEducationMentions,
+      companyName: 'Example Labs',
+      roleTitle: 'Software Engineering Intern',
+    });
+    assert.equal(audit.allVerified, false, 'Project text must not establish degree or institution');
+    assert.ok(audit.unsupportedClaimsRemoved.some((claim) => claim.includes('degree claim')));
+    assert.ok(audit.unsupportedClaimsRemoved.some((claim) => claim.includes('institution claim')));
+    assert.ok(!audit.finalText.includes('M.Tech student at IIT Bombay'));
+  });
+
+  await test('4.4 Sentence-level communication verifier sanitizes unsupported LinkedIn outreach claims', () => {
     const adversarialLinkedin =
       'Hi Veridian Cloud Systems Hiring Team, I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune. I architected GraphQL and Kubernetes clusters serving 50,000 enterprise clients.';
 
