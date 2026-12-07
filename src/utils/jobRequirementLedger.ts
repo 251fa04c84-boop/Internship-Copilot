@@ -65,7 +65,7 @@ function sectionForLine(line: string, current: RequirementCategory): Requirement
   }
   // A new non-requirements section ends the previous requirements scope.
   // Otherwise skills mentioned under responsibilities can inherit REQUIRED status.
-  if (/^(responsibilities|what you(?:'|’)ll do|what you will do|role overview|about the role|about you|who you are|your role|duties|experience|education|benefits|company overview|about us|team|the opportunity)(?:\s*\([^)]*\))?$/.test(heading)) {
+  if (/^(responsibilities|your responsibilities|key responsibilities|what you(?:'|’)ll do|what you will do|what you(?:'|’)ll be doing|what you will be doing|what you(?:'|’)ll work on|what you will work on|day[- ]to[- ]day|the role|role overview|position overview|job overview|about the role|about you|who you are|your role|duties|experience|education|benefits|company overview|about us|team|the opportunity)(?:\s*\([^)]*\))?$/.test(heading)) {
     return 'INFERRED';
   }
   return current;
