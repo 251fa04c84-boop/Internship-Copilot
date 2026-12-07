@@ -1988,7 +1988,8 @@ async function runAllTests() {
       !exportedTxt.includes('SECRET_HALLUCINATED_CLAIM_THAT_WAS_REMOVED'),
       'Exported TXT dossier must contain ONLY final verified content, never removed hallucinations'
     );
-    assert.ok(exportedTxt.includes('The application does not persist CV/JD content in a server database or disk.'));
+    assert.ok(exportedTxt.includes('The application does not persist CV/JD content in browser storage, a server database, or server disk.'));
+    assert.ok(exportedTxt.includes('Tracker stores only application metadata'));
     assert.ok(exportedTxt.includes('does not guarantee provider-side deletion or retention.'));
 
     const reportWithLedger: typeof judgeReport = {
@@ -3949,7 +3950,8 @@ async function runAllTests() {
     assert.ok(serializedTextPreview.includes(reportWithRemoved.finalVerification.communication.emailSubject));
     assert.ok(serializedTextPreview.includes(reportWithRemoved.finalVerification.communication.finalLinkedinMessage));
     assert.equal(model.improvements.length, 5);
-    assert.ok(serializedTextPreview.includes('The application does not persist CV/JD content in a server database or disk.'));
+    assert.ok(serializedTextPreview.includes('The application does not persist CV/JD content in browser storage, a server database, or server disk.'));
+    assert.ok(serializedTextPreview.includes('Tracker stores only application metadata'));
     assert.ok(serializedTextPreview.includes('does not guarantee provider-side deletion or retention.'));
   });
 
