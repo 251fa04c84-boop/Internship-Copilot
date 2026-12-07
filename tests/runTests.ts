@@ -933,7 +933,26 @@ async function runAllTests() {
     assert.ok(audit.finalText.includes('reducing average ticket query latency from 420ms to 145ms'));
   });
 
-  await test('4.2 Sentence-level communication verifier sanitizes unsupported LinkedIn outreach claims', () => {
+  await test('4.2 Academic-year verification only trusts Education-section evidence, not unrelated project text', () => {
+    const cvWithMisleadingProjectYear = [
+      'EDUCATION',
+      'B.Tech in Computer Science and Engineering, Example University (2024 – 2028 Expected)',
+      'PROJECTS',
+      'CampusPulse — third-year project team tracker',
+      'Built a campus issue tracker using TypeScript and PostgreSQL.',
+    ].join('\\n');
+    const audit = verifyCommunicationSentencesAgainstCV({
+      text: 'I am a third-year B.Tech Computer Science student.',
+      originalCvText: cvWithMisleadingProjectYear,
+      companyName: 'Example Labs',
+      roleTitle: 'Software Engineering Intern',
+    });
+    assert.equal(audit.allVerified, false, 'Project wording must not establish academic standing');
+    assert.ok(audit.unsupportedClaimsRemoved.some((claim) => claim.includes('academic year/status')));
+    assert.ok(!audit.finalText.includes('third-year B.Tech'));
+  });
+
+  await test('4.3 Sentence-level communication verifier sanitizes unsupported LinkedIn outreach claims', () => {
     const adversarialLinkedin =
       'Hi Veridian Cloud Systems Hiring Team, I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune. I architected GraphQL and Kubernetes clusters serving 50,000 enterprise clients.';
 
