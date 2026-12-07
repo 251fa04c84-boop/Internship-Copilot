@@ -63,6 +63,11 @@ function sectionForLine(line: string, current: RequirementCategory): Requirement
   if (/^(preferred skills|preferred qualifications|nice to have|bonus|good to have)(?:\s*\([^)]*\))?$/.test(heading)) {
     return 'PREFERRED';
   }
+  // A new non-requirements section ends the previous requirements scope.
+  // Otherwise skills mentioned under responsibilities can inherit REQUIRED status.
+  if (/^(responsibilities|what you(?:'|’)ll do|what you will do|role overview|about the role|about you|who you are|your role|duties|experience|education|benefits|company overview|about us|team|the opportunity)(?:\s*\([^)]*\))?$/.test(heading)) {
+    return 'INFERRED';
+  }
   return current;
 }
 
