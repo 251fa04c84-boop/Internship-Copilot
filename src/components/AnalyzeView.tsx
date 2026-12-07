@@ -28,8 +28,6 @@ import {
 import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT, SAMPLE_LABEL } from '../data/sampleData.ts';
 import { validateAnalysisInputs } from '../utils/validation.ts';
 import { formatReportAsTxt, triggerTxtDownload } from '../utils/exportTxt.ts';
-import { triggerDocxDownload } from '../utils/exportDocx.ts';
-import { extractTextFromPdfFile } from '../utils/pdfParser.ts';
 import { buildDeterministicJudgeDemoReport } from '../utils/judgeDemoProof.ts';
 import { requirementDecisionKey, type RequirementReviewStatus } from '../utils/jobRequirementLedger.ts';
 
@@ -226,6 +224,8 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
     setUploadedPdfName(file.name);
 
     try {
+      // PDF.js and its worker are loaded only when a candidate uploads a PDF.
+      const { extractTextFromPdfFile } = await import('../utils/pdfParser.ts');
       const result = await extractTextFromPdfFile(file);
       if (result.success) {
         setCvText(result.extractedText);
@@ -295,6 +295,8 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   const handleExportDocx = async () => {
     if (!report) return;
     const safeCompany = report.jobAnalysis.companyName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    // The DOCX generator is loaded only when the user explicitly exports a Word dossier.
+    const { triggerDocxDownload } = await import('../utils/exportDocx.ts');
     await triggerDocxDownload(`internpilot-dossier-${safeCompany || 'report'}.docx`, report);
     setExportedDocxFeedback(true);
     setTimeout(() => setExportedDocxFeedback(false), 2500);
