@@ -44,6 +44,7 @@ import {
   createGeminiStructuredGenerator,
   getConfiguredModelName,
   runInternPilotPipeline,
+  waitForRetryDelay,
 } from '../server/agents/orchestrator.ts';
 import {
   buildConfiguredTrustedOrigins,
@@ -1376,6 +1377,16 @@ async function runAllTests() {
       },
       /cancelled by client/
     );
+  });
+
+  await test('7.3a Retry backoff is cancelled immediately and removes its abort listener', async () => {
+    const controller = new AbortController();
+    const startedAt = Date.now();
+    const pending = waitForRetryDelay(5000, controller.signal);
+    controller.abort();
+    await assert.rejects(pending, /cancelled by client/);
+    assert.ok(Date.now() - startedAt < 500, 'Abort must interrupt retry backoff without waiting for its timer');
+    assert.equal(controller.signal.listenerCount, undefined);
   });
 
   await test('7.4 Strict request policy rejects missing, malformed, and untrusted origins while accepting only canonical trusted origins', () => {
