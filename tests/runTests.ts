@@ -695,8 +695,9 @@ async function runAllTests() {
       { id: 'b', gapAddressed: 'React', recommendation: 'Improve React', concreteAction: 'Build a React app', priority: 'MEDIUM' as const },
       { id: 'c', gapAddressed: 'TypeScript', recommendation: 'Strengthen TypeScript evidence', concreteAction: 'Add tests for the TypeScript module', priority: 'HIGH' as const },
       { id: 'd', gapAddressed: 'General cloud readiness', recommendation: 'Learn AWS', concreteAction: 'Build a sample AWS deployment', priority: 'LOW' as const },
+      { id: 'e', gapAddressed: 'Database platform', recommendation: 'Learn MongoDB', concreteAction: 'Build a MongoDB-backed sample', priority: 'LOW' as const },
     ];
-    const reconciled = reconcileImprovementRecommendationsToApprovedGaps(recommendations, reviewedLedger, fitScore, ['AWS']);
+    const reconciled = reconcileImprovementRecommendationsToApprovedGaps(recommendations, reviewedLedger, fitScore, ['AWS', 'MongoDB']);
     assert.equal(reconciled[0].gapAddressed, 'Project evidence quality', 'Pending skills must be replaced with safe portfolio guidance');
     assert.equal(reconciled[0].recommendation.includes('Kubernetes'), false);
     assert.equal(reconciled[1].gapAddressed, 'Testing and reproducibility', 'Accepted but already-matched skills are not skill gaps');
@@ -704,7 +705,9 @@ async function runAllTests() {
     assert.equal(reconciled[2].recommendation, recommendations[2].recommendation, 'Accepted, source-verified missing skills remain eligible');
     assert.equal(reconciled[3].gapAddressed, 'Portfolio presentation', 'JD keywords outside approved skill gaps must also be replaced');
     assert.equal(reconciled[3].recommendation.includes('AWS'), false);
-    assert.equal(reconciled.length, 4);
+    assert.equal(reconciled[4].gapAddressed, 'Impact evidence', 'Additional blocked keywords must be replaced without changing the five-item contract');
+    assert.equal(reconciled[4].recommendation.includes('MongoDB'), false);
+    assert.equal(reconciled.length, 5);
   });
 
   await test('0.5 Requirement decisions use stable text/category keys rather than generated ledger IDs', () => {
