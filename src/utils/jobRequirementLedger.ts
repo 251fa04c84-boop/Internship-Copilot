@@ -1,4 +1,4 @@
-import type { JobAnalysisResult } from '../types/internpilot.ts';
+import type { JobAnalysisResult, TailoredBulletDraft } from '../types/internpilot.ts';
 
 /**
  * Evidence ledger for requirements extracted from a job description.
@@ -171,4 +171,23 @@ export function applyRequirementReviewsToJobAnalysis(
     requiredSkills: jobAnalysis.requiredSkills.filter((skill) => acceptedRequired.has(normalizeRequirementText(skill))),
     preferredSkills: jobAnalysis.preferredSkills.filter((skill) => acceptedPreferred.has(normalizeRequirementText(skill))),
   };
+}
+
+
+/** Keep generated bullet-to-JD mappings inside the candidate-approved skill set. */
+export function reconcileBulletTargetsToApprovedRequirements(
+  bullets: TailoredBulletDraft[],
+  reviewedJobAnalysis: JobAnalysisResult
+): TailoredBulletDraft[] {
+  const normalize = (value: string): string =>
+    value.toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const approved = new Set(
+    [...reviewedJobAnalysis.requiredSkills, ...reviewedJobAnalysis.preferredSkills].map(normalize)
+  );
+  return bullets.map((bullet) => ({
+    ...bullet,
+    targetRequirement: approved.has(normalize(bullet.targetRequirement))
+      ? bullet.targetRequirement
+      : 'General role alignment',
+  }));
 }
