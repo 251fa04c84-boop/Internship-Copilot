@@ -85,8 +85,16 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
       lines.push('  Claim-Level Evidence Audit:');
       b.claimBreakdown.forEach((claim, claimIdx) => {
         lines.push(`    [${claim.claimId || `claim_${claimIdx + 1}`}] [${claim.verificationStatus}] ${claim.atomicClaimText || claim.claimText}`);
-        claim.exactSupportingCvLines.forEach((sourceLine) => lines.push(`      Supporting CV line: "${sourceLine}"`));
-        if (claim.exactSourceSpan) lines.push(`      Matched source span: "${claim.exactSourceSpan}"`);
+        if (claim.exactSupportingCvLines.length > 0) {
+          claim.exactSupportingCvLines.forEach((sourceLine) => lines.push(`      Supporting CV line: "${sourceLine}"`));
+        } else {
+          lines.push('      No supporting CV lines retained.');
+        }
+        if (claim.exactSourceSpan) {
+          lines.push(`      Matched source span: "${claim.exactSourceSpan}"`);
+        } else {
+          lines.push('      No exact CV source span matched.');
+        }
         claim.unsupportedPortions.forEach((portion) => lines.push(`      Unsupported: ${portion}`));
         if (claim.finalAcceptedText !== undefined) lines.push(`      Accepted text: ${claim.finalAcceptedText || '[none retained]'}`);
       });
