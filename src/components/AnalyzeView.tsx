@@ -46,6 +46,7 @@ interface AnalyzeViewProps {
   error: string | null;
   report: FullAnalysisReport | null;
   onRunAnalysis: (decisions?: Record<string, RequirementReviewStatus>) => void;
+  onCancelAnalysis: () => void;
   onLoadJudgeDemoProof?: () => void;
   onSaveToTracker: (company: string, role: string, score: number) => void;
   savedSuccessMessage: string | null;
@@ -137,6 +138,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   error,
   report,
   onRunAnalysis,
+  onCancelAnalysis,
   onLoadJudgeDemoProof,
   onSaveToTracker,
   savedSuccessMessage,
@@ -349,6 +351,17 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Clear</span>
           </button>
+          {isRunning && (
+            <button
+              type="button"
+              onClick={onCancelAnalysis}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-700 dark:text-red-300 text-sm font-medium transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
+              aria-label="Cancel current analysis"
+            >
+              <span aria-hidden="true">■</span>
+              <span>Cancel Analysis</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleValidateAndRun}
