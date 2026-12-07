@@ -511,15 +511,24 @@ export function createApp(options: AppConfigOptions = {}) {
     const abortController = new AbortController();
     // Standard Node.js http.IncomingMessage event is lowercase 'aborted'
     req.on('aborted', () => abortController.abort());
+    const timeoutHandle = setTimeout(() => {
+      abortController.abort();
+      if (!res.writableEnded) {
+        res.write(JSON.stringify({
+          type: 'error',
+          error: 'Analysis request timed out. Please retry.',
+          code: 'REQUEST_TIMEOUT',
+        }) + '\\n');
+        res.end();
+      }
+    }, REQUEST_TIMEOUT_MS);
+
     res.on('close', () => {
+      clearTimeout(timeoutHandle);
       if (!res.writableEnded) {
         abortController.abort();
       }
     });
-
-    const timeoutHandle = setTimeout(() => {
-      abortController.abort();
-    }, REQUEST_TIMEOUT_MS);
 
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -602,15 +611,22 @@ export function createApp(options: AppConfigOptions = {}) {
     const abortController = new AbortController();
     // Standard Node.js http.IncomingMessage event is lowercase 'aborted'
     req.on('aborted', () => abortController.abort());
+    const timeoutHandle = setTimeout(() => {
+      abortController.abort();
+      if (!res.writableEnded) {
+        res.status(504).json({
+          error: 'Analysis request timed out. Please retry.',
+          code: 'REQUEST_TIMEOUT',
+        });
+      }
+    }, REQUEST_TIMEOUT_MS);
+
     res.on('close', () => {
+      clearTimeout(timeoutHandle);
       if (!res.writableEnded) {
         abortController.abort();
       }
     });
-
-    const timeoutHandle = setTimeout(() => {
-      abortController.abort();
-    }, REQUEST_TIMEOUT_MS);
 
     try {
       const generator = options.customGeneratorFactory
