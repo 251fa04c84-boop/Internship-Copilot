@@ -63,8 +63,15 @@ try {
     .locator('xpath=../../..');
   await dockerRow.getByRole('button', { name: 'Reject' }).click();
   await page.getByRole('status').getByText(/Requirement decisions changed/i).waitFor();
-  if (!(await page.getByRole('button', { name: 'Export Verified Dossier as plain text file' }).isDisabled())) {
-    throw new Error('TXT export must be disabled while candidate requirement decisions are pending recalculation.');
+  for (const [name, label] of [
+    ['TXT export', 'Export Verified Dossier as plain text file'],
+    ['DOCX export', 'Export Verified Dossier as Word DOCX file'],
+    ['Tracker save', 'Save to Application Tracker'],
+  ]) {
+    const action = page.getByRole('button', { name: label });
+    if (!(await action.isDisabled())) {
+      throw new Error(`${name} must be disabled while candidate requirement decisions are pending recalculation.`);
+    }
   }
   const recalculateDemoButton = page.getByRole('button', { name: 'Recalculate sample score' });
   await recalculateDemoButton.waitFor();
