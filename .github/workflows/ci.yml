@@ -95,7 +95,7 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.57.0
           npx playwright install --with-deps chromium
 
-      - name: Browser smoke — responsive navigation, cancellation & retry
+      - name: Browser smoke — responsive navigation, requirement review, cancellation & retry
         shell: bash
         run: |
           set -euo pipefail
