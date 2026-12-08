@@ -3385,6 +3385,36 @@ async function runAllTests() {
   // SECTION 11: PHASE 3 — STRICT SERIALIZED ORIGIN, CONTENT-TYPE & REGRESSION SUITES
   // ==========================================================================
 
+  await test('10.12a Communication evidence excludes exact but unrelated CV lines supplied by the verifier', () => {
+    const alphaLine = '- Built a React dashboard for 100 users.';
+    const unrelatedBetaLine = '- Won 1st place in a college hackathon.';
+    const cv = ['PROJECTS', '1. Alpha Dashboard', alphaLine, '2. Beta Challenge', unrelatedBetaLine].join('\\n');
+    const result = enforceDeterministicVerificationGate(
+      {
+        bullets: [],
+        communication: {
+          emailSubject: 'Application: Software Engineering Intern',
+          originalEmailBody: 'I built a React dashboard for 100 users.',
+          finalEmailBody: 'I built a React dashboard for 100 users.',
+          originalLinkedinMessage: 'Hello.',
+          finalLinkedinMessage: 'Hello.',
+          status: 'VERIFIED',
+          supportingCvLines: [alphaLine, unrelatedBetaLine],
+          unsupportedClaimsRemoved: [],
+          verificationNote: '',
+        },
+      },
+      cv,
+      1,
+      { companyName: 'Example', roleTitle: 'Software Engineering Intern' }
+    );
+    assert.ok(result.communication.supportingCvLines.includes(alphaLine));
+    assert.ok(
+      !result.communication.supportingCvLines.includes(unrelatedBetaLine),
+      'An exact CV line unrelated to the audited message must not be attached as communication evidence'
+    );
+  });
+
   await test('11.1 [Phase 3 — Origin Path/Query/Fragment/Credentials] Rejects Origin values containing paths, query strings, fragments, or user credentials', async () => {
     const app = createApp({
       productionMode: true,
