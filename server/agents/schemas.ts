@@ -696,8 +696,8 @@ export function enforceDeterministicVerificationGate(
   jobContext: { companyName?: string; roleTitle?: string } = {}
 ): VerificationPassResult {
   const d = rawResult as Omit<VerificationPassResult, 'passNumber'>;
-  if (!d || typeof d !== 'object' || !Array.isArray(d.bullets)) {
-    throw new Error(`Independent Verifier (Pass ${passNumber}) failed runtime schema validation.`);
+  if (!d || typeof d !== 'object' || !Array.isArray(d.bullets) || d.bullets.length > 20) {
+    throw new Error(`Independent Verifier (Pass ${passNumber}) failed runtime schema validation: bullets must be an array of at most 20 items.`);
   }
 
   const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -716,12 +716,12 @@ export function enforceDeterministicVerificationGate(
       }
     }
     if (bullet.supportingCvLines !== undefined &&
-        (!Array.isArray(bullet.supportingCvLines) ||
+        (!Array.isArray(bullet.supportingCvLines) || bullet.supportingCvLines.length > 20 ||
          bullet.supportingCvLines.some((line: unknown) => typeof line !== 'string' || line.length > 4000))) {
       throw new Error(`Independent Verifier bullet ${index + 1} supportingCvLines must contain only text lines up to 4000 characters.`);
     }
     if (bullet.unsupportedClaimsFound !== undefined &&
-        (!Array.isArray(bullet.unsupportedClaimsFound) ||
+        (!Array.isArray(bullet.unsupportedClaimsFound) || bullet.unsupportedClaimsFound.length > 50 ||
          bullet.unsupportedClaimsFound.some((claim: unknown) => typeof claim !== 'string' || claim.length > 2000))) {
       throw new Error(`Independent Verifier bullet ${index + 1} unsupportedClaimsFound must contain only text up to 2000 characters.`);
     }
@@ -740,12 +740,12 @@ export function enforceDeterministicVerificationGate(
     }
   }
   if (d.communication.supportingCvLines !== undefined &&
-      (!Array.isArray(d.communication.supportingCvLines) ||
+      (!Array.isArray(d.communication.supportingCvLines) || d.communication.supportingCvLines.length > 20 ||
        d.communication.supportingCvLines.some((line: unknown) => typeof line !== 'string' || line.length > 4000))) {
     throw new Error('Independent Verifier communication supportingCvLines must contain only text lines up to 4000 characters.');
   }
   if (d.communication.unsupportedClaimsRemoved !== undefined &&
-      (!Array.isArray(d.communication.unsupportedClaimsRemoved) ||
+      (!Array.isArray(d.communication.unsupportedClaimsRemoved) || d.communication.unsupportedClaimsRemoved.length > 50 ||
        d.communication.unsupportedClaimsRemoved.some((claim: unknown) => typeof claim !== 'string' || claim.length > 2000))) {
     throw new Error('Independent Verifier communication unsupportedClaimsRemoved must contain only text up to 2000 characters.');
   }
