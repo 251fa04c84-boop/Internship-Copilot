@@ -119,7 +119,7 @@ export function buildToneSpecificSampleOutreach(
  *  1. Synthetic sample CV and job description processed
  *  2. All eight agents (9 stages) executed
  *  3. Job requirement extraction
- *  4. Deterministic score calculation (87/100 on sample data)
+ *  4. Deterministic score calculation using the shared production rubric and reviewed sample requirements
  *  5. Tailored bullets
  *  6. Exact source evidence for each factual claim
  *  7. Deliberately fabricated claim ("Kubernetes") rejected
