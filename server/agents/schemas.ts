@@ -459,21 +459,117 @@ export function parseAndValidateJson<T>(rawText: string | undefined, agentName: 
 }
 
 export function validateCVExtractionRuntime(data: unknown, originalCvText?: string): CVExtractionResult {
-  const d = data as CVExtractionResult;
-  if (!d || typeof d !== 'object' || !Array.isArray(d.skills) || !Array.isArray(d.education)) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('CV Extractor response failed runtime schema validation.');
   }
+
+  const d = data as Record<string, unknown>;
+  const readText = (value: unknown, field: string, maxLength: number, allowEmpty = true): string => {
+    if (typeof value !== 'string') {
+      throw new Error(`CV Extractor ${field} must be a string.`);
+    }
+    const clean = value.trim();
+    if (!allowEmpty && !clean) {
+      throw new Error(`CV Extractor ${field} must not be empty.`);
+    }
+    if (clean.length > maxLength) {
+      throw new Error(`CV Extractor ${field} exceeds the ${maxLength}-character limit.`);
+    }
+    return clean;
+  };
+  const readRecord = (value: unknown, field: string): Record<string, unknown> => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      throw new Error(`CV Extractor ${field} must be an object.`);
+    }
+    return value as Record<string, unknown>;
+  };
+  const readArray = (value: unknown, field: string, maxItems: number): unknown[] => {
+    if (!Array.isArray(value)) {
+      throw new Error(`CV Extractor ${field} must be an array.`);
+    }
+    if (value.length > maxItems) {
+      throw new Error(`CV Extractor ${field} exceeds the ${maxItems}-item limit.`);
+    }
+    return value;
+  };
+  const readTextArray = (value: unknown, field: string, maxItems: number, maxLength: number): string[] =>
+    readArray(value, field, maxItems).map((item, index) =>
+      readText(item, `${field} item ${index + 1}`, maxLength, false)
+    );
+
+  const skills = readArray(d.skills, 'skills', 100).map((raw, index) => {
+    const item = readRecord(raw, `skill ${index + 1}`);
+    const skill = readText(item.skill, `skill ${index + 1} name`, 160, false);
+    const category = readText(item.category, `skill ${index + 1} category`, 120);
+    const evidenceLine = readText(item.evidenceLine, `skill ${index + 1} evidence line`, 4000);
+    return {
+      skill,
+      category,
+      evidenceLine,
+      evidenceTier: originalCvText ? classifySkillEvidenceTier(skill, originalCvText).tier : item.evidenceTier as CVExtractionResult['skills'][number]['evidenceTier'],
+    };
+  });
+
+  const education = readArray(d.education, 'education', 30).map((raw, index) => {
+    const item = readRecord(raw, `education entry ${index + 1}`);
+    return {
+      institution: readText(item.institution, `education entry ${index + 1} institution`, 300),
+      degree: readText(item.degree, `education entry ${index + 1} degree`, 240),
+      duration: readText(item.duration, `education entry ${index + 1} duration`, 160),
+      details: readText(item.details, `education entry ${index + 1} details`, 2000),
+      evidenceLine: readText(item.evidenceLine, `education entry ${index + 1} evidence line`, 4000),
+    };
+  });
+
+  const projects = readArray(d.projects ?? [], 'projects', 50).map((raw, index) => {
+    const item = readRecord(raw, `project ${index + 1}`);
+    return {
+      name: readText(item.name, `project ${index + 1} name`, 240),
+      technologies: readTextArray(item.technologies, `project ${index + 1} technologies`, 40, 120),
+      summary: readText(item.summary, `project ${index + 1} summary`, 3000),
+      metricsOrOutcomes: readTextArray(item.metricsOrOutcomes, `project ${index + 1} metrics`, 30, 500),
+      evidenceLines: readTextArray(item.evidenceLines, `project ${index + 1} evidence lines`, 30, 4000),
+    };
+  });
+
+  const experience = readArray(d.experience ?? [], 'experience', 50).map((raw, index) => {
+    const item = readRecord(raw, `experience entry ${index + 1}`);
+    return {
+      organization: readText(item.organization, `experience entry ${index + 1} organization`, 240),
+      role: readText(item.role, `experience entry ${index + 1} role`, 240),
+      duration: readText(item.duration, `experience entry ${index + 1} duration`, 160),
+      highlights: readTextArray(item.highlights, `experience entry ${index + 1} highlights`, 40, 2000),
+      evidenceLines: readTextArray(item.evidenceLines, `experience entry ${index + 1} evidence lines`, 40, 4000),
+    };
+  });
+
+  const certifications = readArray(d.certifications ?? [], 'certifications', 50).map((raw, index) => {
+    const item = readRecord(raw, `certification ${index + 1}`);
+    return {
+      name: readText(item.name, `certification ${index + 1} name`, 240),
+      issuer: readText(item.issuer, `certification ${index + 1} issuer`, 240),
+      evidenceLine: readText(item.evidenceLine, `certification ${index + 1} evidence line`, 4000),
+    };
+  });
+
+  const achievements = readArray(d.achievements ?? [], 'achievements', 50).map((raw, index) => {
+    const item = readRecord(raw, `achievement ${index + 1}`);
+    return {
+      title: readText(item.title, `achievement ${index + 1} title`, 300),
+      evidenceLine: readText(item.evidenceLine, `achievement ${index + 1} evidence line`, 4000),
+    };
+  });
+
   return {
-    candidateName: typeof d.candidateName === 'string' && d.candidateName.trim() ? d.candidateName.trim() : 'Candidate',
-    skills: d.skills.map((s) => ({
-      ...s,
-      evidenceTier: originalCvText ? classifySkillEvidenceTier(s.skill, originalCvText).tier : s.evidenceTier,
-    })),
-    education: d.education,
-    projects: Array.isArray(d.projects) ? d.projects : [],
-    experience: Array.isArray(d.experience) ? d.experience : [],
-    certifications: Array.isArray(d.certifications) ? d.certifications : [],
-    achievements: Array.isArray(d.achievements) ? d.achievements : [],
+    candidateName: typeof d.candidateName === 'string' && d.candidateName.trim()
+      ? readText(d.candidateName, 'candidate name', 240, false)
+      : 'Candidate',
+    skills,
+    education,
+    projects,
+    experience,
+    certifications,
+    achievements,
   };
 }
 
