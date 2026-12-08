@@ -26,7 +26,7 @@ import { HomeView } from './components/HomeView';
 const AnalyzeView = lazy(() => import('./components/AnalyzeView').then((module) => ({ default: module.AnalyzeView })));
 const TrackerView = lazy(() => import('./components/TrackerView').then((module) => ({ default: module.TrackerView })));
 const AboutView = lazy(() => import('./components/AboutView').then((module) => ({ default: module.AboutView })));
-import { buildDeterministicJudgeDemoReport } from './utils/judgeDemoProof';
+import { buildDeterministicJudgeDemoReport, recalculateDeterministicJudgeDemoReport } from './utils/judgeDemoProof';
 
 type ScreenId = 'home' | 'analyze' | 'tracker' | 'about';
 
@@ -393,6 +393,12 @@ export default function App() {
               const demoReport = buildDeterministicJudgeDemoReport(communicationTone);
               setReport(demoReport);
               setTimeline(demoReport.timeline);
+            }}
+            onRecalculateJudgeDemo={(decisions) => {
+              if (!report?.isDeterministicDemo) return;
+              const updatedDemo = recalculateDeterministicJudgeDemoReport(report, decisions);
+              setReport(updatedDemo);
+              setTimeline(updatedDemo.timeline);
             }}
             onSaveToTracker={(company, role, score) => handleSaveToTracker(company, role, score, 'Saved')}
             savedSuccessMessage={savedSuccessMessage}
