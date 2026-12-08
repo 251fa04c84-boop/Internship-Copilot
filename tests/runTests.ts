@@ -1319,7 +1319,7 @@ async function runAllTests() {
       assert.equal(initialRes.status, 200);
       const initialReport = JSON.parse(initialRes.body) as {
         jobRequirementLedger: {
-          requirements: Array<{ text: string; category: 'REQUIRED' | 'PREFERRED' | 'INFERRED'; sourceStatus: string; reviewStatus: string }>;
+          requirements: Array<{ id: string; text: string; category: 'REQUIRED' | 'PREFERRED' | 'INFERRED'; sourceStatus: string; reviewStatus: string }>;
         };
       };
       const verifiedRequirement = initialReport.jobRequirementLedger.requirements.find(
@@ -1343,6 +1343,23 @@ async function runAllTests() {
         (item) => requirementDecisionKey(item.text, item.category) === requirementKey
       );
       assert.equal(reviewedRequirement?.reviewStatus, 'ACCEPTED');
+
+      // Keep the returned ledger consistent with the scoring helper's supported legacy ID-key path.
+      const idReviewedRes = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers,
+        rawBody: JSON.stringify({
+          ...basePayload,
+          requirementDecisions: { [verifiedRequirement.id]: 'ACCEPTED' },
+        }),
+      });
+      assert.equal(idReviewedRes.status, 200);
+      const idReviewedReport = JSON.parse(idReviewedRes.body) as typeof initialReport;
+      const idReviewedRequirement = idReviewedReport.jobRequirementLedger.requirements.find(
+        (item) => item.id === verifiedRequirement.id
+      );
+      assert.equal(idReviewedRequirement?.reviewStatus, 'ACCEPTED');
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
