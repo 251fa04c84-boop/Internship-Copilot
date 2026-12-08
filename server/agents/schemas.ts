@@ -855,12 +855,8 @@ export function enforceDeterministicVerificationGate(
     ...emailAudit.supportingCvLines,
     ...linkedinAudit.supportingCvLines,
   ]);
-  for (const line of d.communication.supportingCvLines || []) {
-    const check = verifySupportingLineAgainstCV(line, originalCvText);
-    if (check.matched && check.exactCvLine) {
-      verifiedCommLines.add(check.exactCvLine);
-    }
-  }
+  // Communication evidence is sourced only from sentence audits. A model-supplied
+  // exact CV line is not proof that the line supports any claim in the message.
 
   const commUnsupported = Array.from(
     new Set([
