@@ -34,7 +34,7 @@ Show the Analyze screen and the short “Why This Is Different” demonstration.
 Explain that extracted job requirements are shown with their exact JD excerpts and source locations.
 
 - Point out the distinction between explicit required/preferred requirements and inferred mentions.
-- Accept one source-verified requirement, reject another, and leave an unreviewed item pending if the deterministic demo exposes those controls.
+- In the offline deterministic demo, point out the preloaded accepted decisions and explain that pending/rejected/inferred items are excluded from skill scoring; do not change a decision unless you are prepared to run the full server analysis. In an approved live-analysis session, accept one source-verified requirement, reject another, then recalculate and show the score change.
 - Explain that only accepted, source-verified, explicit required/preferred skills enter the skill portion of the fit score.
 - Clarify that education and project/experience evidence are separate scoring categories.
 
