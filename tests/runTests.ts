@@ -1996,6 +1996,75 @@ async function runAllTests() {
     assert.equal(storage.getItem(TRACKER_STORAGE_KEY), '[]');
   });
 
+  const validResumeWriterPayload = () => ({
+    bullets: Array.from({ length: 4 }, (_, index) => ({
+      id: 'bullet_' + (index + 1),
+      bulletText: 'Built a verified project feature using TypeScript.',
+      targetRequirement: 'TypeScript',
+      claimedEvidenceLine: 'Built a verified project feature using TypeScript.',
+    })),
+  });
+
+  await test('9.0a Resume Writer rejects null bullet entries with a controlled validation error', () => {
+    const payload = validResumeWriterPayload();
+    payload.bullets[0] = null as never;
+    assert.throws(() => validateResumeBulletsRuntime(payload), /must be an object/);
+  });
+
+  await test('9.0b Resume Writer rejects array-shaped bullet entries', () => {
+    const payload = validResumeWriterPayload();
+    payload.bullets[0] = [] as never;
+    assert.throws(() => validateResumeBulletsRuntime(payload), /must be an object/);
+  });
+
+  await test('9.0c Resume Writer rejects non-string bullet text', () => {
+    const payload = validResumeWriterPayload();
+    (payload.bullets[0] as unknown as Record<string, unknown>).bulletText = { text: 'fake' };
+    assert.throws(() => validateResumeBulletsRuntime(payload), /text must be a string/);
+  });
+
+  await test('9.0d Resume Writer rejects blank bullet text', () => {
+    const payload = validResumeWriterPayload();
+    payload.bullets[0].bulletText = '   ';
+    assert.throws(() => validateResumeBulletsRuntime(payload), /text must not be empty/);
+  });
+
+  await test('9.0e Resume Writer rejects oversized bullet text', () => {
+    const payload = validResumeWriterPayload();
+    payload.bullets[0].bulletText = 'x'.repeat(2001);
+    assert.throws(() => validateResumeBulletsRuntime(payload), /2000-character limit/);
+  });
+
+  await test('9.0f Resume Writer rejects non-string target requirements', () => {
+    const payload = validResumeWriterPayload();
+    (payload.bullets[0] as unknown as Record<string, unknown>).targetRequirement = 42;
+    assert.throws(() => validateResumeBulletsRuntime(payload), /target requirement must be a string/);
+  });
+
+  await test('9.0g Resume Writer rejects oversized target requirements', () => {
+    const payload = validResumeWriterPayload();
+    payload.bullets[0].targetRequirement = 'R'.repeat(241);
+    assert.throws(() => validateResumeBulletsRuntime(payload), /240-character limit/);
+  });
+
+  await test('9.0h Resume Writer rejects non-string claimed evidence lines', () => {
+    const payload = validResumeWriterPayload();
+    (payload.bullets[0] as unknown as Record<string, unknown>).claimedEvidenceLine = false;
+    assert.throws(() => validateResumeBulletsRuntime(payload), /claimed evidence line must be a string/);
+  });
+
+  await test('9.0i Resume Writer rejects oversized claimed evidence lines', () => {
+    const payload = validResumeWriterPayload();
+    payload.bullets[0].claimedEvidenceLine = 'E'.repeat(4001);
+    assert.throws(() => validateResumeBulletsRuntime(payload), /4000-character limit/);
+  });
+
+  await test('9.0j Resume Writer rejects oversized or non-string IDs', () => {
+    const payload = validResumeWriterPayload();
+    (payload.bullets[0] as unknown as Record<string, unknown>).id = 'I'.repeat(129);
+    assert.throws(() => validateResumeBulletsRuntime(payload), /128-character limit/);
+  });
+
   // ============================================================================
   // GROUP 9: END-TO-END WORKFLOW & SCHEMA VALIDATION
   // ============================================================================
