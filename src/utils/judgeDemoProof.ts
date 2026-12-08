@@ -5,13 +5,69 @@ import type {
   VerifiedBullet,
 } from '../types/internpilot.ts';
 import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT } from '../data/sampleData.ts';
-import { buildJobRequirementLedger } from './jobRequirementLedger.ts';
+import { buildJobRequirementLedger, requirementDecisionKey, type RequirementReviewStatus } from './jobRequirementLedger.ts';
+import { computeDeterministicFitScore } from './fitScoring.ts';
 import {
   classifySkillEvidenceTier,
   decomposeAndVerifyBulletClaims,
   verifyCommunicationSentencesAgainstCV,
   verifyEmailSubjectAgainstCV,
 } from './validation.ts';
+
+
+/**
+ * Recalculates only the deterministic score for the synthetic Judge Demo.
+ * The same scorer used by the server is shared here; no Gemini or network request occurs.
+ * All non-score agent outputs remain the prepared fixture and are not regenerated.
+ */
+export function recalculateDeterministicJudgeDemoReport(
+  report: FullAnalysisReport,
+  decisions: Record<string, RequirementReviewStatus>
+): FullAnalysisReport {
+  if (!report.isDeterministicDemo || !report.jobRequirementLedger) {
+    throw new Error('Offline recalculation is available only for the deterministic Judge Demo.');
+  }
+
+  const requirements = report.jobRequirementLedger.requirements.map((item) => ({
+    ...item,
+    reviewStatus: decisions[requirementDecisionKey(item.text, item.category)] ?? 'PENDING',
+  }));
+  const jobRequirementLedger = {
+    ...report.jobRequirementLedger,
+    requirements,
+    scoringReadyCount: requirements.filter(
+      (item) => item.sourceStatus === 'VERIFIED' && item.category !== 'INFERRED' && item.reviewStatus === 'ACCEPTED'
+    ).length,
+  };
+  const jobAnalysis = {
+    ...report.jobAnalysis,
+    requiredSkills: requirements
+      .filter((item) => item.sourceStatus === 'VERIFIED' && item.category === 'REQUIRED' && item.reviewStatus === 'ACCEPTED')
+      .map((item) => item.text),
+    preferredSkills: requirements
+      .filter((item) => item.sourceStatus === 'VERIFIED' && item.category === 'PREFERRED' && item.reviewStatus === 'ACCEPTED')
+      .map((item) => item.text),
+  };
+  const fitScore = computeDeterministicFitScore({
+    originalCvText: SAMPLE_CV_TEXT,
+    jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+    cvExtraction: report.cvExtraction,
+    jobAnalysis,
+  });
+
+  return {
+    ...report,
+    jobRequirementLedger,
+    jobAnalysis,
+    fitScore,
+    generatedAt: new Date().toISOString(),
+    timeline: report.timeline.map((event) =>
+      event.agentId === 'fit_scorer'
+        ? { ...event, status: 'completed', summary: `Offline deterministic rubric score: ${fitScore.overallScore}/100 after candidate review.` }
+        : event
+    ),
+  };
+}
 
 export function buildToneSpecificSampleOutreach(
   tone: CommunicationTone,
@@ -321,7 +377,7 @@ export function buildDeterministicJudgeDemoReport(
     ).length,
   };
 
-  return {
+  const report: FullAnalysisReport = {
     cvExtraction: {
       candidateName: 'Aarav Sharma',
       skills: [
@@ -669,5 +725,13 @@ export function buildDeterministicJudgeDemoReport(
     timeline,
     generatedAt: new Date().toISOString(),
     communicationTone: tone,
+    isDeterministicDemo: true,
   };
+  const initialDecisions = Object.fromEntries(
+    (report.jobRequirementLedger?.requirements ?? []).map((item) => [
+      requirementDecisionKey(item.text, item.category),
+      item.reviewStatus,
+    ])
+  );
+  return recalculateDeterministicJudgeDemoReport(report, initialDecisions);
 }
