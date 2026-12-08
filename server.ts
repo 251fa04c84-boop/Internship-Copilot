@@ -664,7 +664,9 @@ export function createApp(options: AppConfigOptions = {}) {
         res.json(report);
       }
     } catch (err) {
-      if (res.writableEnded) return;
+      // A disconnected client aborts the request without necessarily setting writableEnded.
+      // Do not attempt to write a JSON error to a destroyed response socket.
+      if (abortController.signal.aborted || res.writableEnded || res.destroyed) return;
       const sanitized = sanitizeErrorMessage(String((err as Error)?.message || err));
       res.status(sanitized.status).json({
         error: sanitized.userMessage,
