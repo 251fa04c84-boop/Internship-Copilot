@@ -4251,10 +4251,12 @@ async function runAllTests() {
   await test('Gemini SDK transport uses the injected fetch and validates structured responses without network access', async () => {
     let requestUrl = '';
     let requestBody: Record<string, unknown> | undefined;
+    let requestHeaders: Headers | undefined;
     let fetchCalls = 0;
     const mockFetch: typeof fetch = async (input, init) => {
       fetchCalls += 1;
       requestUrl = input instanceof Request ? input.url : String(input);
+      requestHeaders = new Headers(init?.headers);
       const rawBody = typeof init?.body === 'string' ? init.body : '';
       requestBody = rawBody ? JSON.parse(rawBody) as Record<string, unknown> : undefined;
       return new Response(
@@ -4298,7 +4300,11 @@ async function runAllTests() {
     assert.equal(fetchCalls, 1, 'A successful mock response must not trigger retries');
     assert.match(requestUrl, /^https:\/\/generativelanguage\.googleapis\.com\//);
     assert.match(requestUrl, /models\/gemini-test-model:generateContent/);
-    assert.ok(requestUrl.includes('key='), 'SDK must apply its configured API key to the request');
+    assert.equal(
+      requestHeaders?.get('x-goog-api-key'),
+      'synthetic-test-key-not-a-real-credential',
+      'SDK must send the configured API key through its authentication header'
+    );
     assert.equal(requestBody?.contents ? true : false, true);
     assert.equal(requestBody?.systemInstruction ? true : false, true);
     assert.equal(requestBody?.generationConfig ? true : false, true);
