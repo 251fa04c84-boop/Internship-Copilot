@@ -30,6 +30,7 @@ function getDefaultStorage(): StorageLike | null {
 }
 
 export const MAX_TRACKED_APPLICATIONS = 250;
+const MAX_TRACKER_STORAGE_CHARS = 256_000;
 const MAX_TRACKER_ID_LENGTH = 128;
 const MAX_TRACKER_COMPANY_LENGTH = 160;
 const MAX_TRACKER_ROLE_LENGTH = 160;
@@ -99,6 +100,18 @@ export function loadTrackedApplications(storage: StorageLike | null = getDefault
     if (!raw) {
       return { items: [], corrupted: false };
     }
+    if (raw.length > MAX_TRACKER_STORAGE_CHARS) {
+      try {
+        storage.setItem(TRACKER_STORAGE_KEY, '[]');
+      } catch {
+        // Return a safe empty in-memory result even if storage cannot be rewritten.
+      }
+      return {
+        items: [],
+        corrupted: true,
+        errorMessage: 'Stored tracker data exceeded the safe size limit and was cleared from the active tracker.',
+      };
+    }
 
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
@@ -165,7 +178,7 @@ export function addTrackedApplication(
     createdAt: now,
     updatedAt: now,
   };
-  const updated = [newItem, ...items];
+  const updated = sanitizeTrackedItems([newItem, ...items]);
   saveTrackedApplications(updated, storage);
   return updated;
 }
