@@ -707,6 +707,31 @@ async function runAllTests() {
     assert.deepEqual(jobAnalysis.requiredSkills, ['React', 'TypeScript', 'Kubernetes'], 'Input must remain unchanged');
   });
 
+  await test('0.4b Source-verified JD section controls scoring category when Job Analyst arrays disagree', () => {
+    const jd = 'Required Skills:\n- TypeScript\nPreferred Skills:\n- Docker';
+    // Simulate the Job Analyst putting both skills in the wrong category arrays.
+    const ledger = buildJobRequirementLedger(jd, ['Docker', 'TypeScript'], []);
+    const filtered = applyRequirementReviewsToJobAnalysis(
+      {
+        companyName: 'Example',
+        roleTitle: 'Intern',
+        requiredSkills: ['Docker', 'TypeScript'],
+        preferredSkills: [],
+        educationRequirements: [],
+        experienceRequirements: [],
+        responsibilities: [],
+        keywords: [],
+      },
+      ledger,
+      {
+        [requirementDecisionKey('Docker', 'PREFERRED')]: 'ACCEPTED',
+        [requirementDecisionKey('TypeScript', 'REQUIRED')]: 'ACCEPTED',
+      }
+    );
+    assert.deepEqual(filtered.requiredSkills, ['TypeScript']);
+    assert.deepEqual(filtered.preferredSkills, ['Docker']);
+  });
+
   await test('0.4a Improvement recommendations cannot reintroduce unapproved or non-gap JD skills', () => {
     const jd = 'Required Skills:\n- TypeScript\n- React\n- Kubernetes';
     const ledger = buildJobRequirementLedger(jd, ['TypeScript', 'React', 'Kubernetes'], []);
