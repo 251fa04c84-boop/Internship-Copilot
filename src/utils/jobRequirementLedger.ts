@@ -56,18 +56,24 @@ function includesAsPhrase(line: string, requirement: string): boolean {
 }
 
 function sectionForLine(line: string, current: RequirementCategory): RequirementCategory {
-  const heading = line.trim().replace(/^[-*•#\s]+/, '').replace(/[:\s]+$/, '').toLowerCase();
-  if (/^(required skills(?:\s*(?:&|and)\s*qualifications?)?|requirements|qualifications|required qualifications|must have|minimum qualifications)(?:\s*\([^)]*\))?$/.test(heading)) {
-    return 'REQUIRED';
-  }
-  if (/^(preferred skills|preferred qualifications|nice to have|bonus|good to have)(?:\s*\([^)]*\))?$/.test(heading)) {
-    return 'PREFERRED';
-  }
+  // Support Markdown/bullet headings and inline forms such as
+  // "Required Skills: React, TypeScript" without treating ordinary prose as a heading.
+  const cleaned = line.trim().replace(/^[-*•#\s]+/, '').replace(/\s+/g, ' ');
+  const inlineHeading = /^(.{1,80}?)(?:\s*:\s*|\s+[—–-]\s+).+$/.exec(cleaned);
+  const heading = (inlineHeading?.[1] ?? cleaned).replace(/[:\s]+$/, '').toLowerCase();
+
+  const requiredHeading = /^(required(?: skills)?(?:\s*(?:&|and)\s*qualifications?)?|requirements|qualifications|required qualifications|must[- ]have|minimum qualifications|minimum requirements|basic qualifications|what you(?:'|’)ll bring|what you will bring|what we(?:'|’)re looking for|what we are looking for|your qualifications)(?:\s*\([^)]*\))?$/;
+  if (requiredHeading.test(heading)) return 'REQUIRED';
+
+  const preferredHeading = /^(preferred(?: skills| qualifications| experience)?|nice[- ]to[- ]have(?: skills| qualifications)?|bonus(?: points| skills| qualifications)?|good to have|additional skills|desirable skills)(?:\s*\([^)]*\))?$/;
+  if (preferredHeading.test(heading)) return 'PREFERRED';
+
   // A new non-requirements section ends the previous requirements scope.
-  // Otherwise skills mentioned under responsibilities can inherit REQUIRED status.
-  if (/^(responsibilities|your responsibilities|key responsibilities|what you(?:'|’)ll do|what you will do|what you(?:'|’)ll be doing|what you will be doing|what you(?:'|’)ll work on|what you will work on|day[- ]to[- ]day|the role|role overview|position overview|job overview|about the role|about you|who you are|your role|duties|experience|education|benefits|company overview|about us|team|the opportunity)(?:\s*\([^)]*\))?$/.test(heading)) {
-    return 'INFERRED';
-  }
+  // Recognize common prose lead-ins as well as standalone headings so skills
+  // mentioned under responsibilities do not inherit an earlier REQUIRED label.
+  const neutralHeading = /^(?:(?:our\s+)?(?:key\s+)?responsibilities(?:\s+(?:include|involve|are|will|may)\b.*)?|your responsibilities|what you(?:'|’)ll do|what you will do|what you(?:'|’)ll be doing|what you will be doing|what you(?:'|’)ll work on|what you will work on|day[- ]to[- ]day|the role|role overview|position overview|job overview|about the role|about you|who you are|your role|duties|experience|education|benefits|company overview|about us|team|the opportunity)(?:\s*\([^)]*\))?$/;
+  if (neutralHeading.test(heading)) return 'INFERRED';
+
   return current;
 }
 
