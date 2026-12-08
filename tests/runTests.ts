@@ -3441,6 +3441,72 @@ async function runAllTests() {
     assert.equal(result.totalClaimsChecked, 2);
   });
 
+  await test('10.12c Verifier aggregate counters reconcile across ten bullet and communication status combinations', () => {
+    const cv = ['PROJECTS', '1. Alpha Dashboard', '- Built a React dashboard for 100 users.'].join('\\n');
+    const bulletStatuses = ['VERIFIED', 'REWRITTEN', 'REMOVED'] as const;
+    const communicationStatuses = ['VERIFIED', 'REWRITTEN'] as const;
+    let cases = 0;
+
+    for (const bulletStatus of bulletStatuses) {
+      for (const communicationStatus of communicationStatuses) {
+        for (const communicationHasUnsupportedClaim of [false, true]) {
+          const result = enforceDeterministicVerificationGate(
+            {
+              bullets: [{
+                id: 'counter-check',
+                originalBulletText: 'Built a React dashboard for 100 users.',
+                finalBulletText: 'Built a React dashboard for 100 users.',
+                targetRequirement: 'React',
+                status: bulletStatus,
+                supportingCvLines: ['- Built a React dashboard for 100 users.'],
+                unsupportedClaimsFound: [],
+                verificationNote: '',
+              }],
+              communication: {
+                emailSubject: 'Application: Software Engineering Intern',
+                originalEmailBody: communicationHasUnsupportedClaim
+                  ? 'I deployed Kubernetes at Google.'
+                  : 'I built a React dashboard for 100 users.',
+                finalEmailBody: communicationHasUnsupportedClaim
+                  ? 'I deployed Kubernetes at Google.'
+                  : 'I built a React dashboard for 100 users.',
+                originalLinkedinMessage: 'Hello.',
+                finalLinkedinMessage: 'Hello.',
+                status: communicationStatus,
+                supportingCvLines: [],
+                unsupportedClaimsRemoved: [],
+                verificationNote: '',
+              },
+            },
+            cv,
+            1,
+            { companyName: 'Example', roleTitle: 'Software Engineering Intern' }
+          );
+
+          assert.equal(
+            result.verifiedClaimsCount + result.rewrittenOrRemovedCount,
+            result.totalClaimsChecked,
+            'Verified and rewritten/removed counts must partition all checked items'
+          );
+          assert.equal(
+            result.totalClaimsChecked,
+            result.bullets.length + 2,
+            'Aggregate total must include every bullet plus email and LinkedIn outreach'
+          );
+          assert.equal(
+            result.verifiedClaimsCount,
+            result.bullets.filter((bullet) => bullet.status === 'VERIFIED').length +
+              (result.communication.status === 'VERIFIED' ? 2 : 0),
+            'Verified count must agree with deterministic bullet and communication statuses'
+          );
+          cases += 1;
+        }
+      }
+    }
+
+    assert.equal(cases, 12, 'All 12 combinations must be exercised');
+  });
+
   await test('11.1 [Phase 3 — Origin Path/Query/Fragment/Credentials] Rejects Origin values containing paths, query strings, fragments, or user credentials', async () => {
     const app = createApp({
       productionMode: true,
