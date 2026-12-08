@@ -1360,6 +1360,48 @@ async function runAllTests() {
     }
   });
 
+  await test('7.2a Rate-limit key storage stays bounded and does not evict active client counters under unique-IP churn', async () => {
+    const app = createApp({
+      trustProxyHops: 1,
+      maxRequestsPerWindow: 2,
+      rateWindowMs: 60000,
+      maxTrackedClients: 2,
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const requestFrom = (ip: string) => sendHttpRequest(server, {
+      method: 'POST',
+      path: '/api/analyze',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://127.0.0.1:3000',
+        'X-Forwarded-For': ip,
+      },
+      rawBody: '{}',
+    });
+    try {
+      // Invalid bodies still consume a rate-limit slot, but never invoke Gemini.
+      assert.equal((await requestFrom('203.0.113.21')).status, 400);
+      assert.equal((await requestFrom('203.0.113.22')).status, 400);
+
+      // The third distinct client is rejected once the hard key cap is reached.
+      const overflow = await requestFrom('203.0.113.23');
+      assert.equal(overflow.status, 429);
+      assert.ok(overflow.body.includes('RATE_LIMITED'));
+
+      // Existing clients retain their original counters; the limiter does not
+      // evict an active entry to make room for attacker-controlled new keys.
+      assert.equal((await requestFrom('203.0.113.21')).status, 400);
+      assert.equal((await requestFrom('203.0.113.21')).status, 400);
+      const overQuota = await requestFrom('203.0.113.21');
+      assert.equal(overQuota.status, 429);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   await test('7.3 Secret sanitizer redacts accidental API keys in error messages and pipeline handles request cancellation (AbortSignal)', async () => {
     const leaked = sanitizeErrorMessage('Upstream failed with key AIzaSyD1234567890abcdefghijklmnop and token=secret123');
     assert.ok(!leaked.userMessage.includes('AIzaSyD1234567890'));
