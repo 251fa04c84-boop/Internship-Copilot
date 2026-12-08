@@ -216,18 +216,24 @@ export function computeDeterministicFitScore(params: {
     const normSkill = normalizeForEvidenceCheck(skillName);
     const skillTokens = normSkill.split(' ').filter((t) => t.length >= 2 && t !== 'and' && t !== 'or' && t !== 'with');
 
+    const containsWholeTerm = (normLine: string, term: string): boolean => {
+      if (!term) return false;
+      const escaped = term.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&');
+      return new RegExp('(?<![a-z0-9])' + escaped + '(?![a-z0-9])', 'i').test(normLine);
+    };
+
     const matchesLineFull = (normLine: string): boolean => {
-      if (normLine.includes(normSkill)) return true;
-      if (normSkill.includes('test') && /\b(?:pytest|jest|unit test|regression)\b/.test(normLine)) return true;
-      if (normSkill.includes('rest api') && /\b(?:rest|endpoint|api)\b/.test(normLine)) return true;
-      if (normSkill.includes('ci/cd') && /\b(?:github actions|ci|pull request)\b/.test(normLine)) return true;
-      if (skillTokens.length >= 2 && skillTokens.every((t) => normLine.includes(t))) return true;
+      if (containsWholeTerm(normLine, normSkill)) return true;
+      if (/(?:^| )test(?: |$)/.test(normSkill) && /\b(?:pytest|jest|unit test|regression)\b/.test(normLine)) return true;
+      if (containsWholeTerm(normSkill, 'rest api') && /\b(?:rest|endpoint|api)\b/.test(normLine)) return true;
+      if (containsWholeTerm(normSkill, 'ci/cd') && /\b(?:github actions|ci|pull request)\b/.test(normLine)) return true;
+      if (skillTokens.length >= 2 && skillTokens.every((t) => containsWholeTerm(normLine, t))) return true;
       return false;
     };
 
     const matchesLinePartialTokens = (normLine: string): boolean => {
       if (skillTokens.length < 2) return false;
-      const matchedCount = skillTokens.filter((t) => normLine.includes(t)).length;
+      const matchedCount = skillTokens.filter((t) => containsWholeTerm(normLine, t)).length;
       return matchedCount > 0 && matchedCount < skillTokens.length;
     };
 
