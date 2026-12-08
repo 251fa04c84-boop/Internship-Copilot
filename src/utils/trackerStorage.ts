@@ -109,25 +109,10 @@ export function loadTrackedApplications(storage: StorageLike | null = getDefault
       };
     }
 
-    const validItems: TrackedApplication[] = [];
-    let hadInvalid = false;
-
-    for (const entry of parsed) {
-      if (isValidTrackedItem(entry)) {
-        // Strictly sanitize to ensure raw CV or JD fields are never kept even if injected
-        validItems.push({
-          id: entry.id.trim(),
-          company: entry.company.trim(),
-          role: entry.role.trim(),
-          score: Math.round(Math.min(100, Math.max(0, entry.score))),
-          status: entry.status,
-          createdAt: entry.createdAt,
-          updatedAt: entry.updatedAt,
-        });
-      } else {
-        hadInvalid = true;
-      }
-    }
+    const validItems = sanitizeTrackedItems(parsed);
+    // Invalid, duplicate, and excess records are discarded before the rewritten
+    // representation is persisted, bounding storage and UI work on every load.
+    const hadInvalid = validItems.length !== parsed.length;
 
     // Rewrite only when the stored representation contains unknown fields or invalid entries.
     // This removes injected CV/JD fields from persistent browser storage immediately on load.
@@ -161,15 +146,7 @@ export function saveTrackedApplications(
   storage: StorageLike | null = getDefaultStorage()
 ): void {
   if (!storage) return;
-  const sanitized: TrackedApplication[] = items.map((item) => ({
-    id: item.id.trim(),
-    company: item.company.trim(),
-    role: item.role.trim(),
-    score: Math.round(Math.min(100, Math.max(0, item.score))),
-    status: item.status,
-    createdAt: item.createdAt,
-    updatedAt: item.updatedAt,
-  }));
+  const sanitized = sanitizeTrackedItems(items);
   storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(sanitized));
 }
 
@@ -181,9 +158,9 @@ export function addTrackedApplication(
   const now = new Date().toISOString();
   const newItem: TrackedApplication = {
     id: `app_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    company: params.company.trim() || 'Unspecified Company',
-    role: params.role.trim() || 'Internship Role',
-    score: Math.round(Math.min(100, Math.max(0, params.score))),
+    company: params.company.trim().slice(0, MAX_TRACKER_COMPANY_LENGTH) || 'Unspecified Company',
+    role: params.role.trim().slice(0, MAX_TRACKER_ROLE_LENGTH) || 'Internship Role',
+    score: Number.isFinite(params.score) ? Math.round(Math.min(100, Math.max(0, params.score))) : 0,
     status: params.status && VALID_STATUSES.includes(params.status) ? params.status : 'Saved',
     createdAt: now,
     updatedAt: now,
