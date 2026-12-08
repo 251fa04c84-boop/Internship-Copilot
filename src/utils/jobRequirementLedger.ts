@@ -113,7 +113,9 @@ export function buildJobRequirementLedger(
 
   for (const proposal of proposals) {
     const text = typeof proposal.text === 'string' ? proposal.text.trim() : '';
-    const key = `${proposal.proposedCategory}:${normalizeRequirementText(text)}`;
+    // A model can accidentally place the same skill in both arrays.
+    // Deduplicate by normalized requirement text so it cannot earn points twice.
+    const key = normalizeRequirementText(text);
     if (!text || seen.has(key)) continue;
     seen.add(key);
     const source = findSource(jobDescriptionText, text);
