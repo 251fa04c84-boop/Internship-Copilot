@@ -4256,9 +4256,10 @@ async function runAllTests() {
     let fetchCalls = 0;
     const mockFetch: typeof fetch = async (input, init) => {
       fetchCalls += 1;
-      requestUrl = input instanceof Request ? input.url : String(input);
-      requestHeaders = new Headers(init?.headers);
-      const rawBody = typeof init?.body === 'string' ? init.body : '';
+      const request = input instanceof Request ? input : new Request(input, init);
+      requestUrl = request.url;
+      requestHeaders = new Headers(request.headers);
+      const rawBody = await request.clone().text();
       requestBody = rawBody ? JSON.parse(rawBody) as Record<string, unknown> : undefined;
       return new Response(
         JSON.stringify({
