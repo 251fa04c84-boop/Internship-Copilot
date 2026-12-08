@@ -57,7 +57,7 @@ import {
   resolveTrustProxyHops,
   sanitizeErrorMessage,
 } from '../server.ts';
-import { computeDeterministicFitScore } from '../src/utils/fitScoring.ts';
+import { computeDeterministicFitScore, extractSkillsDeterministicallyFromJD } from '../src/utils/fitScoring.ts';
 import { formatReportAsTxt } from '../src/utils/exportTxt.ts';
 import { buildVerifiedDocxDossierModel, generateReportDocxBuffer } from '../src/utils/exportDocx.ts';
 import { evaluateExtractedPdfPages } from '../src/utils/pdfParser.ts';
@@ -1346,6 +1346,67 @@ async function runAllTests() {
       },
     });
     assert.equal(singleScore.overallScore, duplicatedRequirementsScore.overallScore);
+  });
+
+  await test('6.3 Deterministic JD extractor returns empty lists for blank descriptions', () => {
+    assert.deepEqual(extractSkillsDeterministicallyFromJD('  \n  '), { requiredSkills: [], preferredSkills: [] });
+  });
+
+  await test('6.4 Deterministic JD extractor handles CRLF required and preferred sections', () => {
+    const result = extractSkillsDeterministicallyFromJD('Required Skills:\r\nPython\r\nPreferred Skills:\r\nDocker');
+    assert.ok(result.requiredSkills.includes('python'));
+    assert.ok(result.preferredSkills.includes('docker'));
+  });
+
+  await test('6.5 Deterministic JD extractor safely matches regex-special skill names', () => {
+    const result = extractSkillsDeterministicallyFromJD('Required Qualifications:\nC++\nC#\n.NET');
+    assert.ok(result.requiredSkills.includes('c++'));
+    assert.ok(result.requiredSkills.includes('c#'));
+    assert.ok(result.requiredSkills.includes('.net'));
+  });
+
+  await test('6.6 Deterministic JD extractor does not confuse Java with JavaScript', () => {
+    const result = extractSkillsDeterministicallyFromJD('Required Skills:\nJavaScript');
+    assert.ok(result.requiredSkills.includes('javascript'));
+    assert.ok(!result.requiredSkills.includes('java'));
+  });
+
+  await test('6.7 Deterministic JD extractor does not emit Apache separately from Apache Kafka', () => {
+    const result = extractSkillsDeterministicallyFromJD('Required Skills:\nApache Kafka');
+    assert.ok(result.requiredSkills.includes('apache kafka'));
+    assert.ok(!result.requiredSkills.includes('apache'));
+  });
+
+  await test('6.8 Deterministic JD extractor deduplicates repeated technology mentions', () => {
+    const result = extractSkillsDeterministicallyFromJD('Required Skills:\nReact, React, TypeScript, React');
+    assert.equal(result.requiredSkills.filter((skill) => skill === 'react').length, 1);
+  });
+
+  await test('6.9 Deterministic JD extractor resets required mode at responsibilities', () => {
+    const result = extractSkillsDeterministicallyFromJD('Required Skills:\nReact\nResponsibilities:\nDocker');
+    assert.ok(result.requiredSkills.includes('react'));
+    assert.ok(!result.requiredSkills.includes('docker'));
+  });
+
+  await test('6.10 Deterministic JD extractor resets required mode at What You Will Do', () => {
+    const result = extractSkillsDeterministicallyFromJD('Required Skills:\nReact\nWhat You Will Do:\nDocker');
+    assert.ok(result.requiredSkills.includes('react'));
+    assert.ok(!result.requiredSkills.includes('docker'));
+  });
+
+  await test('6.11 Deterministic JD extractor uses general section as fallback when no requirement headings exist', () => {
+    const result = extractSkillsDeterministicallyFromJD('Build with React and TypeScript using Node.js');
+    assert.ok(result.requiredSkills.includes('react'));
+    assert.ok(result.requiredSkills.includes('typescript'));
+    assert.ok(result.requiredSkills.includes('node.js'));
+    assert.equal(result.preferredSkills.length, 0);
+  });
+
+  await test('6.12 Deterministic JD extractor preserves preferred skills separately from required skills', () => {
+    const result = extractSkillsDeterministicallyFromJD('Required Skills:\nPython\nPreferred Skills:\nGraphQL');
+    assert.ok(result.requiredSkills.includes('python'));
+    assert.ok(result.preferredSkills.includes('graphql'));
+    assert.ok(!result.requiredSkills.includes('graphql'));
   });
 
   // ============================================================================
