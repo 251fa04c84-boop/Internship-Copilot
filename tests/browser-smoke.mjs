@@ -5,6 +5,10 @@ const browser = await chromium.launch({ headless: true });
 
 try {
   const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
+  let demoAnalysisRequests = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/analyze/stream')) demoAnalysisRequests += 1;
+  });
   await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: /Build stronger applications/i }).waitFor();
 
@@ -51,16 +55,28 @@ try {
 
   // Candidate review changes must invalidate the displayed report's score and exports.
   await page.getByRole('heading', { name: 'Job Description Evidence Ledger' }).waitFor();
-  const typeScriptRow = page.locator('#step-3-results')
-    .getByText('TypeScript', { exact: true })
+  const scoreTab = page.getByRole('tab', { name: /Fit Score/ });
+  const baselineScoreLabel = await scoreTab.textContent();
+  const dockerRow = page.locator('#step-3-results')
+    .getByText('Docker', { exact: true })
     .first()
     .locator('xpath=../../..');
-  await typeScriptRow.getByRole('button', { name: 'Reject' }).click();
+  await dockerRow.getByRole('button', { name: 'Reject' }).click();
   await page.getByRole('status').getByText(/Requirement decisions changed/i).waitFor();
   if (!(await page.getByRole('button', { name: 'Export Verified Dossier as plain text file' }).isDisabled())) {
     throw new Error('TXT export must be disabled while candidate requirement decisions are pending recalculation.');
   }
-  await page.getByRole('button', { name: 'Recalculate using my reviews' }).waitFor();
+  const recalculateDemoButton = page.getByRole('button', { name: 'Recalculate sample score' });
+  await recalculateDemoButton.waitFor();
+  await recalculateDemoButton.click();
+  await page.getByRole('status').getByText(/Requirement decisions changed/i).waitFor({ state: 'detached' });
+  const recalculatedScoreLabel = await scoreTab.textContent();
+  if (recalculatedScoreLabel === baselineScoreLabel) {
+    throw new Error('Offline candidate review must update the displayed deterministic fit score.');
+  }
+  if (demoAnalysisRequests !== 0) {
+    throw new Error('Offline Judge Demo recalculation must not call the Gemini analysis endpoint.');
+  }
 
   await page.locator('#cv-textarea').fill('Updated candidate source text. This invalidates the previous evidence report.');
   await page.locator('#step-3-results').waitFor({ state: 'detached' });
@@ -111,7 +127,7 @@ try {
     throw new Error(`Expected 2 analysis attempts after cancellation and retry; received ${requestCount}.`);
   }
 
-  console.log('Browser smoke passed: responsive layout, navigation, candidate-review invalidation/export gating, cancellation, and retry.');
+  console.log('Browser smoke passed: responsive layout, navigation, offline candidate-review score recalculation/export gating, cancellation, and retry.');
 } finally {
   await browser.close();
 }
