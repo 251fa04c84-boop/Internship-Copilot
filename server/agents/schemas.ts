@@ -635,6 +635,7 @@ export function validateResumeBulletsRuntime(data: unknown): TailoredBulletDraft
     return clean;
   };
 
+  const seenIds = new Set<string>();
   return d.bullets.map((rawBullet, idx) => {
     if (!rawBullet || typeof rawBullet !== 'object' || Array.isArray(rawBullet)) {
       throw new Error(`Resume Writer bullet ${idx + 1} must be an object.`);
@@ -643,6 +644,10 @@ export function validateResumeBulletsRuntime(data: unknown): TailoredBulletDraft
     const id = bullet.id === undefined || bullet.id === null || bullet.id === ''
       ? `bullet_${idx + 1}`
       : readRequiredText(bullet.id, 'id', 128);
+    if (seenIds.has(id)) {
+      throw new Error(`Resume Writer bullet IDs must be unique (duplicate ID: ${id}).`);
+    }
+    seenIds.add(id);
     return {
       id,
       bulletText: readRequiredText(bullet.bulletText, 'text', 2000),
