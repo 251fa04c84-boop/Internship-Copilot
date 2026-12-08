@@ -111,7 +111,7 @@ try {
     throw new Error(`Expected 2 analysis attempts after cancellation and retry; received ${requestCount}.`);
   }
 
-  console.log('Browser smoke passed: 320/375/768/1280px layout, navigation, cancellation, and retry.');
+  console.log('Browser smoke passed: responsive layout, navigation, candidate-review invalidation/export gating, cancellation, and retry.');
 } finally {
   await browser.close();
 }
