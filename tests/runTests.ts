@@ -1810,6 +1810,15 @@ async function runAllTests() {
     assert.equal(loadTrackedApplications(storage).items.length, 0);
   });
 
+  await test('8.14 Tracker rejects parseable but non-ISO timestamp strings', () => {
+    const storage = new InMemoryStorage();
+    addTrackedApplication({ company: 'A', role: 'Intern', score: 50 }, storage);
+    const raw = JSON.parse(storage.getItem(TRACKER_STORAGE_KEY) || '[]');
+    raw[0].createdAt = '0';
+    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(raw));
+    assert.equal(loadTrackedApplications(storage).items.length, 0);
+  });
+
   await test('8.4 Tracker rejects oversized record IDs', () => {
     const storage = new InMemoryStorage();
     addTrackedApplication({ company: 'A', role: 'Intern', score: 50 }, storage);
