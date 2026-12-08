@@ -696,7 +696,7 @@ export function enforceDeterministicVerificationGate(
   jobContext: { companyName?: string; roleTitle?: string } = {}
 ): VerificationPassResult {
   const d = rawResult as Omit<VerificationPassResult, 'passNumber'>;
-  if (!d || !Array.isArray(d.bullets) || !d.communication) {
+  if (!d || typeof d !== 'object' || !Array.isArray(d.bullets)) {
     throw new Error(`Independent Verifier (Pass ${passNumber}) failed runtime schema validation.`);
   }
 
