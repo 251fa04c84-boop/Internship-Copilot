@@ -876,9 +876,10 @@ export function enforceDeterministicVerificationGate(
 
   const commStatus: 'VERIFIED' | 'REWRITTEN' = commAllVerified ? 'VERIFIED' : 'REWRITTEN';
 
+  const modelMarkedCommunicationRewritten = d.communication.status === 'REWRITTEN';
   const verifiedCommItemsCount =
-    (subjectAudit.verified && emailAudit.allVerified && commUnsupported.length === 0 ? 1 : 0) +
-    (linkedinAudit.allVerified && commUnsupported.length === 0 ? 1 : 0);
+    (!modelMarkedCommunicationRewritten && subjectAudit.verified && emailAudit.allVerified && commUnsupported.length === 0 ? 1 : 0) +
+    (!modelMarkedCommunicationRewritten && linkedinAudit.allVerified && commUnsupported.length === 0 ? 1 : 0);
   const rewrittenCommItemsCount = 2 - verifiedCommItemsCount;
 
   const totalClaimsChecked = processedBullets.length + 2;
