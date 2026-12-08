@@ -218,7 +218,7 @@ export function computeDeterministicFitScore(params: {
 
     const containsWholeTerm = (normLine: string, term: string): boolean => {
       if (!term) return false;
-      const escaped = term.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&');
+      const escaped = term.split('').map((character) => '.^$*+?()[]{}|\\'.includes(character) ? '\\' + character : character).join('');
       return new RegExp('(?<![a-z0-9])' + escaped + '(?![a-z0-9])', 'i').test(normLine);
     };
 
