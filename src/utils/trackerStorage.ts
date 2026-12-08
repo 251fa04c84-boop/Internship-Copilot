@@ -36,7 +36,12 @@ const MAX_TRACKER_COMPANY_LENGTH = 160;
 const MAX_TRACKER_ROLE_LENGTH = 160;
 
 function isValidTimestamp(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 40 && Number.isFinite(Date.parse(value));
+  return (
+    typeof value === 'string' &&
+    value.length <= 40 &&
+    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/.test(value) &&
+    Number.isFinite(Date.parse(value))
+  );
 }
 
 function isValidTrackedItem(item: unknown): item is TrackedApplication {
