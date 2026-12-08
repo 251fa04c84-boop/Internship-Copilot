@@ -613,7 +613,7 @@ export function createApp(options: AppConfigOptions = {}) {
       return;
     }
 
-    const { cvText, jobDescriptionText, tone } = req.body || {};
+    const { cvText, jobDescriptionText, tone, requirementDecisions } = req.body || {};
     const validation = validateAnalysisInputs(
       typeof cvText === 'string' ? cvText : '',
       typeof jobDescriptionText === 'string' ? jobDescriptionText : ''
@@ -657,6 +657,7 @@ export function createApp(options: AppConfigOptions = {}) {
         jobDescriptionText: jobDescriptionText.trim(),
         generator,
         tone: normalizeCommunicationTone(tone),
+        requirementDecisions: requirementDecisions && typeof requirementDecisions === 'object' && !Array.isArray(requirementDecisions) ? requirementDecisions : {},
         abortSignal: abortController.signal,
       });
       if (!res.writableEnded) {
