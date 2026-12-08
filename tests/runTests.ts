@@ -2225,6 +2225,49 @@ async function runAllTests() {
     assert.ok(firstClaim.finalAcceptedText);
   });
 
+  await test('5.1a Independent Verifier rejects malformed bullet containers and field types with controlled errors', () => {
+    const validInput = () => ({
+      bullets: [{
+        id: 'v1',
+        originalBulletText: 'Built a full-stack maintenance ticketing web app serving 650+ hostel residents across 3 campus blocks.',
+        finalBulletText: 'Built a full-stack maintenance ticketing web app serving 650+ hostel residents across 3 campus blocks.',
+        targetRequirement: 'Full-stack project',
+        status: 'VERIFIED',
+        supportingCvLines: ['Built a full-stack maintenance ticketing web app serving 650+ hostel residents across 3 campus blocks.'],
+        unsupportedClaimsFound: [],
+      }],
+      communication: {
+        emailSubject: 'Application: Software Engineering Intern',
+        originalEmailBody: 'Dear Hiring Team.',
+        finalEmailBody: 'Dear Hiring Team.',
+        originalLinkedinMessage: 'Hello Hiring Team.',
+        finalLinkedinMessage: 'Hello Hiring Team.',
+        status: 'VERIFIED',
+        supportingCvLines: [],
+        unsupportedClaimsRemoved: [],
+      },
+    });
+    const reject = (mutate: (input: any) => void, expected: RegExp) => {
+      const input = validInput();
+      mutate(input);
+      assert.throws(() => enforceDeterministicVerificationGate(input, SAMPLE_CV_TEXT, 1), expected);
+    };
+
+    reject((input) => { input.bullets[0] = null; }, /bullet 1 must be an object/);
+    reject((input) => { input.bullets[0] = []; }, /bullet 1 must be an object/);
+    reject((input) => { input.bullets[0] = 'not-an-object'; }, /bullet 1 must be an object/);
+    reject((input) => { input.bullets[0].finalBulletText = { text: 'fake' }; }, /finalBulletText.*must be text/);
+    reject((input) => { input.bullets[0].originalBulletText = 42; }, /originalBulletText.*must be text/);
+    reject((input) => { input.bullets[0].supportingCvLines = 'not-an-array'; }, /supportingCvLines must contain only text lines/);
+    reject((input) => { input.bullets[0].supportingCvLines = [{ line: 'fake' }]; }, /supportingCvLines must contain only text lines/);
+    reject((input) => { input.bullets[0].supportingCvLines = ['x'.repeat(4001)]; }, /supportingCvLines must contain only text lines/);
+    reject((input) => { input.bullets[0].unsupportedClaimsFound = [false]; }, /unsupportedClaimsFound must contain only text/);
+    reject((input) => { input.communication = null; }, /communication must be an object/);
+    reject((input) => { input.communication.finalEmailBody = { body: 'fake' }; }, /finalEmailBody.*must be text/);
+    reject((input) => { input.communication.supportingCvLines = [7]; }, /communication supportingCvLines must contain only text lines/);
+    reject((input) => { input.communication.unsupportedClaimsRemoved = 'not-an-array'; }, /communication unsupportedClaimsRemoved must contain only text/);
+  });
+
   await test('5.2 Pass 2 catches all 8 adversarial Critic injections (Kubernetes, 14->40, 9->95%, Stripe, research paper, leadership, project metric 650->6500, and unsupported company Razorpay in email subject)', async () => {
     const rawPass2Input = {
       bullets: [
