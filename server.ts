@@ -424,7 +424,10 @@ export function createApp(options: AppConfigOptions = {}) {
   const RATE_WINDOW_MS = options.rateWindowMs ?? 5 * 60 * 1000;
   const MAX_REQUESTS_PER_WINDOW = options.maxRequestsPerWindow ?? 30;
   // Hard cap prevents unique-IP churn from growing the process-local limiter without bound.
-  const MAX_TRACKED_CLIENTS = Math.max(1, Math.floor(options.maxTrackedClients ?? 10_000));
+  const requestedMaxTrackedClients = options.maxTrackedClients ?? 10_000;
+  const MAX_TRACKED_CLIENTS = Number.isFinite(requestedMaxTrackedClients)
+    ? Math.max(1, Math.floor(requestedMaxTrackedClients))
+    : 10_000;
   const REQUEST_TIMEOUT_MS = options.requestTimeoutMs ?? 90_000;
 
   function getSafeClientIp(req: Request): string {
@@ -451,7 +454,11 @@ export function createApp(options: AppConfigOptions = {}) {
           if (now > value.resetAt) rateLimitMap.delete(key);
         }
         if (rateLimitMap.size >= MAX_TRACKED_CLIENTS) {
-          return { allowed: false, retryAfterSec: Math.max(1, Math.ceil(RATE_WINDOW_MS / 1000)) };
+          const earliestResetAt = Math.min(...Array.from(rateLimitMap.values(), (entry) => entry.resetAt));
+          return {
+            allowed: false,
+            retryAfterSec: Math.max(1, Math.ceil((earliestResetAt - now) / 1000)),
+          };
         }
       }
       rateLimitMap.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
