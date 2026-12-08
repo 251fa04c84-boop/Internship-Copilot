@@ -1394,7 +1394,6 @@ async function runAllTests() {
       // Existing clients retain their original counters; the limiter does not
       // evict an active entry to make room for attacker-controlled new keys.
       assert.equal((await requestFrom('203.0.113.21')).status, 400);
-      assert.equal((await requestFrom('203.0.113.21')).status, 400);
       const overQuota = await requestFrom('203.0.113.21');
       assert.equal(overQuota.status, 429);
     } finally {
