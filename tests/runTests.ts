@@ -23,11 +23,13 @@ import {
 import {
   type StorageLike,
   TRACKER_STORAGE_KEY,
+  MAX_TRACKED_APPLICATIONS,
   addTrackedApplication,
   deleteTrackedApplication,
   filterTrackedApplications,
   loadTrackedApplications,
   resetCorruptedTrackerStorage,
+  saveTrackedApplications,
   updateTrackedApplicationStatus,
 } from '../src/utils/trackerStorage.ts';
 import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, isRequirementEligibleForScoring, reconcileBulletTargetsToApprovedRequirements, reconcileImprovementRecommendationsToApprovedGaps, requirementDecisionKey, reviewJobRequirement, sanitizeRequirementDecisions } from '../src/utils/jobRequirementLedger.ts';
@@ -1785,6 +1787,115 @@ async function runAllTests() {
     assert.equal(corruptedLoad.corrupted, true);
     resetCorruptedTrackerStorage(storage);
     assert.equal(loadTrackedApplications(storage).corrupted, false);
+  });
+
+  await test('8.2 Tracker rejects invalid createdAt timestamps and rewrites storage', () => {
+    const storage = new InMemoryStorage();
+    addTrackedApplication({ company: 'A', role: 'Intern', score: 50 }, storage);
+    const raw = JSON.parse(storage.getItem(TRACKER_STORAGE_KEY) || '[]');
+    raw[0].createdAt = 'not-a-date';
+    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(raw));
+    const result = loadTrackedApplications(storage);
+    assert.equal(result.items.length, 0);
+    assert.equal(result.corrupted, true);
+    assert.equal(storage.getItem(TRACKER_STORAGE_KEY), '[]');
+  });
+
+  await test('8.3 Tracker rejects invalid updatedAt timestamps', () => {
+    const storage = new InMemoryStorage();
+    addTrackedApplication({ company: 'A', role: 'Intern', score: 50 }, storage);
+    const raw = JSON.parse(storage.getItem(TRACKER_STORAGE_KEY) || '[]');
+    raw[0].updatedAt = 'yesterday-ish';
+    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(raw));
+    assert.equal(loadTrackedApplications(storage).items.length, 0);
+  });
+
+  await test('8.4 Tracker rejects oversized record IDs', () => {
+    const storage = new InMemoryStorage();
+    addTrackedApplication({ company: 'A', role: 'Intern', score: 50 }, storage);
+    const raw = JSON.parse(storage.getItem(TRACKER_STORAGE_KEY) || '[]');
+    raw[0].id = 'x'.repeat(129);
+    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(raw));
+    assert.equal(loadTrackedApplications(storage).items.length, 0);
+  });
+
+  await test('8.5 Tracker rejects oversized company metadata', () => {
+    const storage = new InMemoryStorage();
+    addTrackedApplication({ company: 'A', role: 'Intern', score: 50 }, storage);
+    const raw = JSON.parse(storage.getItem(TRACKER_STORAGE_KEY) || '[]');
+    raw[0].company = 'C'.repeat(161);
+    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(raw));
+    assert.equal(loadTrackedApplications(storage).items.length, 0);
+  });
+
+  await test('8.6 Tracker rejects oversized role metadata', () => {
+    const storage = new InMemoryStorage();
+    addTrackedApplication({ company: 'A', role: 'Intern', score: 50 }, storage);
+    const raw = JSON.parse(storage.getItem(TRACKER_STORAGE_KEY) || '[]');
+    raw[0].role = 'R'.repeat(161);
+    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(raw));
+    assert.equal(loadTrackedApplications(storage).items.length, 0);
+  });
+
+  await test('8.7 Tracker rejects unknown application statuses', () => {
+    const storage = new InMemoryStorage();
+    addTrackedApplication({ company: 'A', role: 'Intern', score: 50 }, storage);
+    const raw = JSON.parse(storage.getItem(TRACKER_STORAGE_KEY) || '[]');
+    raw[0].status = 'HiredImmediately';
+    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(raw));
+    assert.equal(loadTrackedApplications(storage).items.length, 0);
+  });
+
+  await test('8.8 Tracker rejects non-finite scores serialized as null', () => {
+    const storage = new InMemoryStorage();
+    addTrackedApplication({ company: 'A', role: 'Intern', score: 50 }, storage);
+    const raw = JSON.parse(storage.getItem(TRACKER_STORAGE_KEY) || '[]');
+    raw[0].score = null;
+    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(raw));
+    assert.equal(loadTrackedApplications(storage).items.length, 0);
+  });
+
+  await test('8.9 Tracker removes duplicate IDs instead of loading duplicate applications', () => {
+    const storage = new InMemoryStorage();
+    addTrackedApplication({ company: 'A', role: 'Intern', score: 50 }, storage);
+    const raw = JSON.parse(storage.getItem(TRACKER_STORAGE_KEY) || '[]');
+    raw.push({ ...raw[0], company: 'Duplicate Company' });
+    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(raw));
+    const result = loadTrackedApplications(storage);
+    assert.equal(result.items.length, 1);
+    assert.equal(result.corrupted, true);
+  });
+
+  await test('8.10 Tracker caps persisted application count and reports discarded excess records', () => {
+    const storage = new InMemoryStorage();
+    const now = new Date().toISOString();
+    const many = Array.from({ length: MAX_TRACKED_APPLICATIONS + 25 }, (_, index) => ({
+      id: \`app_\${index}\`,
+      company: \`Company \${index}\`,
+      role: 'Intern',
+      score: 50,
+      status: 'Saved',
+      createdAt: now,
+      updatedAt: now,
+    }));
+    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(many));
+    const result = loadTrackedApplications(storage);
+    assert.equal(result.items.length, MAX_TRACKED_APPLICATIONS);
+    assert.equal(result.corrupted, true);
+    assert.equal(JSON.parse(storage.getItem(TRACKER_STORAGE_KEY) || '[]').length, MAX_TRACKED_APPLICATIONS);
+  });
+
+  await test('8.11 Tracker add sanitizes oversized metadata and non-finite scores', () => {
+    const storage = new InMemoryStorage();
+    const result = addTrackedApplication({
+      company: 'C'.repeat(200),
+      role: 'R'.repeat(200),
+      score: Number.NaN,
+    }, storage);
+    assert.equal(result[0].company.length, 160);
+    assert.equal(result[0].role.length, 160);
+    assert.equal(result[0].score, 0);
+    assert.equal(loadTrackedApplications(storage).items.length, 1);
   });
 
   // ============================================================================
