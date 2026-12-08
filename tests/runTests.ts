@@ -1870,8 +1870,8 @@ async function runAllTests() {
     const storage = new InMemoryStorage();
     const now = new Date().toISOString();
     const many = Array.from({ length: MAX_TRACKED_APPLICATIONS + 25 }, (_, index) => ({
-      id: \`app_\${index}\`,
-      company: \`Company \${index}\`,
+      id: 'app_' + index,
+      company: 'Company ' + index,
       role: 'Intern',
       score: 50,
       status: 'Saved',
