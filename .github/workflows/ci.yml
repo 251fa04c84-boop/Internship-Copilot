@@ -17,7 +17,9 @@ on:
       - "hardening/**"
 
 concurrency:
-  group: internpilot-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # Keep push and pull_request runs independent; both events fire for a PR branch push.
+  # Sharing one group lets the second event cancel the first before validation completes.
+  group: internpilot-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
