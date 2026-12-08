@@ -616,18 +616,40 @@ export function validateFitScoreRuntime(
 }
 
 export function validateResumeBulletsRuntime(data: unknown): TailoredBulletDraft[] {
-  const d = data as { bullets?: TailoredBulletDraft[] };
+  const d = data as { bullets?: unknown[] } | null;
   if (!d || !Array.isArray(d.bullets) || d.bullets.length < 4 || d.bullets.length > 6) {
     throw new Error(
       `Resume Writer must generate between 4 and 6 bullets (received ${d && Array.isArray(d.bullets) ? d.bullets.length : 0}).`
     );
   }
-  return d.bullets.map((b, idx) => ({
-    id: b.id || `bullet_${idx + 1}`,
-    bulletText: String(b.bulletText || '').trim(),
-    targetRequirement: String(b.targetRequirement || '').trim(),
-    claimedEvidenceLine: String(b.claimedEvidenceLine || '').trim(),
-  }));
+
+  const readRequiredText = (value: unknown, field: string, maxLength: number): string => {
+    if (typeof value !== 'string') {
+      throw new Error(`Resume Writer bullet ${field} must be a string.`);
+    }
+    const clean = value.trim();
+    if (!clean) throw new Error(`Resume Writer bullet ${field} must not be empty.`);
+    if (clean.length > maxLength) {
+      throw new Error(`Resume Writer bullet ${field} exceeds the ${maxLength}-character limit.`);
+    }
+    return clean;
+  };
+
+  return d.bullets.map((rawBullet, idx) => {
+    if (!rawBullet || typeof rawBullet !== 'object' || Array.isArray(rawBullet)) {
+      throw new Error(`Resume Writer bullet ${idx + 1} must be an object.`);
+    }
+    const bullet = rawBullet as Record<string, unknown>;
+    const id = bullet.id === undefined || bullet.id === null || bullet.id === ''
+      ? `bullet_${idx + 1}`
+      : readRequiredText(bullet.id, 'id', 128);
+    return {
+      id,
+      bulletText: readRequiredText(bullet.bulletText, 'text', 2000),
+      targetRequirement: readRequiredText(bullet.targetRequirement, 'target requirement', 240),
+      claimedEvidenceLine: readRequiredText(bullet.claimedEvidenceLine, 'claimed evidence line', 4000),
+    };
+  });
 }
 
 export function validateCommunicationRuntime(data: unknown): CommunicationDraft {
