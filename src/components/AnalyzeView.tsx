@@ -48,6 +48,7 @@ interface AnalyzeViewProps {
   onRunAnalysis: (decisions?: Record<string, RequirementReviewStatus>) => void;
   onCancelAnalysis: () => void;
   onLoadJudgeDemoProof?: () => void;
+  onRecalculateJudgeDemo: (decisions: Record<string, RequirementReviewStatus>) => void;
   onSaveToTracker: (company: string, role: string, score: number) => void;
   savedSuccessMessage: string | null;
 }
@@ -140,6 +141,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   onRunAnalysis,
   onCancelAnalysis,
   onLoadJudgeDemoProof,
+  onRecalculateJudgeDemo,
   onSaveToTracker,
   savedSuccessMessage,
 }) => {
@@ -915,8 +917,8 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                 </div>
               )}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 pt-4">
-                <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Only accepted, source-verified skills affect the required/preferred skill components. Inferred-category items cannot be accepted. Project/experience and education components remain separately scored. Recalculating reruns the analysis pipeline.</p>
-                <button type="button" disabled={isRunning || report.jobRequirementLedger.requirements.length === 0} onClick={() => onRunAnalysis(requirementReviews)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50">Recalculate using my reviews</button>
+                <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Only accepted, source-verified skills affect the required/preferred skill components. Inferred-category items cannot be accepted. Project/experience and education components remain separately scored. {report.isDeterministicDemo ? 'The synthetic Judge Demo recalculates its score locally with the same deterministic scoring function; other agent outputs remain the prepared sample.' : 'Recalculating reruns the full analysis pipeline.'}</p>
+                <button type="button" disabled={isRunning || report.jobRequirementLedger.requirements.length === 0} onClick={() => report.isDeterministicDemo ? onRecalculateJudgeDemo(requirementReviews) : onRunAnalysis(requirementReviews)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50">{report.isDeterministicDemo ? 'Recalculate sample score' : 'Recalculate using my reviews'}</button>
               </div>
             </div>
           )}
