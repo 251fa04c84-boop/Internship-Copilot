@@ -151,7 +151,8 @@ async function withBoundedRetry<T>(
 
 export function createGeminiStructuredGenerator(
   apiKey?: string,
-  modelOverride?: string
+  modelOverride?: string,
+  fetchImpl?: typeof fetch
 ): StructuredLLMGenerator {
   const resolvedKey = (apiKey ?? process.env.GEMINI_API_KEY ?? '').trim();
   if (!resolvedKey || resolvedKey === 'MY_GEMINI_API_KEY') {
@@ -166,6 +167,7 @@ export function createGeminiStructuredGenerator(
       headers: {
         'User-Agent': 'aistudio-build',
       },
+      ...(fetchImpl ? { fetch: fetchImpl } : {}),
     },
   });
 
