@@ -18,6 +18,7 @@ const __dirname = path.dirname(__filename);
 export interface AppConfigOptions {
   maxRequestsPerWindow?: number;
   rateWindowMs?: number;
+  maxTrackedClients?: number;
   requestTimeoutMs?: number;
   trustedOrigins?: string[];
   productionMode?: boolean;
@@ -422,6 +423,8 @@ export function createApp(options: AppConfigOptions = {}) {
   const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
   const RATE_WINDOW_MS = options.rateWindowMs ?? 5 * 60 * 1000;
   const MAX_REQUESTS_PER_WINDOW = options.maxRequestsPerWindow ?? 30;
+  // Hard cap prevents unique-IP churn from growing the process-local limiter without bound.
+  const MAX_TRACKED_CLIENTS = Math.max(1, Math.floor(options.maxTrackedClients ?? 10_000));
   const REQUEST_TIMEOUT_MS = options.requestTimeoutMs ?? 90_000;
 
   function getSafeClientIp(req: Request): string {
@@ -441,6 +444,16 @@ export function createApp(options: AppConfigOptions = {}) {
     }
     const record = rateLimitMap.get(ip);
     if (!record || now > record.resetAt) {
+      if (!record && rateLimitMap.size >= MAX_TRACKED_CLIENTS) {
+        // Sweep expired entries before refusing a new key. Never evict an active
+        // client's counter: that would let IP churn reset another client's quota.
+        for (const [key, value] of rateLimitMap.entries()) {
+          if (now > value.resetAt) rateLimitMap.delete(key);
+        }
+        if (rateLimitMap.size >= MAX_TRACKED_CLIENTS) {
+          return { allowed: false, retryAfterSec: Math.max(1, Math.ceil(RATE_WINDOW_MS / 1000)) };
+        }
+      }
       rateLimitMap.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
       return { allowed: true };
     }
