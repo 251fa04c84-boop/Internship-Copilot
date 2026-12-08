@@ -40,6 +40,7 @@ import {
   validateCriticRuntime,
   validateImprovementsRuntime,
   validateResumeBulletsRuntime,
+  validateCVExtractionRuntime,
 } from '../server/agents/schemas.ts';
 import {
   type StructuredLLMGenerator,
@@ -3556,6 +3557,78 @@ async function runAllTests() {
         result.totalClaimsChecked
       );
     }
+  });
+
+  await test('10.13a CV Extractor rejects null skill entries with a controlled error', () => {
+    const data = { skills: [null], education: [] };
+    assert.throws(() => validateCVExtractionRuntime(data), /skill 1 must be an object/);
+  });
+
+  await test('10.13b CV Extractor rejects array-shaped skill entries', () => {
+    const data = { skills: [['React', 'Frontend']], education: [] };
+    assert.throws(() => validateCVExtractionRuntime(data), /skill 1 must be an object/);
+  });
+
+  await test('10.13c CV Extractor rejects non-string skill names', () => {
+    const data = { skills: [{ skill: 42, category: 'Frontend', evidenceLine: '' }], education: [] };
+    assert.throws(() => validateCVExtractionRuntime(data), /skill 1 name must be a string/);
+  });
+
+  await test('10.13d CV Extractor rejects blank skill names', () => {
+    const data = { skills: [{ skill: '  ', category: 'Frontend', evidenceLine: '' }], education: [] };
+    assert.throws(() => validateCVExtractionRuntime(data), /skill 1 name must not be empty/);
+  });
+
+  await test('10.13e CV Extractor bounds skill names and evidence lines', () => {
+    const longName = 'R'.repeat(161);
+    const data = { skills: [{ skill: longName, category: 'Frontend', evidenceLine: '' }], education: [] };
+    assert.throws(() => validateCVExtractionRuntime(data), /skill 1 name exceeds the 160-character limit/);
+    const longEvidence = 'x'.repeat(4001);
+    assert.throws(
+      () => validateCVExtractionRuntime({ skills: [{ skill: 'React', category: 'Frontend', evidenceLine: longEvidence }], education: [] }),
+      /skill 1 evidence line exceeds the 4000-character limit/
+    );
+  });
+
+  await test('10.13f CV Extractor rejects malformed education entries', () => {
+    assert.throws(() => validateCVExtractionRuntime({ skills: [], education: [null] }), /education entry 1 must be an object/);
+  });
+
+  await test('10.13g CV Extractor bounds project collections', () => {
+    const projects = Array.from({ length: 51 }, () => ({
+      name: 'Project', technologies: [], summary: '', metricsOrOutcomes: [], evidenceLines: [],
+    }));
+    assert.throws(() => validateCVExtractionRuntime({ skills: [], education: [], projects }), /projects exceeds the 50-item limit/);
+  });
+
+  await test('10.13h CV Extractor validates nested project technology arrays', () => {
+    const data = {
+      skills: [], education: [],
+      projects: [{ name: 'Project', technologies: ['React', 7], summary: '', metricsOrOutcomes: [], evidenceLines: [] }],
+    };
+    assert.throws(() => validateCVExtractionRuntime(data), /project 1 technologies item 2 must be a string/);
+  });
+
+  await test('10.13i CV Extractor bounds evidence-line arrays', () => {
+    const evidenceLines = Array.from({ length: 31 }, () => 'Evidence');
+    const data = {
+      skills: [], education: [],
+      projects: [{ name: 'Project', technologies: [], summary: '', metricsOrOutcomes: [], evidenceLines }],
+    };
+    assert.throws(() => validateCVExtractionRuntime(data), /project 1 evidence lines exceeds the 30-item limit/);
+  });
+
+  await test('10.13j CV Extractor preserves deterministic skill evidence tiers', () => {
+    const cv = 'PROJECTS\\nBuilt a React dashboard for users.';
+    const result = validateCVExtractionRuntime({
+      candidateName: ' Candidate ',
+      skills: [{ skill: 'React', category: 'Frontend', evidenceLine: 'Built a React dashboard for users.' }],
+      education: [],
+    }, cv);
+    assert.equal(result.candidateName, 'Candidate');
+    assert.equal(result.skills[0].skill, 'React');
+    assert.equal(result.skills[0].evidenceTier, classifySkillEvidenceTier('React', cv).tier);
+    assert.deepEqual(result.projects, []);
   });
 
   await test('11.1 [Phase 3 — Origin Path/Query/Fragment/Credentials] Rejects Origin values containing paths, query strings, fragments, or user credentials', async () => {
