@@ -3414,6 +3414,33 @@ async function runAllTests() {
     );
   });
 
+  await test('10.12b Verifier claim counters agree when the model marks communication as rewritten', () => {
+    const cv = ['PROJECTS', '1. Alpha Dashboard', '- Built a React dashboard for 100 users.'].join('\\n');
+    const result = enforceDeterministicVerificationGate(
+      {
+        bullets: [],
+        communication: {
+          emailSubject: 'Application: Software Engineering Intern',
+          originalEmailBody: 'I built a React dashboard for 100 users.',
+          finalEmailBody: 'I built a React dashboard for 100 users.',
+          originalLinkedinMessage: 'Hello.',
+          finalLinkedinMessage: 'Hello.',
+          status: 'REWRITTEN',
+          supportingCvLines: [],
+          unsupportedClaimsRemoved: [],
+          verificationNote: '',
+        },
+      },
+      cv,
+      1,
+      { companyName: 'Example', roleTitle: 'Software Engineering Intern' }
+    );
+    assert.equal(result.communication.status, 'REWRITTEN');
+    assert.equal(result.verifiedClaimsCount, 0);
+    assert.equal(result.rewrittenOrRemovedCount, 2);
+    assert.equal(result.totalClaimsChecked, 2);
+  });
+
   await test('11.1 [Phase 3 — Origin Path/Query/Fragment/Credentials] Rejects Origin values containing paths, query strings, fragments, or user credentials', async () => {
     const app = createApp({
       productionMode: true,
