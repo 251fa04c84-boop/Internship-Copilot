@@ -1348,6 +1348,62 @@ async function runAllTests() {
     assert.equal(singleScore.overallScore, duplicatedRequirementsScore.overallScore);
   });
 
+  await test('6.2a Fit Scorer requires whole-token matches for short and overlapping technology names', () => {
+    const cv = [
+      'EDUCATION',
+      '- Bachelor of Technology in Computer Science',
+      'TECHNICAL SKILLS',
+      '- React, JavaScript, Django, ongoing development',
+    ].join('\n');
+    const score = computeDeterministicFitScore({
+      originalCvText: cv,
+      jobDescriptionText: 'Required Skills:\nGo',
+      jobAnalysis: {
+        companyName: 'Synthetic', roleTitle: 'Engineer',
+        requiredSkills: ['Go'], preferredSkills: [],
+        educationRequirements: [], experienceRequirements: [], responsibilities: [], keywords: [],
+      },
+    });
+    assert.equal(score.missingSkills.some((item) => item.skill === 'Go'), true,
+      'The letters “go” inside “ongoing” must not count as the Go language');
+    assert.equal(score.partiallyMatchedSkills.some((item) => item.skill === 'Go'), false);
+
+    const shortSkillScore = computeDeterministicFitScore({
+      originalCvText: cv,
+      jobDescriptionText: 'Required Skills:\nR',
+      jobAnalysis: {
+        companyName: 'Synthetic', roleTitle: 'Engineer',
+        requiredSkills: ['R'], preferredSkills: [],
+        educationRequirements: [], experienceRequirements: [], responsibilities: [], keywords: [],
+      },
+    });
+    assert.equal(shortSkillScore.missingSkills.some((item) => item.skill === 'R'), true,
+      'The letter “R” inside “React” must not count as the R language');
+  });
+
+  await test('6.2b Fit Scorer still recognizes exact short and punctuation-bearing skill tokens', () => {
+    const cv = [
+      'EDUCATION',
+      '- Bachelor of Technology in Computer Science',
+      'TECHNICAL SKILLS',
+      '- Go, R, C++, C#, .NET',
+    ].join('\n');
+    for (const skill of ['Go', 'R', 'C++', 'C#', '.NET']) {
+      const score = computeDeterministicFitScore({
+        originalCvText: cv,
+        jobDescriptionText: 'Required Skills:\n' + skill,
+        jobAnalysis: {
+          companyName: 'Synthetic', roleTitle: 'Engineer',
+          requiredSkills: [skill], preferredSkills: [],
+          educationRequirements: [], experienceRequirements: [], responsibilities: [], keywords: [],
+        },
+      });
+      assert.equal(score.partiallyMatchedSkills.some((item) => item.skill === skill), true,
+        'Exact skills-list entry “' + skill + '” should receive skills-list-only partial credit');
+      assert.equal(score.missingSkills.some((item) => item.skill === skill), false);
+    }
+  });
+
   await test('6.3 Deterministic JD extractor returns empty lists for blank descriptions', () => {
     assert.deepEqual(extractSkillsDeterministicallyFromJD('  \n  '), { requiredSkills: [], preferredSkills: [] });
   });
