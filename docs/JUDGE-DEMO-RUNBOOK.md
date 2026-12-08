@@ -10,7 +10,7 @@ Show one verifiable workflow, not a long feature tour:
 
 The differentiator is the evidence chain and the candidate's control over scoring inputs. Do not position InternPilot as a guaranteed ATS pass, a perfect fact checker, or a live job-discovery platform.
 
-**Demo fixture note:** The fictional Judge Demo preloads simulated candidate decisions for explicit, source-verified JD requirements so its displayed rubric score is consistent with the ledger. Unverified or inferred proposals remain pending. This is a prepared sample scenario, not a real candidate's recorded choices; live analyses start with requirements pending until the candidate reviews them. Change a sample decision and recalculate to show how the score inputs respond.
+**Demo fixture note:** The fictional Judge Demo preloads simulated candidate decisions for explicit, source-verified JD requirements so its displayed rubric score is consistent with the ledger. Unverified or inferred proposals remain pending. This is a prepared sample scenario, not a real candidate's recorded choices; live analyses start with requirements pending until the candidate reviews them. The deterministic Judge Demo loads without Gemini, but its Recalculate button currently submits the full analysis request to the server and requires a working, approved Gemini configuration. Do not use that button during an offline fallback demo. Demonstrate candidate decision changes and score recalculation only in an approved live-analysis session; otherwise explain the scoring gate and use the deterministic pipeline tests as engineering evidence, not as a live UI recalculation.
 
 ## Before the session
 
