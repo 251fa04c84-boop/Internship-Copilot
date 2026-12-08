@@ -2226,7 +2226,7 @@ async function runAllTests() {
   });
 
   await test('5.1a Independent Verifier rejects malformed bullet containers and field types with controlled errors', () => {
-    const validInput = () => ({
+    const validInput = (): any => ({
       bullets: [{
         id: 'v1',
         originalBulletText: 'Built a full-stack maintenance ticketing web app serving 650+ hostel residents across 3 campus blocks.',
