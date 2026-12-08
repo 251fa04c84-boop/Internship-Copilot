@@ -863,6 +863,70 @@ async function runAllTests() {
     assert.equal(ledger.requirements[1].category, 'PREFERRED');
   });
 
+  await test('0.7 JD ledger recognizes Minimum Qualifications as REQUIRED', () => {
+    const ledger = buildJobRequirementLedger('Minimum Qualifications:\nReact', ['React'], []);
+    assert.equal(ledger.requirements[0].category, 'REQUIRED');
+  });
+
+  await test('0.8 JD ledger recognizes Basic Qualifications as REQUIRED', () => {
+    const ledger = buildJobRequirementLedger('Basic Qualifications:\nPython', ['Python'], []);
+    assert.equal(ledger.requirements[0].category, 'REQUIRED');
+  });
+
+  await test('0.9 JD ledger recognizes What You Will Bring as REQUIRED', () => {
+    const ledger = buildJobRequirementLedger("What you'll bring:\nTypeScript", ['TypeScript'], []);
+    assert.equal(ledger.requirements[0].category, 'REQUIRED');
+  });
+
+  await test('0.10 JD ledger recognizes What We Are Looking For as REQUIRED', () => {
+    const ledger = buildJobRequirementLedger("What we're looking for:\nReact", ['React'], []);
+    assert.equal(ledger.requirements[0].category, 'REQUIRED');
+  });
+
+  await test('0.11 Inline Required Skills headings classify their listed skills as REQUIRED', () => {
+    const ledger = buildJobRequirementLedger('Required Skills: React, TypeScript', ['React'], []);
+    assert.equal(ledger.requirements[0].category, 'REQUIRED');
+    assert.equal(ledger.requirements[0].sourceExcerpt, 'Required Skills: React, TypeScript');
+  });
+
+  await test('0.12 Inline Preferred Experience headings classify their listed skills as PREFERRED', () => {
+    const ledger = buildJobRequirementLedger('Preferred Experience: Docker and Kubernetes', [], ['Docker']);
+    assert.equal(ledger.requirements[0].category, 'PREFERRED');
+  });
+
+  await test('0.13 Bonus Points headings classify listed technologies as PREFERRED', () => {
+    const ledger = buildJobRequirementLedger('Bonus Points: GraphQL', [], ['GraphQL']);
+    assert.equal(ledger.requirements[0].category, 'PREFERRED');
+  });
+
+  await test('0.14 Inline Responsibilities lead-ins reset the previous REQUIRED section', () => {
+    const jd = 'Required Skills:\nReact\nResponsibilities: build services with Node.js';
+    const ledger = buildJobRequirementLedger(jd, ['React'], ['Node.js']);
+    assert.equal(ledger.requirements.find((item) => item.text === 'React')?.category, 'REQUIRED');
+    assert.equal(ledger.requirements.find((item) => item.text === 'Node.js')?.category, 'INFERRED');
+  });
+
+  await test('0.15 Markdown headings and bullet-listed skills preserve the section category', () => {
+    const jd = '## Minimum Qualifications\n- React\n### Nice to Have\n- Docker';
+    const ledger = buildJobRequirementLedger(jd, ['React'], ['Docker']);
+    assert.equal(ledger.requirements.find((item) => item.text === 'React')?.category, 'REQUIRED');
+    assert.equal(ledger.requirements.find((item) => item.text === 'Docker')?.category, 'PREFERRED');
+  });
+
+  await test('0.16 CRLF job descriptions preserve exact source offsets and neutral-section boundaries', () => {
+    const jd = 'Minimum Qualifications:\r\n- React\r\nResponsibilities:\r\n- Docker';
+    const ledger = buildJobRequirementLedger(jd, ['React'], ['Docker']);
+    const react = ledger.requirements.find((item) => item.text === 'React');
+    const docker = ledger.requirements.find((item) => item.text === 'Docker');
+    assert.equal(react?.category, 'REQUIRED');
+    assert.equal(react?.sourceLine, 2);
+    assert.equal(react?.sourceStart, jd.indexOf('- React'));
+    assert.equal(jd.slice(react!.sourceStart!, react!.sourceEnd!), '- React');
+    assert.equal(docker?.category, 'INFERRED');
+    assert.equal(docker?.sourceLine, 4);
+    assert.equal(docker?.sourceStart, jd.indexOf('- Docker'));
+  });
+
   // ============================================================================
   // GROUP 1: SAMPLE DATA & INPUT VALIDATION
   // ============================================================================
