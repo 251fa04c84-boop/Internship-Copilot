@@ -31,7 +31,6 @@ import {
 } from '../src/utils/trackerStorage.ts';
 import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, isRequirementEligibleForScoring, reconcileBulletTargetsToApprovedRequirements, reconcileImprovementRecommendationsToApprovedGaps, requirementDecisionKey, reviewJobRequirement, sanitizeRequirementDecisions } from '../src/utils/jobRequirementLedger.ts';
 import {
-  computeDeterministicFitScore,
   enforceDeterministicVerificationGate,
   parseAndValidateJson,
   validateFitScoreRuntime,
@@ -55,11 +54,13 @@ import {
   resolveTrustProxyHops,
   sanitizeErrorMessage,
 } from '../server.ts';
+import { computeDeterministicFitScore } from '../src/utils/fitScoring.ts';
 import { formatReportAsTxt } from '../src/utils/exportTxt.ts';
 import { buildVerifiedDocxDossierModel, generateReportDocxBuffer } from '../src/utils/exportDocx.ts';
 import { evaluateExtractedPdfPages } from '../src/utils/pdfParser.ts';
 import {
   buildDeterministicJudgeDemoReport,
+  recalculateDeterministicJudgeDemoReport,
   buildToneSpecificSampleOutreach,
 } from '../src/utils/judgeDemoProof.ts';
 import { buildPlainLanguageSummary } from '../src/components/AnalyzeView.tsx';
@@ -4113,14 +4114,49 @@ async function runAllTests() {
     assert.equal(linkedinOutputs.size, 3, 'All 3 tones must produce distinct LinkedIn wording');
   });
 
+  await test('9.1b Offline Judge Demo review recalculates the shared deterministic score without a provider', () => {
+    const baseline = buildDeterministicJudgeDemoReport('Professional');
+    const decisions = Object.fromEntries(
+      (baseline.jobRequirementLedger?.requirements ?? []).map((item) => [
+        requirementDecisionKey(item.text, item.category),
+        item.reviewStatus,
+      ])
+    );
+    decisions[requirementDecisionKey('Docker', 'PREFERRED')] = 'REJECTED';
+
+    const reviewed = recalculateDeterministicJudgeDemoReport(baseline, decisions);
+    assert.equal(reviewed.isDeterministicDemo, true);
+    assert.equal(reviewed.jobRequirementLedger?.scoringReadyCount, (baseline.jobRequirementLedger?.scoringReadyCount ?? 0) - 1);
+    assert.ok(!reviewed.jobAnalysis.preferredSkills.includes('Docker'));
+    assert.ok(
+      reviewed.fitScore.overallScore < baseline.fitScore.overallScore,
+      'Rejecting the partially evidenced Docker requirement must lower the recalculated preferred-skill contribution'
+    );
+    assert.equal(
+      reviewed.fitScore.scoreBreakdown.projectsAndExperienceScore,
+      baseline.fitScore.scoreBreakdown.projectsAndExperienceScore,
+      'JD review decisions must not change project/experience scoring'
+    );
+    assert.equal(
+      reviewed.fitScore.scoreBreakdown.educationAndFoundationsScore,
+      baseline.fitScore.scoreBreakdown.educationAndFoundationsScore,
+      'JD review decisions must not change education scoring'
+    );
+    assert.equal(
+      reviewed.fitScore.overallScore,
+      Object.values(reviewed.fitScore.scoreBreakdown).reduce((sum, value) => sum + value, 0),
+      'Recalculated total must equal the four deterministic rubric components'
+    );
+  });
+
   await test('14.9 [Round 2 Priority 2 #8, #9, #10 & Priority 0 #3 — Plain-Language Summary Card, 30s Demo Mode, 3-Step UI & Server Waking State] Verifies plain-language summary card and UI states', () => {
     const demoReport = buildDeterministicJudgeDemoReport('Professional');
     const summary = buildPlainLanguageSummary(demoReport);
 
     assert.equal(
       summary.headline,
-      '2 bullets verified, 2 rewritten, 0 removed, fit score 90/100',
-      'Summary headline must follow "X bullets verified, Y rewritten, Z removed, fit score N/100"'
+      `2 bullets verified, 2 rewritten, 0 removed, fit score ${demoReport.fitScore.overallScore}/100`,
+      'Summary headline must reflect the shared deterministic Judge Demo score'
     );
     assert.ok(
       summary.explanationSentence.length > 25 && summary.explanationSentence.includes('rewritten'),
