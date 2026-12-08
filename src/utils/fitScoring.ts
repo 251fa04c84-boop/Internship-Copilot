@@ -48,7 +48,7 @@ export function extractSkillsDeterministicallyFromJD(jobDescriptionText: string)
     for (const term of KNOWN_TECH_AND_DOMAIN_TERMS) {
       if (term.length < 2) continue;
       if (term === 'apache' && /\bapache kafka\b/i.test(normBlock)) continue;
-      const escaped = term.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
+      const escaped = term.split('').map((character) => '.^$*+?()[]{}|\\'.includes(character) ? '\\' + character : character).join('');
       const regex = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
       if (regex.test(normBlock)) {
         found.push(term);
