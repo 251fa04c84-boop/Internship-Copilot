@@ -700,6 +700,56 @@ export function enforceDeterministicVerificationGate(
     throw new Error(`Independent Verifier (Pass ${passNumber}) failed runtime schema validation.`);
   }
 
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+  const optionalTextFields = [
+    'id', 'originalBulletText', 'finalBulletText', 'targetRequirement',
+    'status', 'verificationNote',
+  ];
+  d.bullets.forEach((bullet, index) => {
+    if (!isRecord(bullet)) {
+      throw new Error(`Independent Verifier bullet ${index + 1} must be an object.`);
+    }
+    for (const field of optionalTextFields) {
+      if (bullet[field] !== undefined && bullet[field] !== null && typeof bullet[field] !== 'string') {
+        throw new Error(`Independent Verifier bullet ${index + 1} field "${field}" must be text.`);
+      }
+    }
+    if (bullet.supportingCvLines !== undefined &&
+        (!Array.isArray(bullet.supportingCvLines) ||
+         bullet.supportingCvLines.some((line: unknown) => typeof line !== 'string' || line.length > 4000))) {
+      throw new Error(`Independent Verifier bullet ${index + 1} supportingCvLines must contain only text lines up to 4000 characters.`);
+    }
+    if (bullet.unsupportedClaimsFound !== undefined &&
+        (!Array.isArray(bullet.unsupportedClaimsFound) ||
+         bullet.unsupportedClaimsFound.some((claim: unknown) => typeof claim !== 'string' || claim.length > 2000))) {
+      throw new Error(`Independent Verifier bullet ${index + 1} unsupportedClaimsFound must contain only text up to 2000 characters.`);
+    }
+  });
+  if (!isRecord(d.communication)) {
+    throw new Error('Independent Verifier communication must be an object.');
+  }
+  const communicationTextFields = [
+    'emailSubject', 'originalEmailBody', 'finalEmailBody',
+    'originalLinkedinMessage', 'finalLinkedinMessage', 'status', 'verificationNote',
+  ];
+  for (const field of communicationTextFields) {
+    const value = d.communication[field];
+    if (value !== undefined && value !== null && typeof value !== 'string') {
+      throw new Error(`Independent Verifier communication field "${field}" must be text.`);
+    }
+  }
+  if (d.communication.supportingCvLines !== undefined &&
+      (!Array.isArray(d.communication.supportingCvLines) ||
+       d.communication.supportingCvLines.some((line: unknown) => typeof line !== 'string' || line.length > 4000))) {
+    throw new Error('Independent Verifier communication supportingCvLines must contain only text lines up to 4000 characters.');
+  }
+  if (d.communication.unsupportedClaimsRemoved !== undefined &&
+      (!Array.isArray(d.communication.unsupportedClaimsRemoved) ||
+       d.communication.unsupportedClaimsRemoved.some((claim: unknown) => typeof claim !== 'string' || claim.length > 2000))) {
+    throw new Error('Independent Verifier communication unsupportedClaimsRemoved must contain only text up to 2000 characters.');
+  }
+
   let verifiedBulletsCount = 0;
   let rewrittenOrRemovedBulletsCount = 0;
 
