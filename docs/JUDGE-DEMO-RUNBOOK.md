@@ -10,7 +10,7 @@ Show one verifiable workflow, not a long feature tour:
 
 The differentiator is the evidence chain and the candidate's control over scoring inputs. Do not position InternPilot as a guaranteed ATS pass, a perfect fact checker, or a live job-discovery platform.
 
-**Demo fixture note:** The fictional Judge Demo preloads simulated candidate decisions for explicit, source-verified JD requirements so its displayed rubric score is consistent with the ledger. Unverified or inferred proposals remain pending. This is a prepared sample scenario, not a real candidate's recorded choices; live analyses start with requirements pending until the candidate reviews them. The deterministic Judge Demo loads without Gemini, but its Recalculate button currently submits the full analysis request to the server and requires a working, approved Gemini configuration. Do not use that button during an offline fallback demo. Demonstrate candidate decision changes and score recalculation only in an approved live-analysis session; otherwise explain the scoring gate and use the deterministic pipeline tests as engineering evidence, not as a live UI recalculation.
+**Demo fixture note:** The fictional Judge Demo preloads simulated candidate decisions for explicit, source-verified JD requirements so its displayed rubric score is consistent with the ledger. Unverified or inferred proposals remain pending. This is a prepared sample scenario, not a real candidate's recorded choices; live analyses start with requirements pending until the candidate reviews them. The deterministic Judge Demo loads without Gemini. Its `Recalculate sample score` action recalculates only the fit-score rubric locally using the same deterministic scoring function as the server; it does not rerun the other agents or regenerate bullets, outreach, or recommendations. This is safe for an offline score-input demonstration. For a full refreshed analysis and regenerated agent outputs, use an approved live-analysis session with a working Gemini configuration.
 
 ## Before the session
 
@@ -34,7 +34,7 @@ Show the Analyze screen and the short “Why This Is Different” demonstration.
 Explain that extracted job requirements are shown with their exact JD excerpts and source locations.
 
 - Point out the distinction between explicit required/preferred requirements and inferred mentions.
-- In the offline deterministic demo, point out the preloaded accepted decisions and explain that pending/rejected/inferred items are excluded from skill scoring; do not change a decision unless you are prepared to run the full server analysis. In an approved live-analysis session, accept one source-verified requirement, reject another, then recalculate and show the score change.
+- In the offline deterministic demo, change a source-verified required/preferred requirement and use `Recalculate sample score` to show the local score update. Explain that this recalculates the rubric only; the prepared agent outputs remain unchanged. In an approved live-analysis session, use `Recalculate using my reviews` to rerun the full pipeline and refresh every agent output.
 - Explain that only accepted, source-verified, explicit required/preferred skills enter the skill portion of the fit score.
 - Clarify that education and project/experience evidence are separate scoring categories.
 
