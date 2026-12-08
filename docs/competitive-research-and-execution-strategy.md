@@ -96,3 +96,19 @@ Adaptation decisions for InternPilot:
 - Keep InternPilot's own non-persistent CV/JD model; do not import Resume Matcher’s database or persistence architecture.
 - Consider an output parseability/format verification stage only if InternPilot adds PDF resume export. For current TXT/DOCX exports, keep validation tied to the exact final accepted report and add round-trip tests where a parser is available.
 - No Resume Matcher code was copied. This is a pattern-level source review; no external project was installed or executed.
+
+
+## Additional reference review — rate limiting, mock LLMs, privacy, and E2E
+
+The supplied references were assessed as patterns, not as dependencies to add blindly:
+
+- **Shared rate limits:** [express-rate-limit](https://github.com/express-rate-limit/express-rate-limit) documents external stores; [rate-limit-redis](https://github.com/express-rate-limit/rate-limit-redis) provides a Redis-backed store. Adopt the architectural boundary only when InternPilot has a Redis service and multi-instance requirement. Current Render is one free instance, so a new Redis dependency/service would add operational cost without solving a current deployment need. The local limiter now has a hard key cap and fails closed for new keys at capacity; it still does not synchronize across instances.
+- **Provider protocol simulation:** [LLMock](https://github.com/piyook/llm-mock), [VidaiMock](https://github.com/vidaiUK/VidaiMock), and [mockllm](https://github.com/Daviey/mockllm) can simulate provider-shaped success, streaming, latency, malformed output, and errors. VidaiMock documents native Gemini endpoints and stream/error simulation; LLMock documents Gemini presets and fixture/chaos behavior. These are useful for transport-contract tests only. They cannot prove that InternPilot's configured Gemini credential, model availability, quota, or live responses work. Do not add a mock server as a runtime dependency; use an isolated CI service/container or a lightweight in-process HTTP stub if the pinned Gemini SDK can be redirected safely.
+- **PII minimization:** [Prompt Anonymizer](https://github.com/akazah/prompt-anonymizer) demonstrates local reversible placeholders; [Microsoft Presidio](https://microsoft.github.io/presidio/) provides extensible recognizers/anonymizers; [Censgate Redact](https://github.com/censgate/redact) offers a local redaction engine/gateway. Redaction is not automatically safe for this product: candidate names, institutions, employers, dates, and source lines are central to evidence verification. A future opt-in privacy mode must preserve semantic consistency with request-scoped placeholders, restore only locally after the model response, never send mappings to Gemini, and clearly disclose that detection is best-effort. First add a PII inventory and synthetic golden-set tests; do not silently redact or rewrite CV/JD inputs in the current pipeline.
+- **Journey testing:** the existing [Playwright](https://playwright.dev/) browser smoke test already exercises the real app UI, responsive widths, candidate ledger review, offline score recalculation, export gating, cancellation, and retry. The supplied Playwright framework repo can be mined for patterns, but adding a second E2E framework is unnecessary. [Flowstride](https://docs.flowstride.io/) emphasizes readable journey steps and evidence; the useful idea is to keep the judge walkthrough as one explicit, traceable end-to-end scenario.
+
+### Decisions
+1. Keep production runtime dependency count unchanged.
+2. Extend the existing deterministic tests for bounded rate-limit capacity and provider failure contracts.
+3. Keep a separate credentialed live-Gemini test as an opt-in check, never conflated with mock-based CI.
+4. Treat PII redaction as a separate, consent-based feature requiring evidence-integrity tests and a documented false-negative limitation.
