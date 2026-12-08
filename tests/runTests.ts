@@ -3507,6 +3507,57 @@ async function runAllTests() {
     assert.equal(cases, 12, 'All 12 combinations must be exercised');
   });
 
+  await test('10.12d Verifier aggregate counters remain correct for empty and maximum-size bullet collections', () => {
+    const cv = ['PROJECTS', '1. Alpha Dashboard', '- Built a React dashboard for 100 users.'].join('\\n');
+    const evidence = '- Built a React dashboard for 100 users.';
+    const sizes = [0, 1, 2, 5, 10, 20];
+
+    for (const size of sizes) {
+      const bullets = Array.from({ length: size }, (_, index) => {
+        const status = index % 3 === 0 ? 'VERIFIED' : index % 3 === 1 ? 'REWRITTEN' : 'REMOVED';
+        return {
+          id: `aggregate-${index + 1}`,
+          originalBulletText: 'Built a React dashboard for 100 users.',
+          finalBulletText: 'Built a React dashboard for 100 users.',
+          targetRequirement: 'React',
+          status,
+          supportingCvLines: [evidence],
+          unsupportedClaimsFound: [],
+          verificationNote: '',
+        };
+      });
+
+      const result = enforceDeterministicVerificationGate(
+        {
+          bullets,
+          communication: {
+            emailSubject: 'Application: Software Engineering Intern',
+            originalEmailBody: 'I built a React dashboard for 100 users.',
+            finalEmailBody: 'I built a React dashboard for 100 users.',
+            originalLinkedinMessage: 'Hello.',
+            finalLinkedinMessage: 'Hello.',
+            status: 'VERIFIED',
+            supportingCvLines: [],
+            unsupportedClaimsRemoved: [],
+            verificationNote: '',
+          },
+        },
+        cv,
+        2,
+        { companyName: 'Example', roleTitle: 'Software Engineering Intern' }
+      );
+
+      const verifiedBullets = result.bullets.filter((bullet) => bullet.status === 'VERIFIED').length;
+      assert.equal(result.totalClaimsChecked, size + 2);
+      assert.equal(result.verifiedClaimsCount, verifiedBullets + 2);
+      assert.equal(result.rewrittenOrRemovedCount, size - verifiedBullets);
+      assert.equal(
+        result.verifiedClaimsCount + result.rewrittenOrRemovedCount,
+        result.totalClaimsChecked
+      );
+    }
+  });
+
   await test('11.1 [Phase 3 — Origin Path/Query/Fragment/Credentials] Rejects Origin values containing paths, query strings, fragments, or user credentials', async () => {
     const app = createApp({
       productionMode: true,
