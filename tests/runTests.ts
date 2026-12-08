@@ -2266,6 +2266,11 @@ async function runAllTests() {
     reject((input) => { input.communication.finalEmailBody = { body: 'fake' }; }, /finalEmailBody.*must be text/);
     reject((input) => { input.communication.supportingCvLines = [7]; }, /communication supportingCvLines must contain only text lines/);
     reject((input) => { input.communication.unsupportedClaimsRemoved = 'not-an-array'; }, /communication unsupportedClaimsRemoved must contain only text/);
+    reject((input) => { input.bullets = Array.from({ length: 21 }, (_, index) => ({ id: String(index) })); }, /bullets must be an array of at most 20 items/);
+    reject((input) => { input.bullets[0].supportingCvLines = Array.from({ length: 21 }, () => 'valid evidence line'); }, /supportingCvLines must contain only text lines/);
+    reject((input) => { input.bullets[0].unsupportedClaimsFound = Array.from({ length: 51 }, () => 'unsupported'); }, /unsupportedClaimsFound must contain only text/);
+    reject((input) => { input.communication.supportingCvLines = Array.from({ length: 21 }, () => 'valid evidence line'); }, /communication supportingCvLines must contain only text lines/);
+    reject((input) => { input.communication.unsupportedClaimsRemoved = Array.from({ length: 51 }, () => 'unsupported'); }, /communication unsupportedClaimsRemoved must contain only text/);
   });
 
   await test('5.2 Pass 2 catches all 8 adversarial Critic injections (Kubernetes, 14->40, 9->95%, Stripe, research paper, leadership, project metric 650->6500, and unsupported company Razorpay in email subject)', async () => {
