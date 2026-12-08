@@ -927,6 +927,16 @@ async function runAllTests() {
     assert.equal(docker?.sourceStart, jd.indexOf('- Docker'));
   });
 
+  await test('0.17 Duplicate model proposals across Required and Preferred arrays cannot duplicate ledger scoring entries', () => {
+    const jd = 'Required Skills:\nReact\nPreferred Skills:\nDocker';
+    const ledger = buildJobRequirementLedger(jd, ['React', 'Docker'], ['React', 'Docker']);
+    assert.equal(ledger.requirements.length, 2);
+    assert.equal(ledger.requirements.filter((item) => item.text === 'React').length, 1);
+    assert.equal(ledger.requirements.filter((item) => item.text === 'Docker').length, 1);
+    assert.equal(ledger.requirements.find((item) => item.text === 'React')?.category, 'REQUIRED');
+    assert.equal(ledger.requirements.find((item) => item.text === 'Docker')?.category, 'PREFERRED');
+  });
+
   // ============================================================================
   // GROUP 1: SAMPLE DATA & INPUT VALIDATION
   // ============================================================================
