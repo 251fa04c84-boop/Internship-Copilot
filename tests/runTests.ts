@@ -4248,6 +4248,63 @@ async function runAllTests() {
     await assert.rejects(consumeAnalysisStream(makeReader([JSON.stringify({ type: 'unknown' })]), () => {}), /unsupported analysis stream event/);
   });
 
+  await test('Gemini SDK transport uses the injected fetch and validates structured responses without network access', async () => {
+    let requestUrl = '';
+    let requestBody: Record<string, unknown> | undefined;
+    let fetchCalls = 0;
+    const mockFetch: typeof fetch = async (input, init) => {
+      fetchCalls += 1;
+      requestUrl = input instanceof Request ? input.url : String(input);
+      const rawBody = typeof init?.body === 'string' ? init.body : '';
+      requestBody = rawBody ? JSON.parse(rawBody) as Record<string, unknown> : undefined;
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [{ text: '{"ok":true}' }],
+              },
+              finishReason: 'STOP',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    };
+
+    const generator = createGeminiStructuredGenerator(
+      'synthetic-test-key-not-a-real-credential',
+      'gemini-test-model',
+      mockFetch
+    );
+    const result = await generator.generateJson<{ ok: boolean }>({
+      agentId: 'cv_extractor',
+      agentName: 'Transport Contract Test',
+      systemInstruction: 'Return JSON only.',
+      prompt: 'Synthetic transport contract prompt.',
+      schema: {
+        type: 'OBJECT',
+        properties: { ok: { type: 'BOOLEAN' } },
+        required: ['ok'],
+      },
+      validator: (raw) => {
+        assert.deepEqual(raw, { ok: true });
+        return raw as { ok: boolean };
+      },
+    });
+
+    assert.deepEqual(result, { ok: true });
+    assert.equal(fetchCalls, 1, 'A successful mock response must not trigger retries');
+    assert.match(requestUrl, /^https:\/\/generativelanguage\.googleapis\.com\//);
+    assert.match(requestUrl, /models\/gemini-test-model:generateContent/);
+    assert.ok(requestUrl.includes('key='), 'SDK must apply its configured API key to the request');
+    assert.equal(requestBody?.contents ? true : false, true);
+    assert.equal(requestBody?.systemInstruction ? true : false, true);
+    assert.equal(requestBody?.generationConfig ? true : false, true);
+    assert.ok(!JSON.stringify(requestBody).includes('synthetic-test-key-not-a-real-credential'));
+  });
+
   // Optional Live Gemini Test (only runs when RUN_LIVE_GEMINI_TEST=true and live key exists)
   let skipped = 0;
   const rawApiKey = (process.env.GEMINI_API_KEY || '').trim();
