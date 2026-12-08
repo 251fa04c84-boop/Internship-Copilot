@@ -1898,6 +1898,34 @@ async function runAllTests() {
     assert.equal(loadTrackedApplications(storage).items.length, 1);
   });
 
+  await test('8.12 Tracker add keeps returned and persisted lists within the 250-record cap', () => {
+    const storage = new InMemoryStorage();
+    const now = new Date().toISOString();
+    const existing = Array.from({ length: MAX_TRACKED_APPLICATIONS }, (_, index) => ({
+      id: 'existing_' + index,
+      company: 'Company ' + index,
+      role: 'Intern',
+      score: 50,
+      status: 'Saved',
+      createdAt: now,
+      updatedAt: now,
+    }));
+    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(existing));
+    const result = addTrackedApplication({ company: 'Newest', role: 'SWE Intern', score: 90 }, storage);
+    assert.equal(result.length, MAX_TRACKED_APPLICATIONS);
+    assert.equal(result[0].company, 'Newest');
+    assert.equal(loadTrackedApplications(storage).items.length, MAX_TRACKED_APPLICATIONS);
+  });
+
+  await test('8.13 Tracker clears oversized serialized storage before attempting JSON parsing', () => {
+    const storage = new InMemoryStorage();
+    storage.setItem(TRACKER_STORAGE_KEY, 'x'.repeat(256_001));
+    const result = loadTrackedApplications(storage);
+    assert.equal(result.items.length, 0);
+    assert.equal(result.corrupted, true);
+    assert.equal(storage.getItem(TRACKER_STORAGE_KEY), '[]');
+  });
+
   // ============================================================================
   // GROUP 9: END-TO-END WORKFLOW & SCHEMA VALIDATION
   // ============================================================================
