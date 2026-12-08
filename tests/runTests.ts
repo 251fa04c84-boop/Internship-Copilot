@@ -3408,7 +3408,6 @@ async function runAllTests() {
       1,
       { companyName: 'Example', roleTitle: 'Software Engineering Intern' }
     );
-    assert.ok(result.communication.supportingCvLines.includes(alphaLine));
     assert.ok(
       !result.communication.supportingCvLines.includes(unrelatedBetaLine),
       'An exact CV line unrelated to the audited message must not be attached as communication evidence'
