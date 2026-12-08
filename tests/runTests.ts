@@ -1295,6 +1295,59 @@ async function runAllTests() {
     }
   });
 
+  await test('7.1a Standard JSON analysis endpoint applies candidate requirement review decisions', async () => {
+    const app = createApp({
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      const basePayload = {
+        cvText: SAMPLE_CV_TEXT,
+        jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+      };
+      const headers = { 'Content-Type': 'application/json', Origin: 'http://127.0.0.1:3000' };
+
+      const initialRes = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers,
+        rawBody: JSON.stringify(basePayload),
+      });
+      assert.equal(initialRes.status, 200);
+      const initialReport = JSON.parse(initialRes.body) as {
+        jobRequirementLedger: {
+          requirements: Array<{ text: string; category: 'REQUIRED' | 'PREFERRED' | 'INFERRED'; sourceStatus: string; reviewStatus: string }>;
+        };
+      };
+      const verifiedRequirement = initialReport.jobRequirementLedger.requirements.find(
+        (item) => item.category === 'REQUIRED' && item.sourceStatus === 'VERIFIED'
+      );
+      assert.ok(verifiedRequirement, 'Fixture should expose at least one source-verified required requirement');
+
+      const requirementKey = requirementDecisionKey(verifiedRequirement.text, verifiedRequirement.category);
+      const reviewedRes = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers,
+        rawBody: JSON.stringify({
+          ...basePayload,
+          requirementDecisions: { [requirementKey]: 'ACCEPTED' },
+        }),
+      });
+      assert.equal(reviewedRes.status, 200);
+      const reviewedReport = JSON.parse(reviewedRes.body) as typeof initialReport;
+      const reviewedRequirement = reviewedReport.jobRequirementLedger.requirements.find(
+        (item) => requirementDecisionKey(item.text, item.category) === requirementKey
+      );
+      assert.equal(reviewedRequirement?.reviewStatus, 'ACCEPTED');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   await test('7.2 Both /api/analyze and /api/analyze/stream enforce rate limiting and ignore spoofed X-Forwarded-For headers', async () => {
     const app = createApp({
       maxRequestsPerWindow: 2,
