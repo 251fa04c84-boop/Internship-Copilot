@@ -29,27 +29,60 @@ function getDefaultStorage(): StorageLike | null {
   return null;
 }
 
+export const MAX_TRACKED_APPLICATIONS = 250;
+const MAX_TRACKER_ID_LENGTH = 128;
+const MAX_TRACKER_COMPANY_LENGTH = 160;
+const MAX_TRACKER_ROLE_LENGTH = 160;
+
+function isValidTimestamp(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 40 && Number.isFinite(Date.parse(value));
+}
+
 function isValidTrackedItem(item: unknown): item is TrackedApplication {
-  if (!item || typeof item !== 'object') return false;
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
   const candidate = item as Record<string, unknown>;
   return (
     typeof candidate.id === 'string' &&
     candidate.id.trim().length > 0 &&
+    candidate.id.length <= MAX_TRACKER_ID_LENGTH &&
     typeof candidate.company === 'string' &&
     candidate.company.trim().length > 0 &&
+    candidate.company.length <= MAX_TRACKER_COMPANY_LENGTH &&
     typeof candidate.role === 'string' &&
     candidate.role.trim().length > 0 &&
+    candidate.role.length <= MAX_TRACKER_ROLE_LENGTH &&
     typeof candidate.score === 'number' &&
     Number.isFinite(candidate.score) &&
     candidate.score >= 0 &&
     candidate.score <= 100 &&
     typeof candidate.status === 'string' &&
     VALID_STATUSES.includes(candidate.status as ApplicationStatus) &&
-    typeof candidate.createdAt === 'string' &&
-    typeof candidate.updatedAt === 'string'
+    isValidTimestamp(candidate.createdAt) &&
+    isValidTimestamp(candidate.updatedAt)
   );
 }
 
+function sanitizeTrackedItems(items: unknown[]): TrackedApplication[] {
+  const sanitized: TrackedApplication[] = [];
+  const seenIds = new Set<string>();
+  for (const entry of items) {
+    if (!isValidTrackedItem(entry)) continue;
+    const id = entry.id.trim();
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+    sanitized.push({
+      id,
+      company: entry.company.trim(),
+      role: entry.role.trim(),
+      score: Math.round(Math.min(100, Math.max(0, entry.score))),
+      status: entry.status,
+      createdAt: entry.createdAt,
+      updatedAt: entry.updatedAt,
+    });
+    if (sanitized.length >= MAX_TRACKED_APPLICATIONS) break;
+  }
+  return sanitized;
+}
 /**
  * Loads tracked applications from localStorage.
  * Handles corrupted JSON or invalid schemas gracefully without crashing.
