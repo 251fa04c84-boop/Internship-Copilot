@@ -164,17 +164,14 @@ export function applyRequirementReviewsToJobAnalysis(
   const accepted = ledger.requirements
     .map((item) => reviewJobRequirement(item, decisions[requirementDecisionKey(item.text, item.category)] ?? decisions[item.id] ?? item.reviewStatus))
     .filter(isRequirementEligibleForScoring);
-  const acceptedRequired = new Set(
-    accepted.filter((item) => item.category === 'REQUIRED').map((item) => normalizeRequirementText(item.text))
-  );
-  const acceptedPreferred = new Set(
-    accepted.filter((item) => item.category === 'PREFERRED').map((item) => normalizeRequirementText(item.text))
-  );
-
+  // The source-verified ledger is authoritative for both category and eligibility.
+  // Do not intersect it with the model's original arrays: a Job Analyst category
+  // mistake must not silently drop a JD requirement whose source heading proves
+  // the correct REQUIRED/PREFERRED category.
   return {
     ...jobAnalysis,
-    requiredSkills: jobAnalysis.requiredSkills.filter((skill) => acceptedRequired.has(normalizeRequirementText(skill))),
-    preferredSkills: jobAnalysis.preferredSkills.filter((skill) => acceptedPreferred.has(normalizeRequirementText(skill))),
+    requiredSkills: accepted.filter((item) => item.category === 'REQUIRED').map((item) => item.text),
+    preferredSkills: accepted.filter((item) => item.category === 'PREFERRED').map((item) => item.text),
   };
 }
 
