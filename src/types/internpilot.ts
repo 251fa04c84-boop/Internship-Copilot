@@ -272,6 +272,8 @@ export interface FullAnalysisReport {
   timeline: AgentTimelineEvent[];
   generatedAt: string;
   communicationTone?: CommunicationTone;
+  /** True only for the local synthetic Judge Demo fixture; enables offline score-only recalculation. */
+  isDeterministicDemo?: boolean;
 }
 
 export type ApplicationStatus = 'Saved' | 'Applied' | 'Interview' | 'Rejected' | 'Offer';
