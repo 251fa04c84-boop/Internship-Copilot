@@ -2121,6 +2121,26 @@ async function runAllTests() {
     assert.throws(() => validateResumeBulletsRuntime(payload), /128-character limit/);
   });
 
+  await test('9.0k Resume Writer rejects duplicate bullet IDs', () => {
+    const payload = validResumeWriterPayload();
+    payload.bullets[1].id = payload.bullets[0].id;
+    assert.throws(() => validateResumeBulletsRuntime(payload), /IDs must be unique/);
+  });
+
+  await test('9.0l Resume Writer rejects duplicate IDs after whitespace normalization', () => {
+    const payload = validResumeWriterPayload();
+    payload.bullets[0].id = ' bullet_shared ';
+    payload.bullets[1].id = 'bullet_shared';
+    assert.throws(() => validateResumeBulletsRuntime(payload), /IDs must be unique/);
+  });
+
+  await test('9.0m Resume Writer rejects collisions between generated fallback IDs and explicit IDs', () => {
+    const payload = validResumeWriterPayload();
+    (payload.bullets[0] as unknown as Record<string, unknown>).id = null;
+    payload.bullets[1].id = 'bullet_1';
+    assert.throws(() => validateResumeBulletsRuntime(payload), /IDs must be unique/);
+  });
+
   // ============================================================================
   // GROUP 9: END-TO-END WORKFLOW & SCHEMA VALIDATION
   // ============================================================================
