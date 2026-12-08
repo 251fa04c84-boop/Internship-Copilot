@@ -8,6 +8,68 @@ import {
   parseCVLines,
 } from './validation.ts';
 
+export function extractSkillsDeterministicallyFromJD(jobDescriptionText: string): {
+  requiredSkills: string[];
+  preferredSkills: string[];
+} {
+  const trimmed = (jobDescriptionText || '').trim();
+  if (!trimmed) {
+    return { requiredSkills: [], preferredSkills: [] };
+  }
+
+  const lines = trimmed.split(/\r?\n/);
+  let mode: 'REQUIRED' | 'PREFERRED' | 'GENERAL' = 'GENERAL';
+  const reqTextParts: string[] = [];
+  const prefTextParts: string[] = [];
+  const generalParts: string[] = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const upper = line.toUpperCase();
+    if (upper.includes('REQUIRED') || upper.includes('MUST HAVE') || upper.includes('QUALIFICATIONS')) {
+      mode = 'REQUIRED';
+      continue;
+    } else if (upper.includes('PREFERRED') || upper.includes('NICE TO HAVE') || upper.includes('BONUS')) {
+      mode = 'PREFERRED';
+      continue;
+    } else if (upper.includes('RESPONSIBILITIES') || upper.includes('ABOUT THE ROLE') || upper.includes('WHAT YOU WILL DO')) {
+      mode = 'GENERAL';
+      continue;
+    }
+    if (mode === 'REQUIRED') reqTextParts.push(line);
+    else if (mode === 'PREFERRED') prefTextParts.push(line);
+    else generalParts.push(line);
+  }
+
+  const findKnownTermsInBlock = (block: string): string[] => {
+    const normBlock = ` ${normalizeForEvidenceCheck(block)} `;
+    const found: string[] = [];
+    for (const term of KNOWN_TECH_AND_DOMAIN_TERMS) {
+      if (term.length < 2) continue;
+      if (term === 'apache' && /\bapache kafka\b/i.test(normBlock)) continue;
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\function canonicalSkillKey');
+      const regex = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i');
+      if (regex.test(normBlock)) {
+        found.push(term);
+      }
+    }
+    if (/\bllm integrations?\b/i.test(block)) {
+      found.push('LLM integrations');
+    }
+    return found;
+  };
+
+  let requiredSkills = findKnownTermsInBlock(reqTextParts.join(' '));
+  const preferredSkills = findKnownTermsInBlock(prefTextParts.join(' '));
+
+  if (requiredSkills.length === 0 && preferredSkills.length === 0) {
+    requiredSkills = findKnownTermsInBlock(generalParts.join(' '));
+  }
+
+  return { requiredSkills, preferredSkills };
+}
+
 function canonicalSkillKey(rawSkill: string): string {
   const norm = normalizeForEvidenceCheck(rawSkill);
   if (norm === 'apache kafka' || norm === 'kafka') return 'kafka';
