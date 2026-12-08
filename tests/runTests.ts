@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { Type } from '@google/genai';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {
@@ -4286,8 +4287,8 @@ async function runAllTests() {
       systemInstruction: 'Return JSON only.',
       prompt: 'Synthetic transport contract prompt.',
       schema: {
-        type: 'OBJECT',
-        properties: { ok: { type: 'BOOLEAN' } },
+        type: Type.OBJECT,
+        properties: { ok: { type: Type.BOOLEAN } },
         required: ['ok'],
       },
       validator: (raw) => {
