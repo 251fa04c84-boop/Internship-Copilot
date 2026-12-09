@@ -822,7 +822,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               );
             })}
           </div>
-        </section>
+        </details>
       )}
 
       {/* Empty State when no report is active */}
@@ -873,7 +873,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
 
           {/* Job Description Evidence Ledger */}
           {report.jobRequirementLedger && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+            <details className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"><summary className="cursor-pointer text-sm font-semibold text-slate-900 dark:text-slate-100">Review job requirements and scoring decisions</summary><div className="mt-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="font-semibold text-sm text-slate-900 dark:text-slate-100">Job Description Evidence Ledger</h3>
@@ -924,7 +924,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                 <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Only accepted, source-verified skills affect the required/preferred skill components. Inferred-category items cannot be accepted. Project/experience and education components remain separately scored. {report.isDeterministicDemo ? 'The synthetic Judge Demo recalculates its score locally with the same deterministic scoring function; other agent outputs remain the prepared sample.' : 'Recalculating reruns the full analysis pipeline.'}</p>
                 <button type="button" disabled={isRunning || report.jobRequirementLedger.requirements.length === 0} onClick={() => report.isDeterministicDemo ? onRecalculateJudgeDemo(requirementReviews) : onRunAnalysis(requirementReviews)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50">{report.isDeterministicDemo ? 'Recalculate sample score' : 'Recalculate using my reviews'}</button>
               </div>
-            </div>
+            </div></details>
           )}
 
           {/* Action & Export Toolbar */}
