@@ -358,7 +358,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
               {applications.length === 0
-                ? 'Run an 8-agent analysis and click "Save to Application Tracker", or log an entry manually above.'
+                ? 'Run an analysis and click "Save to Application Tracker", or log an entry manually above.'
                 : 'Try switching the status filter tab to "All" or clearing your search query.'}
             </p>
           </div>
