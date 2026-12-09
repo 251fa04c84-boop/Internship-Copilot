@@ -1364,6 +1364,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                     </h3>
                   </div>
 
+                  <div className="flex flex-wrap items-center gap-2">
                   <div className="max-w-sm text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                     The draft is reviewed for relevance and clarity. Any unsupported detail is rewritten or removed, and the revised bullets are checked against the original CV before display.
                   </div>
