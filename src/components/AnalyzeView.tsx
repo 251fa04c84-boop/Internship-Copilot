@@ -240,12 +240,11 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
         setLocalValidationErrors((prev) => ({ ...prev, cv: undefined }));
       } else {
         setPdfError(
-          result.error ||
-            'No selectable text found in this PDF. It may be a scanned image—please paste your CV text directly.'
+          `${result.error || 'No selectable text found in this PDF. It may be a scanned image—please paste your CV text directly.'} Your existing CV text was left unchanged.`
         );
       }
     } catch {
-      setPdfError('Could not parse this PDF in the browser. Please paste your CV text directly.');
+      setPdfError('Could not parse this PDF in the browser. Your existing CV text was left unchanged; please paste your CV text directly if needed.');
     } finally {
       setIsParsingPdf(false);
       if (pdfInputRef.current) {
