@@ -64,7 +64,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigateAnalyze }) => {
                 onClick={() => onNavigateAnalyze(true)}
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 transition hover:border-blue-300 hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-800 dark:hover:bg-slate-800"
               >
-                <Sparkles className="h-4 w-4 text-blue-600 dark:text-blue-400" /> Explore sample
+                <Sparkles className="h-4 w-4 text-blue-600 dark:text-blue-400" /> Try with a sample CV
               </button>
             </div>
 
