@@ -1953,7 +1953,7 @@ async function runAllTests() {
         rawBody,
       });
       assert.equal(streamResponse.status, 200);
-      const streamEvents = streamResponse.body.trim().split('\\n').map((line) => JSON.parse(line));
+      const streamEvents = streamResponse.body.split(/\r?\n/).filter((line) => line.trim().length > 0).map((line) => JSON.parse(line));
       assert.ok(streamEvents.some((event) => event.type === 'error' && event.code === 'REQUEST_TIMEOUT'));
       assert.ok(abortObserved >= 2, 'Both endpoint timeouts should abort their active pipeline generators.');
     } finally {
