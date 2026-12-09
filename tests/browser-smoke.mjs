@@ -142,7 +142,7 @@ try {
   );
   await runButton.click();
   await editRequest;
-  await page.locator('#cv-textarea').fill('Replacement CV entered while analysis is in flight.');
+  await page.locator('#cv-textarea').fill('REPLACEMENT TEST CANDIDATE\nBSc Computer Science\nBuilt a React application and a Node.js API with REST endpoints.\nWrote automated tests and improved reliability through debugging.\nThis updated CV content is intentionally long enough to pass client-side validation.');
   await runButton.waitFor({ state: 'visible' });
   if (!(await runButton.isEnabled())) {
     throw new Error('CV edits must abort the active analysis and re-enable the run action.');
@@ -165,7 +165,7 @@ try {
   );
   await runButton.click();
   await jdEditRequest;
-  await page.locator('#jd-textarea').fill('Replacement job description entered during analysis.');
+  await page.locator('#jd-textarea').fill('Software Engineering Intern role. Required skills include React, Node.js, REST APIs, automated testing, debugging, collaboration, and clear technical communication. The candidate will build and test web application features with the engineering team.');
   if (!(await runButton.isEnabled())) {
     throw new Error('JD edits must abort the active analysis and re-enable the run action.');
   }
