@@ -34,7 +34,7 @@ export function resolveTrustProxyHops(options: AppConfigOptions = {}): number {
   const rawEnv = (process.env.TRUST_PROXY_HOPS || '').trim();
   if (!rawEnv) return 0;
   // Fail closed: do not let parseInt silently accept values such as "1abc" or "1.5".
-  if (!/^\\d+$/.test(rawEnv)) return 0;
+  if (!/^\d+$/.test(rawEnv)) return 0;
   const parsed = Number(rawEnv);
   if (!Number.isSafeInteger(parsed) || parsed <= 0) return 0;
   return parsed;
