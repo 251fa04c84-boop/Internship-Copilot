@@ -35,7 +35,7 @@ try {
     if (request.method() === 'POST' && request.url().endsWith('/api/analyze/stream')) demoAnalysisRequests += 1;
   });
   await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: /Build stronger applications/i }).waitFor();
+  await page.getByRole('heading', { name: /Make your application stronger/i }).waitFor();
 
   for (const width of [320, 375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
