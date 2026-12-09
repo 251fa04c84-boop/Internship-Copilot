@@ -3,6 +3,31 @@ import { chromium } from 'playwright';
 const baseURL = process.env.BASE_URL || 'http://127.0.0.1:3456';
 const browser = await chromium.launch({ headless: true });
 
+function buildRaceTestPdf() {
+  const text = 'PDF RACE TEST CANDIDATE React Node.js automated testing';
+  const stream = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${Buffer.byteLength(stream)} >>\\nstream\\n${stream}\\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\\n';
+  const offsets = [0];
+  for (let index = 0; index < objects.length; index += 1) {
+    offsets.push(Buffer.byteLength(pdf));
+    pdf += `${index + 1} 0 obj\\n${objects[index]}\\nendobj\\n`;
+  }
+  const xrefOffset = Buffer.byteLength(pdf);
+  pdf += `xref\\n0 ${objects.length + 1}\\n0000000000 65535 f \\n`;
+  for (const offset of offsets.slice(1)) {
+    pdf += `${String(offset).padStart(10, '0')} 00000 n \\n`;
+  }
+  pdf += `trailer\\n<< /Size ${objects.length + 1} /Root 1 0 R >>\\nstartxref\\n${xrefOffset}\\n%%EOF`;
+  return Buffer.from(pdf, 'ascii');
+}
+
 try {
   const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
   let demoAnalysisRequests = 0;
@@ -158,6 +183,34 @@ try {
     throw new Error(`Expected a third request for the CV-edit race test; received ${requestCount}.`);
   }
 
+  // A manual CV edit must win over an in-flight browser-local PDF extraction.
+  await page.evaluate(() => {
+    const originalArrayBuffer = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      if (this.name === 'race-cv.pdf') {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      return originalArrayBuffer.call(this);
+    };
+  });
+  const pdfInput = page.getByLabel('Upload CV as PDF (parsed locally in your browser)');
+  await pdfInput.setInputFiles({
+    name: 'race-cv.pdf',
+    mimeType: 'application/pdf',
+    buffer: buildRaceTestPdf(),
+  });
+  await page.getByRole('button', { name: 'Reading PDF...' }).waitFor();
+  const manualCv = 'MANUAL EDIT WINS\nBSc Computer Science\nReact and Node.js developer with automated testing experience and multiple completed projects.';
+  await page.locator('#cv-textarea').fill(manualCv);
+  await page.waitForTimeout(1900);
+  if ((await page.locator('#cv-textarea').inputValue()) !== manualCv) {
+    throw new Error('A stale PDF extraction must not overwrite a newer manual CV edit.');
+  }
+  if (await page.getByRole('alert').count()) {
+    throw new Error('A superseded PDF extraction must not surface a stale parsing error.');
+  }
+  await page.getByRole('button', { name: 'Upload PDF CV' }).waitFor();
+
   // The same stale-stream protection must apply to JD edits, not only CV edits.
   const jdEditRequest = page.waitForRequest(
     (request) => request.method() === 'POST' && request.url().endsWith('/api/analyze/stream'),
@@ -180,7 +233,7 @@ try {
     throw new Error(`Expected a fourth request for the JD-edit race test; received ${requestCount}.`);
   }
 
-  console.log('Browser smoke passed: responsive layout, navigation, requirement-review recalculation/export gating, cancellation/retry, and stale-stream invalidation after CV and JD edits.');
+  console.log('Browser smoke passed: responsive layout, navigation, requirement-review recalculation/export gating, cancellation/retry, stale-stream invalidation after CV and JD edits, and stale PDF-extraction invalidation after a manual CV edit.');
 } finally {
   await browser.close();
 }
