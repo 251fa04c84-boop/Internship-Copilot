@@ -5360,7 +5360,7 @@ async function runAllTests() {
         arrayBufferWasCalled = true;
         throw new Error('Oversized file bytes must not be read');
       },
-    } as File;
+    } as unknown as File;
     const result = await extractTextFromPdfFile(oversizedFile);
     assert.equal(result.success, false);
     assert.equal(result.pageCount, 0);
