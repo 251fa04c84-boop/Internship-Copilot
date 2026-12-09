@@ -62,7 +62,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
       {/* Header */}
       <div className="border-b border-slate-200 dark:border-slate-800 pb-6 space-y-2">
         <div className="text-xs font-medium text-blue-600 dark:text-blue-400">
-          Architecture, Fail-Closed Verification Methodology & Transparent Data Flow
+          How InternPilot checks claims and handles your data
         </div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100">
           About InternPilot AI
@@ -121,7 +121,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
             <strong className="block text-slate-900 dark:text-slate-100">Example</strong>
             <p className="mt-2"><span className="font-semibold">Before:</span> “Improved system performance by 40%.”</p>
             <p className="mt-1"><span className="font-semibold">After:</span> Keep only a result and metric that the supplied CV actually supports.</p>
-            <p className="mt-1 text-slate-500 dark:text-slate-400">If the CV has no evidence for the 40% figure, the number should be removed or rewritten—not guessed.</p>
+            <p className="mt-1 text-slate-500 dark:text-slate-400">The replacement uses the exact project result in the sample CV instead of an unsupported percentage.</p>
           </div>
         </div>
 
