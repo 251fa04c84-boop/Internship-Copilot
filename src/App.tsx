@@ -134,7 +134,7 @@ export default function App() {
 
   const handleToneChange = (nextTone: CommunicationTone) => {
     setCommunicationTone(nextTone);
-    if (report && isSampleLoaded && report.cvExtraction.candidateName === 'Aarav Sharma') {
+    if (report?.isDeterministicDemo) {
       const updatedDemo = buildDeterministicJudgeDemoReport(nextTone);
       setReport(updatedDemo);
     } else {
