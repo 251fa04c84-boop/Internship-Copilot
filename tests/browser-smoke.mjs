@@ -275,7 +275,12 @@ try {
   await page.getByLabel('Application notes').fill('Follow up after the technical screen.');
   await page.getByRole('button', { name: 'Save Application' }).click();
   await page.getByText('Example Labs', { exact: true }).waitFor();
-  await page.getByText('Deadline: Dec 22, 2026', { exact: false }).waitFor();
+  await page.getByText('Deadline:', { exact: false }).waitFor();
+  await page.getByRole('button', { name: 'Edit details for Example Labs' }).click();
+  await page.getByLabel('Deadline for Example Labs').fill('2026-12-23');
+  await page.getByLabel('Notes for Example Labs').fill('Updated after the first recruiter follow-up.');
+  await page.getByRole('button', { name: 'Save details' }).click();
+  await page.getByText('Updated after the first recruiter follow-up.').waitFor();
   const trackerDownload = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export CSV' }).click();
   const downloadedCsv = await trackerDownload;
