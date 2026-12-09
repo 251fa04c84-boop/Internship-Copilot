@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   Download,
+  Pencil,
   Plus,
   Search,
   ShieldCheck,
@@ -19,6 +20,7 @@ interface TrackerViewProps {
   corruptedStorageError: string | null;
   onAddApplication: (company: string, role: string, score: number, status: ApplicationStatus, details?: Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>) => void;
   onUpdateStatus: (id: string, status: ApplicationStatus) => void;
+  onUpdateDetails: (id: string, details: Partial<Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>>) => void;
   onDeleteApplication: (id: string) => void;
   onResetCorruptedStorage: () => void;
   onNavigateAnalyze: () => void;
@@ -29,6 +31,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
   corruptedStorageError,
   onAddApplication,
   onUpdateStatus,
+  onUpdateDetails,
   onDeleteApplication,
   onResetCorruptedStorage,
   onNavigateAnalyze,
@@ -47,6 +50,9 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
   const [jobLinkInput, setJobLinkInput] = useState('');
   const [notesInput, setNotesInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [editingDetailsId, setEditingDetailsId] = useState<string | null>(null);
+  const [detailDraft, setDetailDraft] = useState({ deadline: '', followUpDate: '', jobLink: '', notes: '' });
+  const [detailsError, setDetailsError] = useState<string | null>(null);
 
   const filteredApps = filterTrackedApplications(applications, statusFilter, searchQuery);
 
@@ -91,6 +97,38 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
     setNotesInput('');
     setFormError(null);
     setShowAddForm(false);
+  };
+
+  const startEditingDetails = (app: TrackedApplication) => {
+    setEditingDetailsId(app.id);
+    setDetailDraft({
+      deadline: app.deadline || '',
+      followUpDate: app.followUpDate || '',
+      jobLink: app.jobLink || '',
+      notes: app.notes || '',
+    });
+    setDetailsError(null);
+  };
+
+  const handleSaveDetails = (event: React.FormEvent, id: string) => {
+    event.preventDefault();
+    if (detailDraft.jobLink.trim()) {
+      try {
+        const parsedLink = new URL(detailDraft.jobLink.trim());
+        if (parsedLink.protocol !== 'http:' && parsedLink.protocol !== 'https:') throw new Error('Invalid protocol');
+      } catch {
+        setDetailsError('Job link must be a valid http or https URL.');
+        return;
+      }
+    }
+    onUpdateDetails(id, {
+      deadline: detailDraft.deadline,
+      followUpDate: detailDraft.followUpDate,
+      jobLink: detailDraft.jobLink.trim(),
+      notes: detailDraft.notes.trim(),
+    });
+    setEditingDetailsId(null);
+    setDetailsError(null);
   };
 
   const formatDate = (iso: string) => {
@@ -353,10 +391,8 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
                 {filteredApps.map((app) => (
-                  <tr
-                    key={app.id}
-                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
-                  >
+                  <React.Fragment key={app.id}>
+                  <tr className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
                     <td className="py-3.5 px-4 font-medium text-slate-900 dark:text-slate-100">
                       {app.company}
                     </td>
@@ -399,6 +435,12 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                       {!app.jobLink && !app.notes && <span>—</span>}
                     </td>
                     <td className="py-3.5 px-4 text-right">
+                      <div className="flex flex-col items-end gap-1.5">
+                      <button type="button" onClick={() => editingDetailsId === app.id ? setEditingDetailsId(null) : startEditingDetails(app)}
+                        aria-label={`Edit details for ${app.company}`}
+                        className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40">
+                        <Pencil className="h-3.5 w-3.5" /> Edit details
+                      </button>
                       <button
                         type="button"
                         onClick={() => onDeleteApplication(app.id)}
@@ -408,8 +450,39 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Delete</span>
                       </button>
+                      </div>
                     </td>
                   </tr>
+                  {editingDetailsId === app.id && (
+                    <tr>
+                      <td colSpan={9} className="bg-slate-50 px-4 py-4 dark:bg-slate-950">
+                        <form onSubmit={(event) => handleSaveDetails(event, app.id)} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Application deadline</label>
+                            <input type="date" aria-label={`Deadline for ${app.company}`} value={detailDraft.deadline} onChange={(e) => setDetailDraft((current) => ({ ...current, deadline: e.target.value }))} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Follow-up date</label>
+                            <input type="date" aria-label={`Follow-up for ${app.company}`} value={detailDraft.followUpDate} onChange={(e) => setDetailDraft((current) => ({ ...current, followUpDate: e.target.value }))} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Job post link</label>
+                            <input type="url" aria-label={`Job link for ${app.company}`} maxLength={2048} value={detailDraft.jobLink} onChange={(e) => setDetailDraft((current) => ({ ...current, jobLink: e.target.value }))} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" />
+                          </div>
+                          <div className="sm:col-span-2 lg:col-span-4">
+                            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Notes</label>
+                            <textarea aria-label={`Notes for ${app.company}`} maxLength={2000} rows={2} value={detailDraft.notes} onChange={(e) => setDetailDraft((current) => ({ ...current, notes: e.target.value }))} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" />
+                          </div>
+                          {detailsError && <p role="alert" className="text-xs text-red-600 dark:text-red-400 sm:col-span-2 lg:col-span-4">{detailsError}</p>}
+                          <div className="flex items-center justify-end gap-2 sm:col-span-2 lg:col-span-4">
+                            <button type="button" onClick={() => setEditingDetailsId(null)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs dark:border-slate-700">Cancel</button>
+                            <button type="submit" className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white">Save details</button>
+                          </div>
+                        </form>
+                      </td>
+                    </tr>
+                  )}
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>
