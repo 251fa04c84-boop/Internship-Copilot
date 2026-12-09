@@ -247,6 +247,39 @@ export function updateTrackedApplicationStatus(
   return updated;
 }
 
+export function updateTrackedApplicationDetails(
+  id: string,
+  details: Partial<Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>>,
+  storage: StorageLike | null = getDefaultStorage()
+): TrackedApplication[] {
+  if (details.deadline !== undefined && !isValidOptionalDate(details.deadline)) {
+    throw new Error('Deadline must be a valid calendar date.');
+  }
+  if (details.followUpDate !== undefined && !isValidOptionalDate(details.followUpDate)) {
+    throw new Error('Follow-up date must be a valid calendar date.');
+  }
+  if (details.jobLink !== undefined && !isValidOptionalUrl(details.jobLink)) {
+    throw new Error('Job link must use http or https.');
+  }
+  if (details.notes !== undefined && !isValidOptionalNotes(details.notes)) {
+    throw new Error('Notes must be 2,000 characters or fewer.');
+  }
+
+  const { items } = loadTrackedApplications(storage);
+  const now = new Date().toISOString();
+  const updated = items.map((item) => {
+    if (item.id !== id) return item;
+    const patch: Partial<TrackedApplication> = { updatedAt: now };
+    if (details.deadline !== undefined) patch.deadline = normalizeOptionalDate(details.deadline);
+    if (details.followUpDate !== undefined) patch.followUpDate = normalizeOptionalDate(details.followUpDate);
+    if (details.jobLink !== undefined) patch.jobLink = normalizeOptionalUrl(details.jobLink);
+    if (details.notes !== undefined) patch.notes = details.notes.trim().slice(0, 2000) || undefined;
+    return { ...item, ...patch };
+  });
+  saveTrackedApplications(updated, storage);
+  return updated;
+}
+
 export function deleteTrackedApplication(
   id: string,
   storage: StorageLike | null = getDefaultStorage()
