@@ -733,6 +733,30 @@ async function runAllTests() {
     assert.equal(isRequirementEligibleForScoring(ledger.requirements[0]), false);
   });
 
+  await test('0.3a Requirement decisions cannot transfer across model-generated ledger reorderings', () => {
+    const jd = 'Required Skills:\n- React\n- TypeScript';
+    const firstRun = buildJobRequirementLedger(jd, ['React', 'TypeScript'], []);
+    const staleIndexDecision = { 'req-1': 'ACCEPTED' as const };
+    const reorderedRun = buildJobRequirementLedger(jd, ['TypeScript', 'React'], []);
+    const jobAnalysis = {
+      companyName: 'Example',
+      roleTitle: 'Intern',
+      requiredSkills: ['TypeScript', 'React'],
+      preferredSkills: [],
+      educationRequirements: [],
+      experienceRequirements: [],
+      responsibilities: [],
+      keywords: [],
+    };
+    const filtered = applyRequirementReviewsToJobAnalysis(jobAnalysis, reorderedRun, staleIndexDecision);
+    assert.deepEqual(filtered.requiredSkills, [], 'A stale positional ID must not accept a different requirement after model output order changes');
+    const stableDecision = {
+      [requirementDecisionKey(firstRun.requirements[0].text, firstRun.requirements[0].category)]: 'ACCEPTED' as const,
+    };
+    const stableFiltered = applyRequirementReviewsToJobAnalysis(jobAnalysis, reorderedRun, stableDecision);
+    assert.deepEqual(stableFiltered.requiredSkills, ['React'], 'A semantic decision key must continue to identify the same requirement after reordering');
+  });
+
   await test('0.4 Candidate decisions fail closed when filtering job requirements for scoring', () => {
     const jd = 'Required Skills:\n- React\n- TypeScript\nPreferred Skills:\n- Docker';
     const ledger = buildJobRequirementLedger(jd, ['React', 'TypeScript', 'Kubernetes'], ['Docker']);
@@ -747,10 +771,10 @@ async function runAllTests() {
       keywords: [],
     };
     const filtered = applyRequirementReviewsToJobAnalysis(jobAnalysis, ledger, {
-      'req-1': 'ACCEPTED',
-      'req-2': 'PENDING',
-      'req-3': 'ACCEPTED',
-      'req-4': 'ACCEPTED',
+      [requirementDecisionKey('React', 'REQUIRED')]: 'ACCEPTED',
+      [requirementDecisionKey('TypeScript', 'REQUIRED')]: 'PENDING',
+      [requirementDecisionKey('Kubernetes', 'INFERRED')]: 'ACCEPTED',
+      [requirementDecisionKey('Docker', 'PREFERRED')]: 'ACCEPTED',
     });
     assert.deepEqual(filtered.requiredSkills, ['React']);
     assert.deepEqual(filtered.preferredSkills, ['Docker']);
