@@ -183,6 +183,8 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
 
   // Browser PDF upload states
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
+  const pdfParseRequestIdRef = useRef(0);
+  useEffect(() => () => { pdfParseRequestIdRef.current += 1; }, []);
   const [isParsingPdf, setIsParsingPdf] = useState(false);
   const [pdfNotice, setPdfNotice] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -202,6 +204,8 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   const plainSummary = useMemo(() => (report ? buildPlainLanguageSummary(report) : null), [report]);
 
   const handleLoadSample = () => {
+    pdfParseRequestIdRef.current += 1;
+    setIsParsingPdf(false);
     setCvText(SAMPLE_CV_TEXT);
     setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
     setIsSampleLoaded(true);
@@ -212,6 +216,8 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   };
 
   const handleClearInputs = () => {
+    pdfParseRequestIdRef.current += 1;
+    setIsParsingPdf(false);
     setCvText('');
     setJobDescriptionText('');
     setIsSampleLoaded(false);
@@ -224,6 +230,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   const handlePdfFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const requestId = ++pdfParseRequestIdRef.current;
     setIsParsingPdf(true);
     setPdfNotice(null);
     setPdfError(null);
@@ -233,6 +240,8 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
       // PDF.js and its worker are loaded only when a candidate uploads a PDF.
       const { extractTextFromPdfFile } = await import('../utils/pdfParser.ts');
       const result = await extractTextFromPdfFile(file);
+      // A newer upload, manual edit, sample load, clear, or unmount supersedes this parse.
+      if (requestId !== pdfParseRequestIdRef.current) return;
       if (result.success) {
         setCvText(result.extractedText);
         setIsSampleLoaded(false);
@@ -244,11 +253,15 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
         );
       }
     } catch {
-      setPdfError('Could not parse this PDF in the browser. Your existing CV text was left unchanged; please paste your CV text directly if needed.');
+      if (requestId === pdfParseRequestIdRef.current) {
+        setPdfError('Could not parse this PDF in the browser. Your existing CV text was left unchanged; please paste your CV text directly if needed.');
+      }
     } finally {
-      setIsParsingPdf(false);
-      if (pdfInputRef.current) {
-        pdfInputRef.current.value = '';
+      if (requestId === pdfParseRequestIdRef.current) {
+        setIsParsingPdf(false);
+        if (pdfInputRef.current) {
+          pdfInputRef.current.value = '';
+        }
       }
     }
   };
@@ -593,6 +606,10 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             rows={11}
             value={cvText}
             onChange={(e) => {
+              // Manual edits take precedence over any PDF extraction still in flight.
+              pdfParseRequestIdRef.current += 1;
+              setIsParsingPdf(false);
+              setUploadedPdfName(null);
               setCvText(e.target.value);
               if (isSampleLoaded) setIsSampleLoaded(false);
               if (localValidationErrors.cv) {
