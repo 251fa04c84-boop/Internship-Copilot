@@ -100,12 +100,12 @@ try {
   let requestCount = 0;
   await page.route('**/api/analyze/stream', async (route) => {
     requestCount += 1;
-    if (requestCount === 1) {
-      await new Promise((resolve) => setTimeout(resolve, 8000));
+    if (requestCount === 1 || requestCount === 3) {
+      await new Promise((resolve) => setTimeout(resolve, requestCount === 1 ? 8000 : 1500));
       try {
         await route.fulfill({ status: 200, contentType: 'application/x-ndjson', body: '' });
       } catch {
-        // Expected when the browser aborts the first request during cancellation.
+        // Expected when the browser aborts a request during cancellation or input replacement.
       }
       return;
     }
@@ -134,7 +134,31 @@ try {
     throw new Error(`Expected 2 analysis attempts after cancellation and retry; received ${requestCount}.`);
   }
 
-  console.log('Browser smoke passed: responsive layout, navigation, offline candidate-review score recalculation/export gating, cancellation, and retry.');
+  // Editing either source while a request is in flight must abort that request,
+  // clear running state, and prevent the old stream from restoring a stale report.
+  const editRequest = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/api/analyze/stream'),
+    { timeout: 10000 }
+  );
+  await runButton.click();
+  await editRequest;
+  await page.locator('#cv-textarea').fill('Replacement CV entered while analysis is in flight.');
+  await runButton.waitFor({ state: 'visible' });
+  if (!(await runButton.isEnabled())) {
+    throw new Error('CV edits must abort the active analysis and re-enable the run action.');
+  }
+  if (await page.locator('#step-3-results').count()) {
+    throw new Error('An older analysis report must not remain visible after a CV edit.');
+  }
+  await page.waitForTimeout(1700);
+  if (await page.locator('#step-3-results').count()) {
+    throw new Error('A superseded analysis stream must not repopulate the report after a CV edit.');
+  }
+  if (requestCount !== 3) {
+    throw new Error(`Expected a third request for the CV-edit race test; received ${requestCount}.`);
+  }
+
+  console.log('Browser smoke passed: responsive layout, navigation, requirement-review recalculation/export gating, cancellation/retry, and stale-stream invalidation after CV edits.');
 } finally {
   await browser.close();
 }
