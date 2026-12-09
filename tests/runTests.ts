@@ -1954,6 +1954,12 @@ async function runAllTests() {
     assert.equal(isRetryableGeminiError(new Error('malformed JSON response')), true);
     assert.equal(isRetryableGeminiError({ status: 400, message: 'invalid request' }), false);
     assert.equal(isRetryableGeminiError({ status: 404, message: 'temporary 503 not found' }), false);
+    assert.equal(isRetryableGeminiError({ status: 400, message: 'upstream HTTP 503 unavailable' }), false);
+    assert.equal(isRetryableGeminiError({ status: 401, code: 'UNAVAILABLE', message: 'invalid credentials' }), false);
+    assert.equal(isRetryableGeminiError({ status: 408, message: 'request timeout' }), false);
+    assert.equal(isRetryableGeminiError({ status: 503, message: 'model not found' }), true);
+    assert.equal(isRetryableGeminiError({ status: 200, message: 'HTTP 503 transient text' }), false);
+    assert.equal(isRetryableGeminiError({ statusCode: 400, message: 'RESOURCE_EXHAUSTED' }), false);
     assert.equal(isRetryableGeminiError({ status: '429', message: 'rate limited' }), true);
     assert.equal(isRetryableGeminiError({ statusCode: '503' }), true);
     assert.equal(isRetryableGeminiError({ status: '404', message: 'temporary 503' }), false);
