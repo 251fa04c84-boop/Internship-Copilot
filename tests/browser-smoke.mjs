@@ -67,6 +67,12 @@ try {
     const nav = page.getByRole('navigation', { name: 'Primary Navigation' });
     await nav.getByRole('link', { name: 'Home' }).waitFor();
     await nav.getByRole('link', { name: 'Analyze' }).waitFor();
+    if (await page.getByRole('button', { name: /Switch to (light|dark) theme/i }).count() !== 1) {
+      throw new Error('The global header must contain exactly one theme toggle.');
+    }
+    if (await page.getByRole('button', { name: 'New Analysis' }).count() !== 0) {
+      throw new Error('The duplicate New Analysis header action must be removed.');
+    }
   }
 
   await page.setViewportSize({ width: 320, height: 900 });
@@ -103,6 +109,14 @@ try {
   const recalculateDemoButton = page.getByRole('button', { name: 'Recalculate sample score' });
   await recalculateDemoButton.waitFor();
   await recalculateDemoButton.click();
+
+  await page.getByRole('tab', { name: /Tailored Bullets/ }).click();
+  await page.getByRole('button', { name: 'Copy All Verified Bullets' }).waitFor();
+  await page.getByRole('button', { name: 'Download Bullets' }).waitFor();
+  await page.getByRole('tab', { name: /Email \/ Message/ }).click();
+  await page.getByRole('button', { name: 'Copy Email' }).waitFor();
+  await page.getByRole('button', { name: 'Download Email' }).waitFor();
+  await page.getByRole('tab', { name: /Fit Score/ }).click();
   await page.getByRole('status').getByText(/Requirement decisions changed/i).waitFor({ state: 'detached' });
   const recalculatedScoreLabel = await scoreTab.textContent();
   if (recalculatedScoreLabel === baselineScoreLabel) {
@@ -248,6 +262,25 @@ try {
   }
   if (requestCount !== 4) {
     throw new Error(`Expected a fourth request for the JD-edit race test; received ${requestCount}.`);
+  }
+
+  // Tracker metadata and CSV export stay local to the browser.
+  await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Tracker' }).click();
+  await page.getByRole('button', { name: 'Log Application' }).click();
+  await page.getByPlaceholder('e.g. Veridian Cloud Systems').fill('Example Labs');
+  await page.getByPlaceholder('e.g. Software Engineering Intern').fill('Platform Intern');
+  await page.getByLabel('Application deadline').fill('2026-12-22');
+  await page.getByLabel('Follow-up date').fill('2026-12-29');
+  await page.getByLabel('Job post link').fill('https://example.com/jobs/platform-intern');
+  await page.getByLabel('Application notes').fill('Follow up after the technical screen.');
+  await page.getByRole('button', { name: 'Save Application' }).click();
+  await page.getByText('Example Labs', { exact: true }).waitFor();
+  await page.getByText('Deadline: Dec 22, 2026', { exact: false }).waitFor();
+  const trackerDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  const downloadedCsv = await trackerDownload;
+  if (downloadedCsv.suggestedFilename() !== 'internpilot-application-tracker.csv') {
+    throw new Error('Tracker CSV export must use the expected filename.');
   }
 
   console.log('Browser smoke passed: responsive layout, navigation, requirement-review recalculation/export gating, cancellation/retry, stale-stream invalidation after CV and JD edits, and stale PDF-extraction invalidation after a manual CV edit.');
