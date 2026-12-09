@@ -4,6 +4,7 @@
  */
 
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Moon, Sun } from 'lucide-react';
 import {
   AgentTimelineEvent,
   ApplicationStatus,
@@ -353,16 +354,16 @@ export default function App() {
           </a>
         </nav>
 
-        {/* Zone 3: 1 primary action */}
-        <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            onClick={() => handleNavigateAnalyze(false)}
-            className="px-4 py-2 text-xs sm:text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
-          >
-            New Analysis
-          </button>
-        </div>
+        {/* Single accessible theme control; analysis remains available in primary navigation and the home hero. */}
+        <button
+          type="button"
+          onClick={() => setIsDark(!isDark)}
+          aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+          title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+        >
+          {isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+        </button>
       </header>
 
       {/* Main Content Container (1440px baseline centered) */}
@@ -375,14 +376,7 @@ export default function App() {
           }
         >
         {activeScreen === 'home' && (
-          <HomeView
-            onNavigateAnalyze={handleNavigateAnalyze}
-            onNavigateAbout={() => setActiveScreen('about')}
-            onNavigateTracker={() => setActiveScreen('tracker')}
-            isDark={isDark}
-            onToggleTheme={() => setIsDark(!isDark)}
-            trackedCount={trackedApplications.length}
-          />
+          <HomeView onNavigateAnalyze={handleNavigateAnalyze} />
         )}
 
         {activeScreen === 'analyze' && (
@@ -454,14 +448,6 @@ export default function App() {
             InternPilot AI · Your CV and job description are sent to the InternPilot server for processing with Google Gemini.
           </div>
           <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => setIsDark(!isDark)}
-              className="hover:text-slate-900 dark:hover:text-slate-100 underline"
-            >
-              Switch to {isDark ? 'Light' : 'Dark'} Mode
-            </button>
-            <span aria-hidden="true">·</span>
             <button
               type="button"
               onClick={() => setActiveScreen('about')}
