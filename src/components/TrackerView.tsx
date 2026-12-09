@@ -121,6 +121,11 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => downloadTrackerCsv(applications)} disabled={applications.length === 0}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 px-3.5 py-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+            <Download className="h-4 w-4" /> Export CSV
+          </button>
         <button
           type="button"
           onClick={() => setShowAddForm(!showAddForm)}
@@ -129,6 +134,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
           <Plus className="w-4 h-4" />
           <span>{showAddForm ? 'Close Form' : 'Log Application'}</span>
         </button>
+        </div>
       </div>
 
       {/* Corrupted localStorage Warning Banner */}
@@ -219,6 +225,24 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
             </div>
           </div>
 
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Application deadline</label>
+              <input type="date" value={deadlineInput} onChange={(e) => setDeadlineInput(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Follow-up date</label>
+              <input type="date" value={followUpDateInput} onChange={(e) => setFollowUpDateInput(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Job post link</label>
+              <input type="url" value={jobLinkInput} onChange={(e) => setJobLinkInput(e.target.value)} placeholder="https://company.com/jobs/..." className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-4">
+              <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Notes</label>
+              <textarea value={notesInput} onChange={(e) => setNotesInput(e.target.value)} maxLength={2000} rows={2} placeholder="Recruiter contact, application details or next steps..." className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+            </div>
+          </div>
           {formError && <p className="text-xs text-red-600 dark:text-red-400">{formError}</p>}
 
           <div className="flex justify-end gap-2">
