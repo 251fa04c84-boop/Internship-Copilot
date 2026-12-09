@@ -73,6 +73,18 @@ import { consumeAnalysisStream } from '../src/utils/analysisStream.ts';
 import type { AgentId, CommunicationTone, CriticEvaluationResult } from '../src/types/internpilot.ts';
 import fs from 'node:fs';
 
+const validFitScorePayload = () => ({
+  overallScore: 50,
+  scoreBreakdown: { requiredSkillsScore: 20, preferredSkillsScore: 5, projectsAndExperienceScore: 15, educationAndFoundationsScore: 10 },
+  matchedSkills: [{ skill: 'React', status: 'MATCHED' as const, rationale: 'Used in a project', evidenceLine: 'Built a React application' }],
+  partiallyMatchedSkills: [],
+  missingSkills: [],
+  strengths: ['Project experience'],
+  gaps: ['Limited deployment experience'],
+  awardedExplanations: ['Evidence-backed project match'],
+  deductionExplanations: ['No production deployment evidence'],
+  scoreExplanation: 'Deterministic score explanation',
+});
 const validImprovementRecommendations = () => Array.from({ length: 5 }, (_, index) => ({
   id: `rec_${index + 1}`,
   gapAddressed: `Gap ${index + 1}`,
@@ -1392,6 +1404,82 @@ async function runAllTests() {
   // ============================================================================
   // GROUP 6: DETERMINISTIC FIT SCORING TESTS (SECTION 7)
   // ============================================================================
+  await test('6.0a Fit Scorer rejects null, array-shaped, and primitive payloads', () => {
+    for (const invalid of [null, [], 'score', 12]) {
+      assert.throws(() => validateFitScoreRuntime(invalid), /runtime schema validation/);
+    }
+  });
+
+  await test('6.0b Fit Scorer rejects malformed score breakdown containers', () => {
+    assert.throws(() => validateFitScoreRuntime({ overallScore: 50, scoreBreakdown: [] }), /runtime schema validation/);
+    assert.throws(() => validateFitScoreRuntime({ overallScore: 50, scoreBreakdown: null }), /runtime schema validation/);
+  });
+
+  await test('6.0c Fit Scorer rejects non-finite and out-of-range score components', () => {
+    for (const [field, value] of [['requiredSkillsScore', 46], ['preferredSkillsScore', -1], ['projectsAndExperienceScore', Infinity], ['educationAndFoundationsScore', NaN]] as const) {
+      const payload = validFitScorePayload();
+      (payload.scoreBreakdown as unknown as Record<string, unknown>)[field] = value;
+      assert.throws(() => validateFitScoreRuntime(payload), new RegExp(field + ' must be a finite number'));
+    }
+  });
+
+  await test('6.0d Fit Scorer rejects out-of-range overall score', () => {
+    const payload = validFitScorePayload();
+    payload.overallScore = 101;
+    assert.throws(() => validateFitScoreRuntime(payload), /overallScore must be between 0 and 100/);
+  });
+
+  await test('6.0e Fit Scorer validates skill arrays and item objects', () => {
+    for (const invalid of [null, [], 'React']) {
+      const payload = validFitScorePayload();
+      payload.matchedSkills = [invalid] as unknown as typeof payload.matchedSkills;
+      assert.throws(() => validateFitScoreRuntime(payload), /matchedSkills entry 1 must be an object/);
+    }
+  });
+
+  await test('6.0f Fit Scorer rejects malformed skill and rationale fields', () => {
+    for (const field of ['skill', 'rationale']) {
+      const payload = validFitScorePayload();
+      (payload.matchedSkills[0] as unknown as Record<string, unknown>)[field] = 42;
+      assert.throws(() => validateFitScoreRuntime(payload), /invalid skill or rationale text/);
+    }
+  });
+
+  await test('6.0g Fit Scorer bounds skill labels and evidence lines', () => {
+    const payload = validFitScorePayload();
+    (payload.matchedSkills[0] as unknown as Record<string, unknown>).skill = 'x'.repeat(161);
+    assert.throws(() => validateFitScoreRuntime(payload), /invalid skill or rationale text/);
+    const evidence = validFitScorePayload();
+    (evidence.matchedSkills[0] as unknown as Record<string, unknown>).evidenceLine = 'x'.repeat(4001);
+    assert.throws(() => validateFitScoreRuntime(evidence), /evidenceLine exceeds/);
+  });
+
+  await test('6.0h Fit Scorer rejects malformed text arrays and non-string entries', () => {
+    const payload = validFitScorePayload();
+    (payload.strengths as unknown as unknown[]) = [42];
+    assert.throws(() => validateFitScoreRuntime(payload), /strengths entry 1 must be non-empty text/);
+    const malformed = validFitScorePayload();
+    (malformed.gaps as unknown) = {};
+    assert.throws(() => validateFitScoreRuntime(malformed), /gaps must be an array/);
+  });
+
+  await test('6.0i Fit Scorer bounds explanation and summary collections', () => {
+    const payload = validFitScorePayload();
+    payload.awardedExplanations = Array.from({ length: 101 }, () => 'reason');
+    assert.throws(() => validateFitScoreRuntime(payload), /awardedExplanations must be an array/);
+    const longText = validFitScorePayload();
+    longText.deductionExplanations = ['x'.repeat(1201)];
+    assert.throws(() => validateFitScoreRuntime(longText), /deductionExplanations entry 1/);
+  });
+
+  await test('6.0j Fit Scorer recomputes overall score from validated components', () => {
+    const payload = validFitScorePayload();
+    payload.overallScore = 99;
+    payload.scoreBreakdown = { requiredSkillsScore: 20, preferredSkillsScore: 5, projectsAndExperienceScore: 10, educationAndFoundationsScore: 5 };
+    const result = validateFitScoreRuntime(payload);
+    assert.equal(result.overallScore, 40);
+  });
+
   await test('6.1 Deterministic Fit Scorer produces identical scores for identical inputs regardless of LLM numerical variance', () => {
     const scoreRunA = validateFitScoreRuntime(
       { overallScore: 12, strengths: ['A'], gaps: ['B'] },
