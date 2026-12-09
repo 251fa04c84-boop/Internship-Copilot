@@ -451,7 +451,7 @@ export default function App() {
         </Suspense>
       </main>
 
-      {/* Quiet Footer with Privacy Guarantee & Theme Switcher */}
+      {/* Quiet Footer with Privacy and Methodology Link */}
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-6 px-4 sm:px-8 mt-auto">
         <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <div>
