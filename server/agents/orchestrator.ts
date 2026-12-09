@@ -145,11 +145,11 @@ export function isRetryableGeminiError(error: unknown): boolean {
   const combined = `${code} ${message}`;
   // Explicit permanent model/endpoint lookup failures must not be retried,
   // even if an upstream wrapper also reports a transient-looking HTTP status.
-  if (/not found|NOT_FOUND|\\b404\\b|does not exist/i.test(combined)) return false;
+  if (/not found|NOT_FOUND|\b404\b|does not exist/i.test(combined)) return false;
   if (status !== undefined) {
     return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
   }
-  return /\\b(?:429|500|502|503|504)\\b|UNAVAILABLE|RESOURCE_EXHAUSTED|malformed JSON/i.test(combined);
+  return /\b(?:429|500|502|503|504)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|malformed JSON/i.test(combined);
 }
 
 async function withBoundedRetry<T>(
