@@ -21,12 +21,22 @@ export interface PdfExtractionResult {
 }
 
 export const MAX_PDF_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB browser-local guard
+export const MAX_PDF_PAGES = 100; // Bound client-side parsing work for unusually large PDFs
 
 /**
  * Validates and evaluates extracted text from a PDF document.
  * Detects empty or scanned/image-only PDFs where selectable text is missing.
  */
 export function evaluateExtractedPdfPages(pageTexts: string[]): PdfExtractionResult {
+  if (pageTexts.length > MAX_PDF_PAGES) {
+    return {
+      success: false,
+      extractedText: '',
+      pageCount: pageTexts.length,
+      error: `PDF contains more than ${MAX_PDF_PAGES} pages. Please upload a shorter CV or paste the relevant text directly.`,
+    };
+  }
+
   const cleanedPages = pageTexts
     .map((page) =>
       page
@@ -90,6 +100,15 @@ export async function extractTextFromPdfArrayBuffer(
     });
     const pdfDoc = await loadingTask.promise;
     const numPages = pdfDoc.numPages;
+    if (numPages > MAX_PDF_PAGES) {
+      await pdfDoc.destroy();
+      return {
+        success: false,
+        extractedText: '',
+        pageCount: numPages,
+        error: `PDF contains more than ${MAX_PDF_PAGES} pages. Please upload a shorter CV or paste the relevant text directly.`,
+      };
+    }
     const pageTexts: string[] = [];
 
     for (let pageNum = 1; pageNum <= numPages; pageNum++) {
