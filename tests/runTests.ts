@@ -10,6 +10,7 @@ import {
   SAMPLE_LABEL,
 } from '../src/data/sampleData.ts';
 import {
+  MAX_INPUT_LENGTH,
   classifySkillEvidenceTier,
   decomposeAndVerifyBulletClaims,
   findExactSourceSpan,
