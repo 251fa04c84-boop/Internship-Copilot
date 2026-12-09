@@ -64,7 +64,7 @@ import {
 import { computeDeterministicFitScore, extractSkillsDeterministicallyFromJD } from '../src/utils/fitScoring.ts';
 import { formatReportAsTxt } from '../src/utils/exportTxt.ts';
 import { buildVerifiedDocxDossierModel, generateReportDocxBuffer } from '../src/utils/exportDocx.ts';
-import { evaluateExtractedPdfPages } from '../src/utils/pdfParser.ts';
+import { evaluateExtractedPdfPages, MAX_PDF_PAGES } from '../src/utils/pdfParser.ts';
 import {
   buildDeterministicJudgeDemoReport,
   recalculateDeterministicJudgeDemoReport,
@@ -5336,6 +5336,18 @@ async function runAllTests() {
       scannedResult.error && scannedResult.error.includes('scanned image'),
       'Must warn clearly when a PDF has no selectable text (scanned image)'
     );
+  });
+
+  await test('14.6a Browser PDF extraction rejects documents above the page-count safety limit', () => {
+    const excessivePages = Array.from(
+      { length: MAX_PDF_PAGES + 1 },
+      () => 'A sufficiently long selectable text line for a synthetic CV page.'
+    );
+    const result = evaluateExtractedPdfPages(excessivePages);
+    assert.equal(result.success, false);
+    assert.equal(result.extractedText, '');
+    assert.equal(result.pageCount, MAX_PDF_PAGES + 1);
+    assert.ok(result.error?.includes(`more than ${MAX_PDF_PAGES} pages`));
   });
 
   await test('14.7 [Round 3 Priority 1 #6 — DOCX Export Excludes REMOVED Claims] Generates .docx buffer with verified bullets, email, LinkedIn note, and 5-item checklist while excluding REMOVED bullets', async () => {
