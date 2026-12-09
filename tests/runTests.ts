@@ -1902,6 +1902,65 @@ async function runAllTests() {
     );
   });
 
+  await test('7.3a Both analysis endpoints enforce request timeouts and abort in-flight pipeline work', async () => {
+    let abortObserved = 0;
+    const abortAwareGenerator: StructuredLLMGenerator = {
+      async generateJson<T>(params: Parameters<StructuredLLMGenerator['generateJson']>[0]): Promise<T> {
+        return await new Promise<T>((_resolve, reject) => {
+          const signal = params.abortSignal;
+          if (!signal) {
+            reject(new Error('Expected request AbortSignal'));
+            return;
+          }
+          const onAbort = () => {
+            abortObserved += 1;
+            signal.removeEventListener('abort', onAbort);
+            reject(new Error('Request cancelled by client.'));
+          };
+          signal.addEventListener('abort', onAbort, { once: true });
+          if (signal.aborted) onAbort();
+        });
+      },
+    };
+    const app = createApp({
+      requestTimeoutMs: 100,
+      customGeneratorFactory: () => abortAwareGenerator,
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      const headers = { 'Content-Type': 'application/json', Origin: 'http://127.0.0.1:3000' };
+      const rawBody = JSON.stringify({
+        cvText: SAMPLE_CV_TEXT,
+        jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+      });
+
+      const standardResponse = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers,
+        rawBody,
+      });
+      assert.equal(standardResponse.status, 504);
+      assert.ok(standardResponse.body.includes('REQUEST_TIMEOUT'));
+
+      const streamResponse = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze/stream',
+        headers,
+        rawBody,
+      });
+      assert.equal(streamResponse.status, 200);
+      const streamEvents = streamResponse.body.trim().split('\\n').map((line) => JSON.parse(line));
+      assert.ok(streamEvents.some((event) => event.type === 'error' && event.code === 'REQUEST_TIMEOUT'));
+      assert.ok(abortObserved >= 2, 'Both endpoint timeouts should abort their active pipeline generators.');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   await test('7.3a Provider error classification uses status-code boundaries and case-insensitive messages', () => {
     assert.equal(sanitizeErrorMessage('upstream HTTP 403 denied').code, 'AUTH_ERROR');
     assert.equal(sanitizeErrorMessage('upstream HTTP 429 quota').code, 'QUOTA_EXCEEDED');
