@@ -62,10 +62,11 @@ export default function App() {
     return false;
   });
 
-  // Analyze state
-  const [cvText, setCvText] = useState<string>(SAMPLE_CV_TEXT);
-  const [jobDescriptionText, setJobDescriptionText] = useState<string>(SAMPLE_JOB_DESCRIPTION_TEXT);
-  const [isSampleLoaded, setIsSampleLoaded] = useState<boolean>(true);
+  // Start with empty inputs so a normal analysis never silently submits demo data.
+  // The sample is available only when the user explicitly chooses the sample/demo action.
+  const [cvText, setCvText] = useState<string>('');
+  const [jobDescriptionText, setJobDescriptionText] = useState<string>('');
+  const [isSampleLoaded, setIsSampleLoaded] = useState<boolean>(false);
   const [communicationTone, setCommunicationTone] = useState<CommunicationTone>('Professional');
   const [timeline, setTimeline] = useState<AgentTimelineEvent[]>(DEFAULT_TIMELINE);
   const [isRunning, setIsRunning] = useState<boolean>(false);
