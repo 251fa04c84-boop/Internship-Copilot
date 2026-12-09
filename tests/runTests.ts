@@ -1968,6 +1968,8 @@ async function runAllTests() {
     assert.equal(isRetryableGeminiError({ response: { status: '400' }, message: 'bad request' }), false);
     assert.equal(isRetryableGeminiError({ status: ' 500 ' }), true);
     assert.equal(isRetryableGeminiError({ status: '5xx' }), false);
+    assert.equal(isRetryableGeminiError({ status: '5xx', statusCode: 503 }), true);
+    assert.equal(isRetryableGeminiError({ statusCode: 'unknown', response: { status: 502 } }), true);
     assert.equal(isRetryableGeminiError({ status: 0 }), false);
     assert.equal(isRetryableGeminiError({ status: null, statusCode: 503 }), true);
     assert.equal(isRetryableGeminiError(new Error('HTTP 404 model not found')), false);
