@@ -170,7 +170,7 @@ export function applyRequirementReviewsToJobAnalysis(
   decisions: Record<string, RequirementReviewStatus>
 ): JobAnalysisResult {
   const accepted = ledger.requirements
-    .map((item) => reviewJobRequirement(item, decisions[requirementDecisionKey(item.text, item.category)] ?? decisions[item.id] ?? item.reviewStatus))
+    .map((item) => reviewJobRequirement(item, decisions[requirementDecisionKey(item.text, item.category)] ?? item.reviewStatus))
     .filter(isRequirementEligibleForScoring);
   // The source-verified ledger is authoritative for both category and eligibility.
   // Do not intersect it with the model's original arrays: a Job Analyst category
