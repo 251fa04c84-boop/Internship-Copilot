@@ -231,7 +231,7 @@ try {
   if (await page.getByRole('alert').count()) {
     throw new Error('A superseded PDF extraction must not surface a stale parsing error.');
   }
-  await page.getByRole('button', { name: 'Upload PDF CV' }).waitFor();
+  await page.getByRole('button', { name: 'Upload CV PDF' }).waitFor();
 
   // Restore full-length synthetic inputs after the PDF race check so the
   // following request-race test is not blocked by client-side minimum lengths.
