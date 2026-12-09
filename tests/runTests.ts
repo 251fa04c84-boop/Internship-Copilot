@@ -41,6 +41,7 @@ import {
   validateImprovementsRuntime,
   validateResumeBulletsRuntime,
   validateCVExtractionRuntime,
+  validateJobAnalysisRuntime,
 } from '../server/agents/schemas.ts';
 import {
   type StructuredLLMGenerator,
@@ -3629,6 +3630,105 @@ async function runAllTests() {
     assert.equal(result.skills[0].skill, 'React');
     assert.equal(result.skills[0].evidenceTier, classifySkillEvidenceTier('React', cv).tier);
     assert.deepEqual(result.projects, []);
+  });
+
+  await test('10.14a Job Analyst rejects non-object payloads and malformed skill arrays', () => {
+    assert.throws(() => validateJobAnalysisRuntime(null), /Job Analyst response failed runtime schema validation/);
+    assert.throws(() => validateJobAnalysisRuntime({ requiredSkills: 'React' }), /Job Analyst response failed runtime schema validation/);
+  });
+
+  await test('10.14b Job Analyst rejects non-string required skill entries', () => {
+    assert.throws(
+      () => validateJobAnalysisRuntime({ requiredSkills: ['React', 42] }),
+      /required skills item 2 must be a string/
+    );
+  });
+
+  await test('10.14c Job Analyst bounds required and preferred skill counts', () => {
+    assert.throws(
+      () => validateJobAnalysisRuntime({ requiredSkills: Array.from({ length: 101 }, () => 'React') }),
+      /required skills exceeds the 100-item limit/
+    );
+    assert.throws(
+      () => validateJobAnalysisRuntime({ requiredSkills: [], preferredSkills: Array.from({ length: 101 }, () => 'React') }),
+      /preferred skills exceeds the 100-item limit/
+    );
+  });
+
+  await test('10.14d Job Analyst bounds requirement text lengths', () => {
+    assert.throws(
+      () => validateJobAnalysisRuntime({ requiredSkills: ['R'.repeat(241)] }),
+      /required skills item 1 exceeds the 240-character limit/
+    );
+  });
+
+  await test('10.14e Job Analyst validates every optional text-array field', () => {
+    const invalid = [
+      { educationRequirements: [null] },
+      { experienceRequirements: [false] },
+      { responsibilities: [{}] },
+      { keywords: [7] },
+    ];
+    for (const extra of invalid) {
+      assert.throws(
+        () => validateJobAnalysisRuntime({ requiredSkills: [], ...extra }),
+        /must be a string/
+      );
+    }
+  });
+
+  await test('10.14f Job Analyst applies safe defaults to omitted optional arrays', () => {
+    const result = validateJobAnalysisRuntime({ requiredSkills: [' React '] });
+    assert.deepEqual(result.requiredSkills, ['React']);
+    assert.deepEqual(result.preferredSkills, []);
+    assert.deepEqual(result.educationRequirements, []);
+    assert.deepEqual(result.experienceRequirements, []);
+    assert.deepEqual(result.responsibilities, []);
+    assert.deepEqual(result.keywords, []);
+  });
+
+  await test('10.14g Job Analyst bounds company and role labels', () => {
+    assert.throws(
+      () => validateJobAnalysisRuntime({ companyName: 'C'.repeat(241), requiredSkills: [] }),
+      /company name exceeds the 240-character limit/
+    );
+    assert.throws(
+      () => validateJobAnalysisRuntime({ roleTitle: 'R'.repeat(241), requiredSkills: [] }),
+      /role title exceeds the 240-character limit/
+    );
+  });
+
+  await test('10.14h Job Analyst bounds education and experience requirement collections', () => {
+    assert.throws(
+      () => validateJobAnalysisRuntime({ requiredSkills: [], educationRequirements: Array.from({ length: 61 }, () => 'Degree') }),
+      /education requirements exceeds the 60-item limit/
+    );
+    assert.throws(
+      () => validateJobAnalysisRuntime({ requiredSkills: [], experienceRequirements: Array.from({ length: 61 }, () => 'Experience') }),
+      /experience requirements exceeds the 60-item limit/
+    );
+  });
+
+  await test('10.14i Job Analyst bounds responsibilities and keyword collections', () => {
+    assert.throws(
+      () => validateJobAnalysisRuntime({ requiredSkills: [], responsibilities: Array.from({ length: 101 }, () => 'Build') }),
+      /responsibilities exceeds the 100-item limit/
+    );
+    assert.throws(
+      () => validateJobAnalysisRuntime({ requiredSkills: [], keywords: Array.from({ length: 151 }, () => 'React') }),
+      /keywords exceeds the 150-item limit/
+    );
+  });
+
+  await test('10.14j Job Analyst rejects overlong responsibility and keyword entries', () => {
+    assert.throws(
+      () => validateJobAnalysisRuntime({ requiredSkills: [], responsibilities: ['R'.repeat(1001)] }),
+      /responsibilities item 1 exceeds the 1000-character limit/
+    );
+    assert.throws(
+      () => validateJobAnalysisRuntime({ requiredSkills: [], keywords: ['K'.repeat(161)] }),
+      /keywords item 1 exceeds the 160-character limit/
+    );
   });
 
   await test('11.1 [Phase 3 — Origin Path/Query/Fragment/Credentials] Rejects Origin values containing paths, query strings, fragments, or user credentials', async () => {
