@@ -303,7 +303,7 @@ export default function App() {
           InternPilot AI
         </a>
 
-        {/* Zone 2: 4 concise single-line text navigation links */}
+        {/* Navigation stays compact; the Home hero owns the primary Analyze action. */}
         <nav aria-label="Primary Navigation" className="order-3 flex w-full items-center justify-between gap-2 text-xs font-medium sm:order-none sm:w-auto sm:justify-start sm:gap-7 sm:text-sm">
           <a
             href="#home"
@@ -319,6 +319,7 @@ export default function App() {
           >
             Home
           </a>
+          {activeScreen !== 'home' && (
           <a
             href="#analyze"
             onClick={(e) => {
@@ -333,6 +334,7 @@ export default function App() {
           >
             Analyze
           </a>
+          )}
           <a
             href="#tracker"
             onClick={(e) => {
