@@ -393,7 +393,7 @@ export async function runInternPilotPipeline(params: {
   const decisions = sanitizeRequirementDecisions(params.requirementDecisions);
   const reviewedRequirements = jobRequirementLedger.requirements.map((item) => ({
     ...item,
-    reviewStatus: decisions[requirementDecisionKey(item.text, item.category)] ?? decisions[item.id] ?? 'PENDING',
+    reviewStatus: decisions[requirementDecisionKey(item.text, item.category)] ?? 'PENDING',
   }));
   const reviewedLedger = {
     ...jobRequirementLedger,
