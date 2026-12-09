@@ -101,7 +101,7 @@ export async function extractTextFromPdfArrayBuffer(
     const pdfDoc = await loadingTask.promise;
     const numPages = pdfDoc.numPages;
     if (numPages > MAX_PDF_PAGES) {
-      await pdfDoc.destroy();
+      await loadingTask.destroy();
       return {
         success: false,
         extractedText: '',
