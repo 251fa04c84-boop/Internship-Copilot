@@ -763,22 +763,13 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
 
       {/* Analysis progress */}
       {(isRunning || report || timeline.some((t) => t.status !== 'pending')) && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-            <div>
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                Eight-Agent Live Execution Timeline
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Live progress through extraction, scoring and evidence checks
-              </p>
-            </div>
-            <div className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
-              {completedSteps} / {timeline.length} stages completed
-            </div>
-          </div>
+        <details open={isRunning} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+          <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 text-sm font-semibold text-slate-900 dark:border-slate-800 dark:text-slate-100">
+            <span>How this was checked</span>
+            <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{completedSteps} / {timeline.length} stages completed</span>
+          </summary>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-4">
             {timeline.map((step, idx) => {
               const isCompleted = step.status === 'completed';
               const isStepRunning = step.status === 'running';
@@ -845,13 +836,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               Add your CV and the job description, then start your analysis. Want to explore first? Load the sample data.
             </p>
           </div>
-          <div className="flex justify-center pt-2">
-            <button type="button" onClick={onLoadJudgeDemoProof || handleLoadSample} disabled={isRunning}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-4 py-2.5 text-xs font-medium text-blue-900 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200 dark:hover:bg-blue-900/60">
-              <Sparkles className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              <span>Try with a sample CV</span>
-            </button>
-          </div>v>
+
         </div>
       )}
 
