@@ -22,3 +22,69 @@
     cursor: pointer;
   }
 }
+
+
+/* Calm motion system: short, purposeful transitions with reduced-motion support. */
+@keyframes ip-rise-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ip-soft-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+
+.ip-hero > div:first-child {
+  animation: ip-rise-in 620ms cubic-bezier(.2,.75,.25,1) both;
+}
+
+.ip-hero-card {
+  animation: ip-rise-in 760ms 100ms cubic-bezier(.2,.75,.25,1) both;
+}
+
+.ip-hero-card > div:last-child {
+  animation: ip-soft-float 7s ease-in-out 900ms infinite;
+}
+
+.ip-reveal {
+  animation: ip-rise-in 560ms cubic-bezier(.2,.75,.25,1) both;
+}
+
+.ip-feature {
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.ip-feature:hover {
+  transform: translateY(-3px);
+  border-color: rgb(147 197 253);
+  box-shadow: 0 12px 28px rgb(15 23 42 / 7%);
+}
+
+.ip-home button,
+.ip-home a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ip-home button:focus-visible,
+.ip-home a:focus-visible {
+  outline: 2px solid rgb(59 130 246);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ip-hero > div:first-child,
+  .ip-hero-card,
+  .ip-hero-card > div:last-child,
+  .ip-reveal {
+    animation: none !important;
+  }
+
+  .ip-feature {
+    transition: none;
+  }
+
+  .ip-feature:hover {
+    transform: none;
+  }
+}
