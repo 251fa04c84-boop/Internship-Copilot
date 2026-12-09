@@ -100,7 +100,7 @@ try {
   let requestCount = 0;
   await page.route('**/api/analyze/stream', async (route) => {
     requestCount += 1;
-    if (requestCount === 1 || requestCount === 3) {
+    if (requestCount === 1 || requestCount === 3 || requestCount === 4) {
       await new Promise((resolve) => setTimeout(resolve, requestCount === 1 ? 8000 : 1500));
       try {
         await route.fulfill({ status: 200, contentType: 'application/x-ndjson', body: '' });
@@ -158,7 +158,29 @@ try {
     throw new Error(`Expected a third request for the CV-edit race test; received ${requestCount}.`);
   }
 
-  console.log('Browser smoke passed: responsive layout, navigation, requirement-review recalculation/export gating, cancellation/retry, and stale-stream invalidation after CV edits.');
+  // The same stale-stream protection must apply to JD edits, not only CV edits.
+  const jdEditRequest = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/api/analyze/stream'),
+    { timeout: 10000 }
+  );
+  await runButton.click();
+  await jdEditRequest;
+  await page.locator('#jd-textarea').fill('Replacement job description entered during analysis.');
+  if (!(await runButton.isEnabled())) {
+    throw new Error('JD edits must abort the active analysis and re-enable the run action.');
+  }
+  if (await page.locator('#step-3-results').count()) {
+    throw new Error('An old report must not remain visible after a JD edit.');
+  }
+  await page.waitForTimeout(1700);
+  if (await page.locator('#step-3-results').count()) {
+    throw new Error('A superseded stream must not repopulate the report after a JD edit.');
+  }
+  if (requestCount !== 4) {
+    throw new Error(`Expected a fourth request for the JD-edit race test; received ${requestCount}.`);
+  }
+
+  console.log('Browser smoke passed: responsive layout, navigation, requirement-review recalculation/export gating, cancellation/retry, and stale-stream invalidation after CV and JD edits.');
 } finally {
   await browser.close();
 }
