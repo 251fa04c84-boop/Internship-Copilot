@@ -65,7 +65,7 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
       status: 503,
     };
   }
-  if (scrubbed.includes('PERMISSION_DENIED') || scrubbed.includes('API_KEY_INVALID') || scrubbed.includes('403')) {
+  if (/PERMISSION_DENIED|API_KEY_INVALID|\\b403\\b/i.test(scrubbed)) {
     return {
       userMessage:
         'Gemini API authentication failed. Please verify or select a valid API key in the Settings > Secrets panel.',
@@ -73,7 +73,7 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
       status: 503,
     };
   }
-  if (scrubbed.includes('RESOURCE_EXHAUSTED') || scrubbed.includes('429')) {
+  if (/RESOURCE_EXHAUSTED|\\b429\\b/i.test(scrubbed)) {
     return {
       userMessage:
         'Gemini API rate limit or quota reached (429). Please wait a moment and retry, or upgrade your API key quota in Settings > Secrets.',
@@ -81,14 +81,14 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
       status: 429,
     };
   }
-  if (scrubbed.includes('timed out')) {
+  if (/timed out/i.test(scrubbed)) {
     return {
       userMessage: 'Analysis request timed out. Please retry.',
       code: 'REQUEST_TIMEOUT',
       status: 504,
     };
   }
-  if (scrubbed.includes('cancelled by client')) {
+  if (/cancelled by client/i.test(scrubbed)) {
     return {
       userMessage: 'Analysis request was cancelled.',
       code: 'REQUEST_CANCELLED',
