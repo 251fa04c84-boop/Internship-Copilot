@@ -136,10 +136,11 @@ export function isRetryableGeminiError(error: unknown): boolean {
       : String(error);
   const code = typeof record?.code === 'string' ? record.code : '';
   const combined = `${code} ${message}`;
-  const isModelNotFound = status === 404 || /not found|NOT_FOUND|\b404\b|does not exist/i.test(combined);
-  if (isModelNotFound) return false;
-  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504 ||
-    /\b(?:500|502|503|504)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|malformed JSON/i.test(combined);
+  if (status !== undefined) {
+    return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+  }
+  if (/not found|NOT_FOUND|\\b404\\b|does not exist/i.test(combined)) return false;
+  return /\\b(?:429|500|502|503|504)\\b|UNAVAILABLE|RESOURCE_EXHAUSTED|malformed JSON/i.test(combined);
 }
 
 async function withBoundedRetry<T>(
