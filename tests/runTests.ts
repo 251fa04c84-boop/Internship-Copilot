@@ -64,7 +64,7 @@ import {
 import { computeDeterministicFitScore, extractSkillsDeterministicallyFromJD } from '../src/utils/fitScoring.ts';
 import { formatReportAsTxt } from '../src/utils/exportTxt.ts';
 import { buildVerifiedDocxDossierModel, generateReportDocxBuffer } from '../src/utils/exportDocx.ts';
-import { evaluateExtractedPdfPages, MAX_PDF_PAGES } from '../src/utils/pdfParser.ts';
+import { evaluateExtractedPdfPages, extractTextFromPdfFile, MAX_PDF_FILE_SIZE_BYTES, MAX_PDF_PAGES } from '../src/utils/pdfParser.ts';
 import {
   buildDeterministicJudgeDemoReport,
   recalculateDeterministicJudgeDemoReport,
@@ -5348,6 +5348,24 @@ async function runAllTests() {
     assert.equal(result.extractedText, '');
     assert.equal(result.pageCount, MAX_PDF_PAGES + 1);
     assert.ok(result.error?.includes(`more than ${MAX_PDF_PAGES} pages`));
+  });
+
+  await test('14.6b Oversized PDF files are rejected before their bytes are read', async () => {
+    let arrayBufferWasCalled = false;
+    const oversizedFile = {
+      name: 'oversized-cv.pdf',
+      type: 'application/pdf',
+      size: MAX_PDF_FILE_SIZE_BYTES + 1,
+      async arrayBuffer() {
+        arrayBufferWasCalled = true;
+        throw new Error('Oversized file bytes must not be read');
+      },
+    } as File;
+    const result = await extractTextFromPdfFile(oversizedFile);
+    assert.equal(result.success, false);
+    assert.equal(result.pageCount, 0);
+    assert.ok(result.error?.includes('exceeds 10 MB'));
+    assert.equal(arrayBufferWasCalled, false);
   });
 
   await test('14.7 [Round 3 Priority 1 #6 — DOCX Export Excludes REMOVED Claims] Generates .docx buffer with verified bullets, email, LinkedIn note, and 5-item checklist while excluding REMOVED bullets', async () => {
