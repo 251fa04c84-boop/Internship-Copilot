@@ -305,6 +305,19 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
     setExpandedEvidenceIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const handleDownloadText = (filename: string, content: string) => {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
   const handleExportTxt = () => {
     if (!report) return;
     const content = formatReportAsTxt(report);
@@ -1379,6 +1392,11 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                         </>
                       )}
                     </button>
+                    <button type="button" disabled={hasPendingRequirementChanges}
+                      onClick={() => handleDownloadText('internpilot-tailored-bullets.txt', report.finalVerification.bullets.filter((b) => b.status !== 'REMOVED').map((b) => `- ${b.finalBulletText}`).join('\n'))}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800">
+                      <Download className="h-3.5 w-3.5" /> Download Bullets
+                    </button>
                   </div>
                 </div>
 
@@ -1761,6 +1779,11 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                         <span>Copy Email</span>
                       </>
                     )}
+                  </button>
+                  <button type="button"
+                    onClick={() => handleDownloadText('internpilot-application-email.txt', `Subject: ${report.finalVerification.communication.emailSubject}\n\n${report.finalVerification.communication.finalEmailBody}`)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800">
+                    <Download className="h-3.5 w-3.5" /> Download Email
                   </button>
                 </div>
 
