@@ -641,7 +641,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
         {/* STEP 2: ADD JOB & SELECT TONE */}
         <div
           id="step-2-job"
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
+          className="ip-input-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1463,7 +1463,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                   return (
                     <div
                       key={bullet.id}
-                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
+                      className="ip-input-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div className="flex flex-wrap items-center gap-2">
