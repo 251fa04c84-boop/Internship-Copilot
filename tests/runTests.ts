@@ -48,6 +48,7 @@ import {
   type StructuredLLMGenerator,
   createGeminiStructuredGenerator,
   getConfiguredModelName,
+  isRetryableGeminiError,
   runInternPilotPipeline,
   waitForRetryDelay,
 } from '../server/agents/orchestrator.ts';
@@ -1940,6 +1941,20 @@ async function runAllTests() {
     );
     assert.equal(siblingObservedAbort, true, 'The still-running parallel sibling must receive cancellation');
     assert.ok(failedStages.includes('cv_extractor'), 'The failed stage must be emitted to the streaming timeline before sibling cancellation');
+  });
+
+  await test('7.3c Gemini retry classifier recognizes transient status/code shapes and excludes permanent failures', () => {
+    assert.equal(isRetryableGeminiError({ status: 429, message: 'rate limited' }), true);
+    assert.equal(isRetryableGeminiError({ statusCode: 500, message: 'internal error' }), true);
+    assert.equal(isRetryableGeminiError({ status: 502 }), true);
+    assert.equal(isRetryableGeminiError({ status: 503 }), true);
+    assert.equal(isRetryableGeminiError({ status: 504 }), true);
+    assert.equal(isRetryableGeminiError({ code: 'UNAVAILABLE', message: 'service unavailable' }), true);
+    assert.equal(isRetryableGeminiError({ code: 'RESOURCE_EXHAUSTED' }), true);
+    assert.equal(isRetryableGeminiError(new Error('malformed JSON response')), true);
+    assert.equal(isRetryableGeminiError({ status: 400, message: 'invalid request' }), false);
+    assert.equal(isRetryableGeminiError({ status: 404, message: 'temporary 503 not found' }), false);
+    assert.equal(isRetryableGeminiError(new Error('invalid API key')), false);
   });
 
   await test('7.3a Retry backoff is cancelled immediately and removes its abort listener', async () => {
