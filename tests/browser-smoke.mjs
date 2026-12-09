@@ -37,7 +37,7 @@ try {
   await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: /Make your application stronger/i }).waitFor();
 
-  for (const width of [320, 375, 768, 1280]) {
+  for (const width of [320, 360, 375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.waitForTimeout(100);
     const layout = await page.evaluate(() => ({
@@ -75,10 +75,12 @@ try {
   await page.locator('#jd-textarea').waitFor();
 
   // A deterministic demo report must disappear as soon as its source CV changes.
-  await page.getByRole('button', { name: /Load 12-Point Judge Adversarial Proof/i }).click();
+  await page.getByRole('button', { name: 'Try with a sample CV' }).click();
   await page.locator('#step-3-results').waitFor();
+  await page.getByText('Sample result:', { exact: false }).waitFor();
 
   // Candidate review changes must invalidate the displayed report's score and exports.
+  await page.getByText('Review job requirements and scoring decisions').click();
   await page.getByRole('heading', { name: 'Job Description Evidence Ledger' }).waitFor();
   const scoreTab = page.getByRole('tab', { name: /Fit Score/ });
   const baselineScoreLabel = await scoreTab.textContent();
