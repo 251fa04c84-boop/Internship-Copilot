@@ -206,6 +206,8 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   const handleLoadSample = () => {
     pdfParseRequestIdRef.current += 1;
     setIsParsingPdf(false);
+    if (pdfInputRef.current) pdfInputRef.current.value = '';
+    setUploadedPdfName(null);
     setCvText(SAMPLE_CV_TEXT);
     setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
     setIsSampleLoaded(true);
@@ -218,6 +220,8 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   const handleClearInputs = () => {
     pdfParseRequestIdRef.current += 1;
     setIsParsingPdf(false);
+    if (pdfInputRef.current) pdfInputRef.current.value = '';
+    setUploadedPdfName(null);
     setCvText('');
     setJobDescriptionText('');
     setIsSampleLoaded(false);
@@ -610,6 +614,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               pdfParseRequestIdRef.current += 1;
               setIsParsingPdf(false);
               setUploadedPdfName(null);
+              if (pdfInputRef.current) pdfInputRef.current.value = '';
               setCvText(e.target.value);
               if (isSampleLoaded) setIsSampleLoaded(false);
               if (localValidationErrors.cv) {
