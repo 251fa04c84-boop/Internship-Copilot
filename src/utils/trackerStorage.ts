@@ -30,7 +30,7 @@ function getDefaultStorage(): StorageLike | null {
 }
 
 export const MAX_TRACKED_APPLICATIONS = 250;
-const MAX_TRACKER_STORAGE_CHARS = 256_000;
+const MAX_TRACKER_STORAGE_CHARS = 1_500_000;
 const MAX_TRACKER_ID_LENGTH = 128;
 const MAX_TRACKER_COMPANY_LENGTH = 160;
 const MAX_TRACKER_ROLE_LENGTH = 160;
