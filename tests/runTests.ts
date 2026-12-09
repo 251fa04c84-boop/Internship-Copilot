@@ -32,6 +32,7 @@ import {
   resetCorruptedTrackerStorage,
   saveTrackedApplications,
   updateTrackedApplicationStatus,
+  updateTrackedApplicationDetails,
 } from '../src/utils/trackerStorage.ts';
 import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, isRequirementEligibleForScoring, reconcileBulletTargetsToApprovedRequirements, reconcileImprovementRecommendationsToApprovedGaps, requirementDecisionKey, reviewJobRequirement, sanitizeRequirementDecisions } from '../src/utils/jobRequirementLedger.ts';
 import {
@@ -2408,6 +2409,29 @@ async function runAllTests() {
       jobLink: 'javascript:alert(1)',
     }, storage);
     assert.equal(sanitized[0].jobLink, undefined, 'Non-http(s) job links must not be persisted');
+  });
+
+  await test('8.14b Tracker detail updates can set and clear fields without changing CV/JD storage', () => {
+    const storage = new InMemoryStorage();
+    const created = addTrackedApplication({ company: 'Example Labs', role: 'Intern', score: 75 }, storage)[0];
+    const updated = updateTrackedApplicationDetails(created.id, {
+      deadline: '2026-12-22',
+      followUpDate: '2026-12-29',
+      jobLink: 'https://example.com/jobs/2',
+      notes: 'Ask for an update after one week.',
+    }, storage);
+    assert.equal(updated[0].deadline, '2026-12-22');
+    assert.equal(updated[0].followUpDate, '2026-12-29');
+    assert.equal(updated[0].jobLink, 'https://example.com/jobs/2');
+    const cleared = updateTrackedApplicationDetails(created.id, {
+      deadline: '',
+      followUpDate: '',
+      jobLink: '',
+      notes: '',
+    }, storage);
+    assert.equal(cleared[0].deadline, undefined);
+    assert.equal(cleared[0].notes, undefined);
+    assert.throws(() => updateTrackedApplicationDetails(created.id, { jobLink: 'javascript:alert(1)' }, storage));
   });
 
   await test('8.15 Tracker CSV export quotes fields and neutralizes spreadsheet formulas', () => {
