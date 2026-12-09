@@ -2330,7 +2330,7 @@ async function runAllTests() {
     for (const field of ['emailSubject', 'emailBody', 'linkedinMessage']) {
       for (const invalid of [undefined, null, 42, '', '   ']) {
         const payload = { ...valid, [field]: invalid };
-        assert.throws(() => validateCommunicationRuntime(payload), /must be (a string|not be empty)/);
+        assert.throws(() => validateCommunicationRuntime(payload), /must (be a string|not be empty)/);
       }
     }
   });
@@ -2383,7 +2383,7 @@ async function runAllTests() {
       assert.throws(() => validateCommunicationRuntime({
         emailSubject: 'Application', emailBody: 'Hello', linkedinMessage: 'Hello',
         claimedEvidenceLines: ['Valid evidence', invalid],
-      }), /claimedEvidenceLines item 2 must be (a string|not be empty)/);
+      }), /claimedEvidenceLines item 2 must (be a string|not be empty)/);
     }
   });
 
