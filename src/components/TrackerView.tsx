@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  Download,
   Plus,
   Search,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { ApplicationStatus, TrackedApplication } from '../types/internpilot';
+import { downloadTrackerCsv } from '../utils/exportTrackerCsv';
 import {
   VALID_STATUSES,
   filterTrackedApplications,
@@ -15,7 +17,7 @@ import {
 interface TrackerViewProps {
   applications: TrackedApplication[];
   corruptedStorageError: string | null;
-  onAddApplication: (company: string, role: string, score: number, status: ApplicationStatus) => void;
+  onAddApplication: (company: string, role: string, score: number, status: ApplicationStatus, details?: Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>) => void;
   onUpdateStatus: (id: string, status: ApplicationStatus) => void;
   onDeleteApplication: (id: string) => void;
   onResetCorruptedStorage: () => void;
@@ -40,6 +42,10 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
   const [roleInput, setRoleInput] = useState('');
   const [scoreInput, setScoreInput] = useState('80');
   const [statusInput, setStatusInput] = useState<ApplicationStatus>('Saved');
+  const [deadlineInput, setDeadlineInput] = useState('');
+  const [followUpDateInput, setFollowUpDateInput] = useState('');
+  const [jobLinkInput, setJobLinkInput] = useState('');
+  const [notesInput, setNotesInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
   const filteredApps = filterTrackedApplications(applications, statusFilter, searchQuery);
@@ -59,11 +65,30 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
       return;
     }
 
-    onAddApplication(trimmedCompany, trimmedRole, Math.round(numScore), statusInput);
+    if (jobLinkInput.trim()) {
+      try {
+        const parsedLink = new URL(jobLinkInput.trim());
+        if (parsedLink.protocol !== 'http:' && parsedLink.protocol !== 'https:') throw new Error('Invalid protocol');
+      } catch {
+        setFormError('Job link must be a valid http or https URL.');
+        return;
+      }
+    }
+
+    onAddApplication(trimmedCompany, trimmedRole, Math.round(numScore), statusInput, {
+      deadline: deadlineInput || undefined,
+      followUpDate: followUpDateInput || undefined,
+      jobLink: jobLinkInput.trim() || undefined,
+      notes: notesInput.trim() || undefined,
+    });
     setCompanyInput('');
     setRoleInput('');
     setScoreInput('80');
     setStatusInput('Saved');
+    setDeadlineInput('');
+    setFollowUpDateInput('');
+    setJobLinkInput('');
+    setNotesInput('');
     setFormError(null);
     setShowAddForm(false);
   };
@@ -91,7 +116,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
             <span>
-              Privacy-First Storage: Only company, role, fit score, status, and dates are stored in browser localStorage. Original CVs and job descriptions are never persisted.
+              Tracker details stay in this browser: company, role, score, status, dates, job link and notes. CV and job-description text are not stored here.
             </span>
           </p>
         </div>
