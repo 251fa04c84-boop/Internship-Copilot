@@ -172,6 +172,15 @@ export async function extractTextFromPdfFile(file: File): Promise<PdfExtractionR
       error: 'Please select a valid .pdf file or paste your CV text directly.',
     };
   }
+  // Check File.size before allocating an ArrayBuffer for an oversized upload.
+  if (file.size > MAX_PDF_FILE_SIZE_BYTES) {
+    return {
+      success: false,
+      extractedText: '',
+      pageCount: 0,
+      error: 'PDF file exceeds 10 MB. Please upload a smaller PDF or paste your CV text directly.',
+    };
+  }
   const buffer = await file.arrayBuffer();
   return extractTextFromPdfArrayBuffer(buffer);
 }
