@@ -822,7 +822,8 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             <button
               type="button"
               onClick={handleLoadSample}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
+              disabled={isRunning}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 transition-colors whitespace-nowrap shrink-0 min-h-[44px] disabled:opacity-50"
             >
               <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
               <span>Load SAMPLE CV & Job Description</span>
