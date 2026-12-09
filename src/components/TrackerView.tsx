@@ -346,6 +346,8 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                   <th className="py-3.5 px-4">Status</th>
                   <th className="py-3.5 px-4">Created</th>
                   <th className="py-3.5 px-4">Updated</th>
+                  <th className="py-3.5 px-4">Deadline / Follow-up</th>
+                  <th className="py-3.5 px-4">Job Link / Notes</th>
                   <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
@@ -385,6 +387,16 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                     </td>
                     <td className="py-3.5 px-4 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
                       {formatDate(app.updatedAt)}
+                    </td>
+                    <td className="py-3.5 px-4 text-xs text-slate-600 dark:text-slate-400">
+                      {app.deadline && <div>Deadline: {formatDate(app.deadline)}</div>}
+                      {app.followUpDate && <div>Follow-up: {formatDate(app.followUpDate)}</div>}
+                      {!app.deadline && !app.followUpDate && <span>—</span>}
+                    </td>
+                    <td className="max-w-56 py-3.5 px-4 text-xs text-slate-600 dark:text-slate-400">
+                      {app.jobLink && <a href={app.jobLink} target="_blank" rel="noopener noreferrer" className="block font-medium text-blue-600 hover:underline dark:text-blue-400">Open job post</a>}
+                      {app.notes && <p className="mt-1 max-w-56 truncate" title={app.notes}>{app.notes}</p>}
+                      {!app.jobLink && !app.notes && <span>—</span>}
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <button
