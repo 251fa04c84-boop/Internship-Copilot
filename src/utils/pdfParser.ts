@@ -94,14 +94,14 @@ export async function extractTextFromPdfArrayBuffer(
     };
   }
 
+  let loadingTask: ReturnType<typeof pdfjsLib.getDocument> | null = null;
   try {
-    const loadingTask = pdfjsLib.getDocument({
+    loadingTask = pdfjsLib.getDocument({
       data: new Uint8Array(buffer),
     });
     const pdfDoc = await loadingTask.promise;
     const numPages = pdfDoc.numPages;
     if (numPages > MAX_PDF_PAGES) {
-      await loadingTask.destroy();
       return {
         success: false,
         extractedText: '',
@@ -109,42 +109,46 @@ export async function extractTextFromPdfArrayBuffer(
         error: `PDF contains more than ${MAX_PDF_PAGES} pages. Please upload a shorter CV or paste the relevant text directly.`,
       };
     }
-    const pageTexts: string[] = [];
 
+    const pageTexts: string[] = [];
     for (let pageNum = 1; pageNum <= numPages; pageNum++) {
       const page = await pdfDoc.getPage(pageNum);
-      const textContent = await page.getTextContent();
-      const lines: string[] = [];
-      let currentLine = '';
-      let lastY: number | null = null;
+      try {
+        const textContent = await page.getTextContent();
+        const lines: string[] = [];
+        let currentLine = '';
+        let lastY: number | null = null;
 
-      for (const item of textContent.items) {
-        if ('str' in item) {
-          const textItem = item as { str: string; transform?: number[]; hasEOL?: boolean };
-          const y = Array.isArray(textItem.transform) ? textItem.transform[5] : null;
-          if (lastY !== null && y !== null && Math.abs(y - lastY) > 3) {
-            if (currentLine.trim()) {
-              lines.push(currentLine.trim());
+        for (const item of textContent.items) {
+          if ('str' in item) {
+            const textItem = item as { str: string; transform?: number[]; hasEOL?: boolean };
+            const y = Array.isArray(textItem.transform) ? textItem.transform[5] : null;
+            if (lastY !== null && y !== null && Math.abs(y - lastY) > 3) {
+              if (currentLine.trim()) {
+                lines.push(currentLine.trim());
+              }
+              currentLine = textItem.str;
+            } else {
+              currentLine += (currentLine && !currentLine.endsWith(' ') && !textItem.str.startsWith(' ') ? ' ' : '') + textItem.str;
             }
-            currentLine = textItem.str;
-          } else {
-            currentLine += (currentLine && !currentLine.endsWith(' ') && !textItem.str.startsWith(' ') ? ' ' : '') + textItem.str;
-          }
-          if (textItem.hasEOL) {
-            if (currentLine.trim()) {
-              lines.push(currentLine.trim());
+            if (textItem.hasEOL) {
+              if (currentLine.trim()) {
+                lines.push(currentLine.trim());
+              }
+              currentLine = '';
+              lastY = null;
+            } else {
+              lastY = y;
             }
-            currentLine = '';
-            lastY = null;
-          } else {
-            lastY = y;
           }
         }
+        if (currentLine.trim()) {
+          lines.push(currentLine.trim());
+        }
+        pageTexts.push(lines.join('\n'));
+      } finally {
+        page.cleanup();
       }
-      if (currentLine.trim()) {
-        lines.push(currentLine.trim());
-      }
-      pageTexts.push(lines.join('\n'));
     }
 
     return evaluateExtractedPdfPages(pageTexts);
@@ -156,6 +160,14 @@ export async function extractTextFromPdfArrayBuffer(
       error:
         'Could not read this PDF file. It may be password-protected or corrupted—please paste your CV text directly.',
     };
+  } finally {
+    if (loadingTask) {
+      try {
+        await loadingTask.destroy();
+      } catch {
+        // Cleanup is best-effort and must not replace the extraction result.
+      }
+    }
   }
 }
 
