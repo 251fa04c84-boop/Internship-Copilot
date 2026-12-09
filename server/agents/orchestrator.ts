@@ -139,8 +139,8 @@ export function isRetryableGeminiError(error: unknown): boolean {
   if (status !== undefined) {
     return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
   }
-  if (/not found|NOT_FOUND|\\b404\\b|does not exist/i.test(combined)) return false;
-  return /\\b(?:429|500|502|503|504)\\b|UNAVAILABLE|RESOURCE_EXHAUSTED|malformed JSON/i.test(combined);
+  if (/not found|NOT_FOUND|\b404\b|does not exist/i.test(combined)) return false;
+  return /\b(?:429|500|502|503|504)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|malformed JSON/i.test(combined);
 }
 
 async function withBoundedRetry<T>(
