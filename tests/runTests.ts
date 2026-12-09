@@ -5124,6 +5124,12 @@ async function runAllTests() {
 
     try {
       assert.equal(resolveTrustProxyHops({}), 0);
+      process.env.TRUST_PROXY_HOPS = '1';
+      assert.equal(resolveTrustProxyHops({}), 1, 'A valid positive integer environment value must be accepted');
+      process.env.TRUST_PROXY_HOPS = '2';
+      assert.equal(resolveTrustProxyHops({}), 2, 'Multiple trusted proxy hops must be parsed exactly');
+      process.env.TRUST_PROXY_HOPS = '0';
+      assert.equal(resolveTrustProxyHops({}), 0, 'Zero proxy hops must remain disabled');
       for (const invalidProxyHopValue of ['1abc', '1.5', '-1', '9007199254740992']) {
         process.env.TRUST_PROXY_HOPS = invalidProxyHopValue;
         assert.equal(
