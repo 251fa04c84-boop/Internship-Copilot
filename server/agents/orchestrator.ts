@@ -123,12 +123,19 @@ export function isRetryableGeminiError(error: unknown): boolean {
         response?: { status?: unknown } | null;
       }
     : undefined;
-  const rawStatus = record?.status ?? record?.statusCode ?? record?.response?.status;
-  const status = typeof rawStatus === 'number'
-    ? rawStatus
-    : typeof rawStatus === 'string' && /^\d{3}$/.test(rawStatus.trim())
-      ? Number(rawStatus.trim())
-      : undefined;
+  const statusCandidates = [record?.status, record?.statusCode, record?.response?.status];
+  const status = statusCandidates
+    .map((candidate) => {
+      if (typeof candidate === 'number' && Number.isInteger(candidate) && candidate >= 100 && candidate <= 599) {
+        return candidate;
+      }
+      if (typeof candidate === 'string' && /^\d{3}$/.test(candidate.trim())) {
+        const parsed = Number(candidate.trim());
+        return parsed >= 100 && parsed <= 599 ? parsed : undefined;
+      }
+      return undefined;
+    })
+    .find((candidate): candidate is number => candidate !== undefined);
   const message = typeof record?.message === 'string'
     ? record.message
     : typeof error === 'string'
