@@ -635,19 +635,23 @@ async function runAllTests() {
   await test('JD review gate — generated bullet targets cannot map to pending or rejected skills', () => {
     const reviewedAnalysis = {
       companyName: 'Example', roleTitle: 'Engineering Intern',
-      requiredSkills: ['TypeScript'], preferredSkills: ['PostgreSQL'],
+      requiredSkills: ['TypeScript', 'React'], preferredSkills: ['PostgreSQL'],
       educationRequirements: [], experienceRequirements: [],
-      responsibilities: ['Work with Kubernetes'], keywords: ['Kubernetes', 'TypeScript', 'PostgreSQL'],
+      responsibilities: ['Work with Kubernetes'], keywords: ['Kubernetes', 'TypeScript', 'React', 'PostgreSQL'],
     };
     const drafts = [
       { id: 'a', bulletText: 'Built a TypeScript app.', targetRequirement: 'TypeScript', claimedEvidenceLine: 'Built a TypeScript app.' },
       { id: 'b', bulletText: 'Used PostgreSQL.', targetRequirement: 'Kubernetes', claimedEvidenceLine: 'Used PostgreSQL.' },
       { id: 'c', bulletText: 'Built a web app.', targetRequirement: 'Unreviewed skill', claimedEvidenceLine: 'Built a web app.' },
+      { id: 'd', bulletText: 'Built a React and TypeScript app.', targetRequirement: 'React & TypeScript Frontend Engineering', claimedEvidenceLine: 'Built a React and TypeScript app.' },
+      { id: 'e', bulletText: 'Built a React app.', targetRequirement: 'React, TypeScript & Kubernetes platform', claimedEvidenceLine: 'Built a React app.' },
     ];
     const reconciled = reconcileBulletTargetsToApprovedRequirements(drafts, reviewedAnalysis);
     assert.equal(reconciled[0].targetRequirement, 'TypeScript');
     assert.equal(reconciled[1].targetRequirement, 'General role alignment');
     assert.equal(reconciled[2].targetRequirement, 'General role alignment');
+    assert.equal(reconciled[3].targetRequirement, 'TypeScript + React', 'Compound target labels should resolve only to approved requirement names');
+    assert.equal(reconciled[4].targetRequirement, 'TypeScript + React', 'Unapproved technologies must be stripped from descriptive target labels');
     assert.equal(reconciled[1].bulletText, drafts[1].bulletText, 'Target reconciliation must not rewrite factual bullet text');
   });
   await test('0.0 Job Analyst treats prompt-injection text as untrusted JD data', () => {
