@@ -126,7 +126,7 @@ export function isRetryableGeminiError(error: unknown): boolean {
   const rawStatus = record?.status ?? record?.statusCode ?? record?.response?.status;
   const status = typeof rawStatus === 'number'
     ? rawStatus
-    : typeof rawStatus === 'string' && /^\\d{3}$/.test(rawStatus.trim())
+    : typeof rawStatus === 'string' && /^\d{3}$/.test(rawStatus.trim())
       ? Number(rawStatus.trim())
       : undefined;
   const message = typeof record?.message === 'string'
