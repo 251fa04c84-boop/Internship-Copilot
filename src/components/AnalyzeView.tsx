@@ -163,7 +163,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
     );
     setHasPendingRequirementChanges(false);
   }, [report?.generatedAt]);
-  const [showWhyDifferentDemo, setShowWhyDifferentDemo] = useState<boolean>(true);
+  const [showWhyDifferentDemo, setShowWhyDifferentDemo] = useState<boolean>(false);
   const [expandedEvidenceIds, setExpandedEvidenceIds] = useState<Record<string, boolean>>({
     bullet_1: true,
     v_bullet_1: true,
@@ -334,14 +334,19 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100">
-            Analyze Internship Fit & Generate Verified Materials
+            Build your application with confidence
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-            <span>
-              PDFs are parsed in your browser. CV text and your job description are sent to the InternPilot server and configured Google Gemini model for analysis. CV/JD text is not saved in browser storage by the app. The Tracker separately saves application metadata (company, role, fit score, status, and timestamps) in your browser's local storage.
-            </span>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Add your CV and a target role. Get an evidence-backed fit review and application materials.
           </p>
+          <details className="mt-2 max-w-2xl text-xs text-slate-500 dark:text-slate-400">
+            <summary className="inline-flex cursor-pointer items-center gap-1 font-medium text-blue-700 dark:text-blue-300 hover:underline">
+              <ShieldCheck className="h-3.5 w-3.5" /> How your data is handled
+            </summary>
+            <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 leading-5 dark:border-slate-800 dark:bg-slate-950">
+              PDFs are parsed in your browser. CV text and the job description are sent to the InternPilot server and configured Google Gemini model for analysis. The app does not save CV/JD text in browser storage. The Tracker separately stores application metadata (company, role, fit score, status and timestamps) in your browser's local storage.
+            </p>
+          </details>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -351,7 +356,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50/80 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-xs font-medium text-blue-900 dark:text-blue-200 transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
           >
             <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            <span>{showWhyDifferentDemo ? 'Hide 30s Demo Comparison' : '30s "Why This Is Different" Demo'}</span>
+            <span>{showWhyDifferentDemo ? 'Hide example' : 'See a verification example'}</span>
           </button>
           <button
             type="button"
@@ -360,7 +365,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0 min-h-[44px] disabled:opacity-50"
           >
             <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            <span>Load SAMPLE Data</span>
+            <span>Try sample</span>
           </button>
           <button
             type="button"
@@ -391,12 +396,12 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             {isRunning ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Running 8-Agent Pipeline...</span>
+                <span>Analyzing...</span>
               </>
             ) : (
               <>
                 <Play className="w-4 h-4" />
-                <span>Run 8-Agent Analysis</span>
+                <span>Analyze my fit</span>
               </>
             )}
           </button>
@@ -455,10 +460,10 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
             <div className="space-y-1">
               <div className="text-xs font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider">
-                30-Second Judge Proof · Why InternPilot AI Is Different
+                A quick example · Synthetic demonstration
               </div>
               <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
-                Typical AI Resume Rewriters Invent Tools & Numbers — InternPilot AI Catches and Strips Them
+                See how unsupported claims are caught before export
               </h2>
             </div>
             {onLoadJudgeDemoProof && (
@@ -576,7 +581,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                 ) : (
                   <>
                     <FileUp className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                    <span>Upload PDF CV</span>
+                    <span>Upload CV PDF</span>
                   </>
                 )}
               </button>
@@ -756,7 +761,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
         </div>
       )}
 
-      {/* Eight-Agent Live Execution Timeline */}
+      {/* Analysis progress */}
       {(isRunning || report || timeline.some((t) => t.status !== 'pending')) && (
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
@@ -765,7 +770,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                 Eight-Agent Live Execution Timeline
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Real-time structured JSON verification workflow with post-critic Pass 2 re-verification
+                Live progress through extraction, scoring and evidence checks
               </p>
             </div>
             <div className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
@@ -834,10 +839,10 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center space-y-4">
           <div className="max-w-lg mx-auto space-y-2">
             <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-              Step 3: Results Ready to Run
+              Your results will appear here
             </h3>
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              Complete Step 1 (Add CV) and Step 2 (Add Job) above, then click &ldquo;Run 8-Agent Analysis&rdquo;—or load the instant 12-Point Judge Adversarial Proof below to inspect the full verified dossier immediately.
+              Add your CV and the job description, then start your analysis. Want to explore first? Load the sample data.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -848,7 +853,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 transition-colors whitespace-nowrap shrink-0 min-h-[44px] disabled:opacity-50"
             >
               <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              <span>Load SAMPLE CV & Job Description</span>
+              <span>Try sample data</span>
             </button>
             {onLoadJudgeDemoProof && (
               <button
