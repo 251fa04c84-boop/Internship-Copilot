@@ -1036,24 +1036,45 @@ export function enforceDeterministicVerificationGate(
 }
 
 export function validateCriticRuntime(data: unknown): CriticEvaluationResult {
-  const d = data as CriticEvaluationResult;
-  if (
-    !d ||
-    typeof d.relevanceScoreBefore !== 'number' ||
-    typeof d.clarityScoreBefore !== 'number' ||
-    typeof d.relevanceScoreAfter !== 'number' ||
-    typeof d.clarityScoreAfter !== 'number' ||
-    !Array.isArray(d.revisedBullets) ||
-    !d.revisedCommunication
-  ) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('Critic response failed runtime schema validation.');
   }
-
+  const d = data as Record<string, unknown>;
+  const readText = (value: unknown, field: string, maxLength: number, allowEmpty = true): string => {
+    if (typeof value !== 'string') throw new Error(`Critic ${field} must be a string.`);
+    const clean = value.trim();
+    if (!allowEmpty && !clean) throw new Error(`Critic ${field} must not be empty.`);
+    if (clean.length > maxLength) throw new Error(`Critic ${field} exceeds the ${maxLength}-character limit.`);
+    return clean;
+  };
+  const readTextArray = (value: unknown, field: string, maxItems: number, maxLength: number): string[] => {
+    if (!Array.isArray(value) || value.length > maxItems) {
+      throw new Error(`Critic ${field} must be an array of at most ${maxItems} items.`);
+    }
+    return value.map((item, index) => readText(item, `${field} item ${index + 1}`, maxLength, false));
+  };
+  const scoreFields = ['relevanceScoreBefore', 'clarityScoreBefore', 'relevanceScoreAfter', 'clarityScoreAfter'];
+  for (const field of scoreFields) {
+    if (typeof d[field] !== 'number') throw new Error(`Critic ${field} must be a number.`);
+  }
+  if (!Array.isArray(d.revisedBullets) || d.revisedBullets.length > 20) {
+    throw new Error('Critic revisedBullets must be an array of at most 20 items.');
+  }
+  if (!d.revisedCommunication || typeof d.revisedCommunication !== 'object' || Array.isArray(d.revisedCommunication)) {
+    throw new Error('Critic revisedCommunication must be an object.');
+  }
+  const communication = d.revisedCommunication as Record<string, unknown>;
+  const weaknessesIdentified = readTextArray(d.weaknessesIdentified, 'weaknessesIdentified', 50, 1000);
+  const revisionSummary = readText(d.revisionSummary, 'revisionSummary', 4000);
   const normalizeScore = (value: number): number =>
     Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : 0;
   const usedBulletIds = new Set<string>();
-  const revisedBullets = d.revisedBullets.map((b, i) => {
-    const requestedId = typeof b?.id === 'string' ? b.id.trim() : '';
+  const revisedBullets = d.revisedBullets.map((raw, i) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new Error(`Critic revised bullet ${i + 1} must be an object.`);
+    }
+    const bullet = raw as Record<string, unknown>;
+    const requestedId = bullet.id === undefined || bullet.id === null ? '' : readText(bullet.id, `revised bullet ${i + 1} id`, 128);
     let id = requestedId || `rev_bullet_${i + 1}`;
     if (usedBulletIds.has(id)) {
       id = `rev_bullet_${i + 1}`;
@@ -1066,27 +1087,27 @@ export function validateCriticRuntime(data: unknown): CriticEvaluationResult {
     usedBulletIds.add(id);
     return {
       id,
-      bulletText: String(b?.bulletText || '').trim(),
-      targetRequirement: String(b?.targetRequirement || '').trim(),
-      claimedEvidenceLine: String(b?.claimedEvidenceLine || '').trim(),
+      bulletText: readText(bullet.bulletText, `revised bullet ${i + 1} text`, 2000),
+      targetRequirement: readText(bullet.targetRequirement, `revised bullet ${i + 1} target requirement`, 240),
+      claimedEvidenceLine: readText(bullet.claimedEvidenceLine, `revised bullet ${i + 1} claimed evidence line`, 4000),
     };
   });
-
+  const revisedCommunication = {
+    emailSubject: readText(communication.emailSubject, 'revised communication email subject', 500),
+    emailBody: readText(communication.emailBody, 'revised communication email body', 12000),
+    linkedinMessage: readText(communication.linkedinMessage, 'revised communication LinkedIn message', 2000),
+    claimedEvidenceLines: communication.claimedEvidenceLines === undefined
+      ? []
+      : readTextArray(communication.claimedEvidenceLines, 'revised communication claimedEvidenceLines', 50, 4000),
+  };
   return {
-    relevanceScoreBefore: normalizeScore(d.relevanceScoreBefore),
-    clarityScoreBefore: normalizeScore(d.clarityScoreBefore),
-    relevanceScoreAfter: normalizeScore(d.relevanceScoreAfter),
-    clarityScoreAfter: normalizeScore(d.clarityScoreAfter),
-    weaknessesIdentified: Array.isArray(d.weaknessesIdentified) ? d.weaknessesIdentified : [],
-    revisionSummary: String(d.revisionSummary || '').trim(),
+    relevanceScoreBefore: normalizeScore(d.relevanceScoreBefore as number),
+    clarityScoreBefore: normalizeScore(d.clarityScoreBefore as number),
+    relevanceScoreAfter: normalizeScore(d.relevanceScoreAfter as number),
+    clarityScoreAfter: normalizeScore(d.clarityScoreAfter as number),
+    weaknessesIdentified,
+    revisionSummary,
     revisedBullets,
-    revisedCommunication: {
-      emailSubject: String(d.revisedCommunication.emailSubject || '').trim(),
-      emailBody: String(d.revisedCommunication.emailBody || '').trim(),
-      linkedinMessage: String(d.revisedCommunication.linkedinMessage || '').trim(),
-      claimedEvidenceLines: Array.isArray(d.revisedCommunication.claimedEvidenceLines)
-        ? d.revisedCommunication.claimedEvidenceLines
-        : [],
-    },
+    revisedCommunication,
   };
 }
