@@ -118,3 +118,23 @@ No. It uses deterministic evidence checks and a second verification pass to redu
 **Is live Gemini proven by the current CI?**
 
 No. The optional live test is skipped in offline CI. The browser cancellation/retry test uses a mocked endpoint. A credentialed integration test in an approved safe environment remains a separate release-validation item.
+
+
+## Operator preflight checklist — 2026-12-09
+
+Complete this checklist before screen-sharing. It is an operator aid, not a substitute for a live product test.
+
+- [ ] Open the exact build intended for judging. The public Render service currently follows `main`; the draft PR implementation is not available there until reviewed, merged, and deployed. Do not use the public URL as proof of the draft branch.
+- [ ] Use the deterministic Judge Demo and confirm the visible sample-data label before discussing candidate details. All names, employers, institutions, roles, and metrics in this scenario are fictional fixture data.
+- [ ] Confirm the requirement ledger shows source excerpts and distinguishes explicit requirements from inferred proposals. Explain that the preloaded accepted decisions belong only to this fictional fixture.
+- [ ] Change one verified explicit requirement decision and invoke the local sample-score recalculation. Point out that this recalculates the rubric only; it does not rerun the agents or regenerate outputs.
+- [ ] Open one tailored bullet's evidence inspection. Trace the original CV line, the submitted claim, the unsupported detail, and the final approved wording. Then show the post-Critic Pass 2 result.
+- [ ] Open the final communication audit and inspect sentence-level evidence before showing the export control.
+- [ ] Export the verified dossier only after reviewing the final accepted content. Confirm that the exported file is the one being shown; do not imply that a browser-only demonstration proves a successful provider call.
+- [ ] Keep the safe fallback ready: return to the deterministic fixture, state plainly that it is not live Gemini analysis, and continue the evidence-chain walkthrough without repeated retries.
+
+### Evidence boundary for the demo
+
+The latest offline CI evidence on 2026-12-09 is commit `35686fe339c8e4dce7063fe2f72fe62d5e36874f`, with successful workflow runs [#493](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/48328683160) and [#494](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/48328703301). The reported deterministic suite was 228 passed, 0 failed, and 1 optional live-Gemini test skipped. Browser smoke includes stale PDF extraction invalidation after a manual CV edit, stale analysis stream invalidation after CV/JD edits, and cancellation/retry behavior.
+
+These results support claims about the tested deterministic code paths, build/readiness, and mocked browser interactions. They do not establish successful live Gemini credentials/model/quota/provider behavior, real-world semantic accuracy, or production availability of the draft branch. Do not describe the skipped live test as passed.
