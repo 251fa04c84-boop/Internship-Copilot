@@ -187,7 +187,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
               3. Minimized Browser localStorage Tracker
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              The Application Tracker persists only six metadata fields in your browser&apos;s <code>localStorage</code>: <code>id</code>, <code>company</code>, <code>role</code>, <code>score</code>, <code>status</code>, and timestamps (<code>createdAt</code>, <code>updatedAt</code>). Raw CVs and job descriptions are stripped and never persisted.
+              The Application Tracker stores application details in your browser&apos;s <code>localStorage</code>: company, role, fit score, status, optional deadline and follow-up date, job link, notes, and timestamps. Raw CVs and job descriptions are stripped and never persisted.
             </p>
           </div>
         </div>
@@ -202,7 +202,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
             onClick={() => onNavigateAnalyze(true)}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-medium transition-colors"
           >
-            Test Complete 8-Agent Workflow with Sample Data →
+            Load sample CV and job post →
           </button>
         </div>
       </section>
