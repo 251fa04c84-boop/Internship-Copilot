@@ -228,19 +228,19 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Application deadline</label>
-              <input type="date" value={deadlineInput} onChange={(e) => setDeadlineInput(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+              <input type="date" aria-label="Application deadline" value={deadlineInput} onChange={(e) => setDeadlineInput(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Follow-up date</label>
-              <input type="date" value={followUpDateInput} onChange={(e) => setFollowUpDateInput(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+              <input type="date" aria-label="Follow-up date" value={followUpDateInput} onChange={(e) => setFollowUpDateInput(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
             </div>
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Job post link</label>
-              <input type="url" value={jobLinkInput} onChange={(e) => setJobLinkInput(e.target.value)} placeholder="https://company.com/jobs/..." className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+              <input type="url" aria-label="Job post link" maxLength={2048} value={jobLinkInput} onChange={(e) => setJobLinkInput(e.target.value)} placeholder="https://company.com/jobs/..." className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
             </div>
             <div className="sm:col-span-2 lg:col-span-4">
               <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Notes</label>
-              <textarea value={notesInput} onChange={(e) => setNotesInput(e.target.value)} maxLength={2000} rows={2} placeholder="Recruiter contact, application details or next steps..." className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+              <textarea aria-label="Application notes" value={notesInput} onChange={(e) => setNotesInput(e.target.value)} maxLength={2000} rows={2} placeholder="Recruiter contact, application details or next steps..." className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
             </div>
           </div>
           {formError && <p className="text-xs text-red-600 dark:text-red-400">{formError}</p>}
