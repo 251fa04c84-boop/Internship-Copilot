@@ -825,15 +825,32 @@ export function validateResumeBulletsRuntime(data: unknown): TailoredBulletDraft
 }
 
 export function validateCommunicationRuntime(data: unknown): CommunicationDraft {
-  const d = data as CommunicationDraft;
-  if (!d || typeof d.emailSubject !== 'string' || typeof d.emailBody !== 'string' || typeof d.linkedinMessage !== 'string') {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('Communication Writer response failed runtime schema validation.');
   }
+  const d = data as Record<string, unknown>;
+  const readText = (value: unknown, field: string, maxLength: number): string => {
+    if (typeof value !== 'string') throw new Error(`Communication Writer ${field} must be a string.`);
+    const clean = value.trim();
+    if (!clean) throw new Error(`Communication Writer ${field} must not be empty.`);
+    if (clean.length > maxLength) throw new Error(`Communication Writer ${field} exceeds the ${maxLength}-character limit.`);
+    return clean;
+  };
+  const claimedEvidenceLines = d.claimedEvidenceLines === undefined
+    ? []
+    : (() => {
+        if (!Array.isArray(d.claimedEvidenceLines) || d.claimedEvidenceLines.length > 50) {
+          throw new Error('Communication Writer claimedEvidenceLines must be an array of at most 50 items.');
+        }
+        return d.claimedEvidenceLines.map((line, index) =>
+          readText(line, `claimedEvidenceLines item ${index + 1}`, 4000)
+        );
+      })();
   return {
-    emailSubject: d.emailSubject.trim(),
-    emailBody: d.emailBody.trim(),
-    linkedinMessage: d.linkedinMessage.trim(),
-    claimedEvidenceLines: Array.isArray(d.claimedEvidenceLines) ? d.claimedEvidenceLines : [],
+    emailSubject: readText(d.emailSubject, 'emailSubject', 500),
+    emailBody: readText(d.emailBody, 'emailBody', 12000),
+    linkedinMessage: readText(d.linkedinMessage, 'linkedinMessage', 2000),
+    claimedEvidenceLines,
   };
 }
 
