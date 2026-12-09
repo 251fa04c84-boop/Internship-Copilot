@@ -448,6 +448,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               <button
                 type="button"
                 onClick={onLoadJudgeDemoProof}
+                disabled={isRunning}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
               >
                 <ShieldCheck className="w-4 h-4" />
@@ -830,6 +831,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               <button
                 type="button"
                 onClick={onLoadJudgeDemoProof}
+                disabled={isRunning}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-xs font-medium text-blue-900 dark:text-blue-200 transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
               >
                 <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
