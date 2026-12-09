@@ -255,8 +255,8 @@ export default function App() {
     }
   };
 
-  const handleSaveToTracker = (company: string, role: string, score: number, status: ApplicationStatus = 'Saved') => {
-    const updated = addTrackedApplication({ company, role, score, status });
+  const handleSaveToTracker = (company: string, role: string, score: number, status: ApplicationStatus = 'Saved', details?: Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>) => {
+    const updated = addTrackedApplication({ company, role, score, status, ...details });
     setTrackedApplications(updated);
     setCorruptedStorageError(null);
     setSavedSuccessMessage(`Saved "${role}" at ${company} to Tracker`);
@@ -425,8 +425,8 @@ export default function App() {
           <TrackerView
             applications={trackedApplications}
             corruptedStorageError={corruptedStorageError}
-            onAddApplication={(company, role, score, status) =>
-              handleSaveToTracker(company, role, score, status)
+            onAddApplication={(company, role, score, status, details) =>
+              handleSaveToTracker(company, role, score, status, details)
             }
             onUpdateStatus={handleUpdateTrackerStatus}
             onDeleteApplication={handleDeleteTrackerApp}
