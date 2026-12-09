@@ -1778,7 +1778,8 @@ async function runAllTests() {
       );
       assert.equal(reviewedRequirement?.reviewStatus, 'ACCEPTED');
 
-      // Keep the returned ledger consistent with the scoring helper's supported legacy ID-key path.
+      // Positional IDs are deliberately ignored: a stale req-N decision must never
+      // approve a different requirement after model output ordering changes.
       const idReviewedRes = await sendHttpRequest(server, {
         method: 'POST',
         path: '/api/analyze',
@@ -1793,7 +1794,7 @@ async function runAllTests() {
       const idReviewedRequirement = idReviewedReport.jobRequirementLedger.requirements.find(
         (item) => item.id === verifiedRequirement.id
       );
-      assert.equal(idReviewedRequirement?.reviewStatus, 'ACCEPTED');
+      assert.equal(idReviewedRequirement?.reviewStatus, 'PENDING');
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
