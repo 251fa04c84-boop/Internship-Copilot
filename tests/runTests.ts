@@ -1337,7 +1337,8 @@ async function runAllTests() {
     const base = makeValidCriticPayload();
     for (const field of ['id', 'bulletText', 'targetRequirement', 'claimedEvidenceLine']) {
       const invalid = { ...base, revisedBullets: [{ ...base.revisedBullets[0], [field]: 42 }] };
-      assert.throws(() => validateCriticRuntime(invalid), new RegExp(field === 'bulletText' ? 'text' : field));
+      const expectedField = ({ id: 'id', bulletText: 'text', targetRequirement: 'target requirement', claimedEvidenceLine: 'claimed evidence line' } as Record<string, string>)[field];
+      assert.throws(() => validateCriticRuntime(invalid), new RegExp(expectedField));
     }
   });
 
