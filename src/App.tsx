@@ -114,11 +114,21 @@ export default function App() {
   };
 
   const handleCvTextChange = (nextText: string) => {
+    // Any input mutation makes an in-flight analysis stale; stop it before clearing its report.
+    activeAnalysisController.current?.abort();
+    activeAnalysisController.current = null;
+    setIsRunning(false);
+    setIsServerWaking(false);
     setCvText(nextText);
     invalidateCurrentReport();
   };
 
   const handleJobDescriptionTextChange = (nextText: string) => {
+    // CV/JD edits must never allow an older stream to repopulate a cleared report.
+    activeAnalysisController.current?.abort();
+    activeAnalysisController.current = null;
+    setIsRunning(false);
+    setIsServerWaking(false);
     setJobDescriptionText(nextText);
     invalidateCurrentReport();
   };
