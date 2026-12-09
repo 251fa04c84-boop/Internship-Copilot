@@ -5657,13 +5657,37 @@ async function runAllTests() {
   if (process.env.RUN_LIVE_GEMINI_TEST === 'true' && rawApiKey && rawApiKey !== 'MY_GEMINI_API_KEY') {
     await test('Optional Live Gemini API End-to-End 8-Agent Integration', async () => {
       const liveGen = createGeminiStructuredGenerator(rawApiKey);
+      // Bound the opt-in provider test so a stalled network/provider cannot hang the whole suite.
+      const liveAbort = AbortSignal.timeout(120_000);
       const liveReport = await runInternPilotPipeline({
         cvText: SAMPLE_CV_TEXT,
         jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
         generator: liveGen,
+        abortSignal: liveAbort,
       });
+
+      // Validate the complete orchestration contract, not merely that one score was returned.
+      assert.equal(liveReport.timeline.length, 9, 'All nine pipeline stages must be represented');
+      assert.ok(
+        liveReport.timeline.every((step) => step.status === 'completed'),
+        'Every pipeline stage, including both verifier passes, must complete'
+      );
+      assert.equal(liveReport.initialVerification.passNumber, 1);
+      assert.equal(liveReport.finalVerification.passNumber, 2);
       assert.ok(liveReport.fitScore.overallScore >= 0 && liveReport.fitScore.overallScore <= 100);
+      assert.equal(
+        liveReport.fitScore.overallScore,
+        liveReport.fitScore.scoreBreakdown.requiredSkillsScore
+          + liveReport.fitScore.scoreBreakdown.preferredSkillsScore
+          + liveReport.fitScore.scoreBreakdown.projectsAndExperienceScore
+          + liveReport.fitScore.scoreBreakdown.educationAndFoundationsScore,
+        'The displayed score must equal the four deterministic rubric components'
+      );
       assert.equal(liveReport.improvements.length, 5);
+      assert.ok(liveReport.jobRequirementLedger, 'Live report must include the JD evidence ledger');
+      assert.ok(Array.isArray(liveReport.finalVerification.bullets));
+      assert.equal(typeof liveReport.finalVerification.communication.finalEmailBody, 'string');
+      assert.equal(typeof liveReport.finalVerification.communication.finalLinkedinMessage, 'string');
     });
   } else {
     skipped += 1;
