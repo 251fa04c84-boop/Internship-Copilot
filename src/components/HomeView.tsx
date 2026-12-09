@@ -76,7 +76,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </div>
 
-        <section className="grid items-center gap-12 py-14 sm:py-20 lg:grid-cols-[1.05fr_.95fr] lg:gap-16">
+        <section className="ip-hero grid items-center gap-12 py-14 sm:py-20 lg:grid-cols-[1.05fr_.95fr] lg:gap-16">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[.14em] text-blue-700 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-300">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -112,7 +112,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          <div className="relative mx-auto w-full max-w-xl">
+          <div className="ip-hero-card relative mx-auto w-full max-w-xl">
             <div className="absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-blue-200/70 via-cyan-100/40 to-emerald-100/60 blur-2xl dark:from-blue-950/60 dark:via-cyan-950/20 dark:to-emerald-950/30" />
             <div className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/10 dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
@@ -163,7 +163,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </section>
 
-        <section className="border-y border-slate-200 py-10 dark:border-slate-800">
+        <section className="ip-reveal border-y border-slate-200 py-10 dark:border-slate-800">
           <div className="grid gap-8 sm:grid-cols-3">
             {workflow.map((step) => {
               const Icon = step.icon;
@@ -181,42 +181,36 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </section>
 
-        <section className="grid gap-8 py-14 sm:py-16 lg:grid-cols-[.8fr_1.2fr] lg:items-center">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[.16em] text-blue-600 dark:text-blue-400">Why it is different</p>
-            <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">Not another resume generator.</h2>
-            <p className="mt-4 max-w-md text-sm leading-6 text-slate-600 dark:text-slate-400">
-              Most tools focus on producing more content. InternPilot focuses on whether that content is relevant, traceable and safe to use.
-            </p>
-            <button type="button" onClick={onNavigateAbout} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400">
-              See the verification method <ArrowRight className="h-4 w-4" />
+        <section className="ip-reveal py-10 sm:py-12">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[.16em] text-blue-600 dark:text-blue-400">The difference</p>
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Confidence, with receipts.</h2>
+            </div>
+            <button type="button" onClick={onNavigateAbout} className="inline-flex items-center gap-2 text-sm font-semibold text-blue-600 transition hover:gap-3 dark:text-blue-400">
+              How verification works <ArrowRight className="h-4 w-4" />
             </button>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-              <p className="text-xs font-semibold text-slate-500">01 · TRACEABILITY</p>
-              <h3 className="mt-3 text-lg font-semibold">Every claim has a source check.</h3>
-              <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">Resume bullets and factual outreach are checked against the original CV.</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <article className="ip-feature rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+              <FileSearch className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+              <h3 className="mt-3 text-base font-semibold">Trace every claim</h3>
+              <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">See which original CV evidence supports each important statement.</p>
             </article>
-            <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-              <p className="text-xs font-semibold text-slate-500">02 · CANDIDATE CONTROL</p>
-              <h3 className="mt-3 text-lg font-semibold">You review job requirements.</h3>
-              <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">Candidate decisions are explicit; accepting a requirement never proves skill possession.</p>
+            <article className="ip-feature rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+              <Target className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+              <h3 className="mt-3 text-base font-semibold">Stay in control</h3>
+              <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">Review job requirements before they influence your fit score.</p>
             </article>
-            <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-              <p className="text-xs font-semibold text-slate-500">03 · CONSISTENCY</p>
-              <h3 className="mt-3 text-lg font-semibold">Scoring is explainable.</h3>
-              <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">A deterministic rubric makes the fit assessment inspectable rather than a hiring prediction.</p>
-            </article>
-            <article className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-              <p className="text-xs font-semibold text-slate-500">04 · FINAL REVIEW</p>
-              <h3 className="mt-3 text-lg font-semibold">Revisions are checked again.</h3>
-              <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">Revised content passes a second verification before it reaches the final dossier.</p>
+            <article className="ip-feature rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+              <BadgeCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+              <h3 className="mt-3 text-base font-semibold">Verify after revision</h3>
+              <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">Revised resume claims are checked again before export.</p>
             </article>
           </div>
         </section>
 
-        <section className="mb-12 overflow-hidden rounded-3xl bg-slate-950 px-6 py-10 text-white dark:bg-blue-950 sm:px-10 sm:py-14">
+        <section className="ip-reveal mb-12 overflow-hidden rounded-3xl bg-slate-950 px-6 py-10 text-white dark:bg-blue-950 sm:px-10 sm:py-14">
           <div className="mx-auto flex max-w-4xl flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[.16em] text-blue-300">Start with evidence</p>
