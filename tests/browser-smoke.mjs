@@ -66,7 +66,9 @@ try {
     }
     const nav = page.getByRole('navigation', { name: 'Primary Navigation' });
     await nav.getByRole('link', { name: 'Home' }).waitFor();
-    await nav.getByRole('link', { name: 'Analyze' }).waitFor();
+    if (await nav.getByRole('link', { name: 'Analyze' }).count() !== 0) {
+      throw new Error('The Home hero should be the only primary path into analysis.');
+    }
     if (await page.getByRole('button', { name: /Switch to (light|dark) theme/i }).count() !== 1) {
       throw new Error('The global header must contain exactly one theme toggle.');
     }
@@ -76,7 +78,7 @@ try {
   }
 
   await page.setViewportSize({ width: 320, height: 900 });
-  await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Analyze' }).click();
+  await page.getByRole('button', { name: 'Start your analysis' }).click();
   await page.locator('#cv-textarea').waitFor();
   await page.locator('#jd-textarea').waitFor();
 
