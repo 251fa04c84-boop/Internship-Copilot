@@ -116,11 +116,17 @@ try {
   // Use explicit synthetic inputs so this test exercises the run/cancel UI,
   // independent of whichever sample data happens to be preloaded.
   await page.locator('#cv-textarea').fill(
-    'TEST CANDIDATE\nBSc Computer Science\nBuilt a React application and a Node.js API.\nWrote automated tests for the application.'
+    'TEST CANDIDATE\nEDUCATION\nBSc Computer Science, expected graduation 2027.\nPROJECTS\nCampus Application Portal\nBuilt a React application with reusable components and a Node.js REST API.\nImplemented API routes, input validation, and error handling for student workflows.\nWrote automated tests for core application flows and documented setup instructions.\nUsed Git for version control and collaborated through reviewed changes.'
   );
   await page.locator('#jd-textarea').fill(
-    'Software Engineering Intern role. Required skills include React, Node.js, REST APIs, and automated testing.'
+    'Software Engineering Intern role. The candidate will build and maintain web application features, implement REST APIs, write automated tests, review code, debug issues, and document technical changes. Required skills include React, Node.js, JavaScript, REST APIs, Git, and automated testing.'
   );
+  await page.getByText('Ready (PDF or Paste)').waitFor();
+  await page.getByText(/Ready · .* Tone/).waitFor();
+  if ((await page.locator('#cv-textarea').inputValue()).trim().length < 80 ||
+      (await page.locator('#jd-textarea').inputValue()).trim().length < 60) {
+    throw new Error('Synthetic CV/JD inputs must satisfy client-side minimum lengths before the request-race test.');
+  }
 
   let requestCount = 0;
   await page.route('**/api/analyze/stream', async (route) => {
