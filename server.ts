@@ -65,7 +65,7 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
       status: 503,
     };
   }
-  if (/PERMISSION_DENIED|API_KEY_INVALID|\\b403\\b/i.test(scrubbed)) {
+  if (/PERMISSION_DENIED|API_KEY_INVALID|\b403\b/i.test(scrubbed)) {
     return {
       userMessage:
         'Gemini API authentication failed. Please verify or select a valid API key in the Settings > Secrets panel.',
@@ -73,7 +73,7 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
       status: 503,
     };
   }
-  if (/RESOURCE_EXHAUSTED|\\b429\\b/i.test(scrubbed)) {
+  if (/RESOURCE_EXHAUSTED|\b429\b/i.test(scrubbed)) {
     return {
       userMessage:
         'Gemini API rate limit or quota reached (429). Please wait a moment and retry, or upgrade your API key quota in Settings > Secrets.',
