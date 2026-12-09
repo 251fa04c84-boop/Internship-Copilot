@@ -574,19 +574,45 @@ export function validateCVExtractionRuntime(data: unknown, originalCvText?: stri
 }
 
 export function validateJobAnalysisRuntime(data: unknown): JobAnalysisResult {
-  const d = data as JobAnalysisResult;
-  if (!d || typeof d !== 'object' || !Array.isArray(d.requiredSkills)) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Job Analyst response failed runtime schema validation.');
+  }
+  const d = data as Record<string, unknown>;
+  const readText = (value: unknown, field: string, maxLength: number): string => {
+    if (typeof value !== 'string') {
+      throw new Error(`Job Analyst ${field} must be a string.`);
+    }
+    const clean = value.trim();
+    if (clean.length > maxLength) {
+      throw new Error(`Job Analyst ${field} exceeds the ${maxLength}-character limit.`);
+    }
+    return clean;
+  };
+  const readStringArray = (value: unknown, field: string, maxItems: number, maxLength: number): string[] => {
+    if (!Array.isArray(value)) {
+      throw new Error(`Job Analyst ${field} must be an array.`);
+    }
+    if (value.length > maxItems) {
+      throw new Error(`Job Analyst ${field} exceeds the ${maxItems}-item limit.`);
+    }
+    return value.map((item, index) => readText(item, `${field} item ${index + 1}`, maxLength));
+  };
+  if (!Array.isArray(d.requiredSkills)) {
     throw new Error('Job Analyst response failed runtime schema validation.');
   }
   return {
-    companyName: typeof d.companyName === 'string' && d.companyName.trim() ? d.companyName.trim() : 'Target Company',
-    roleTitle: typeof d.roleTitle === 'string' && d.roleTitle.trim() ? d.roleTitle.trim() : 'Internship Role',
-    requiredSkills: d.requiredSkills,
-    preferredSkills: Array.isArray(d.preferredSkills) ? d.preferredSkills : [],
-    educationRequirements: Array.isArray(d.educationRequirements) ? d.educationRequirements : [],
-    experienceRequirements: Array.isArray(d.experienceRequirements) ? d.experienceRequirements : [],
-    responsibilities: Array.isArray(d.responsibilities) ? d.responsibilities : [],
-    keywords: Array.isArray(d.keywords) ? d.keywords : [],
+    companyName: typeof d.companyName === 'string' && d.companyName.trim()
+      ? readText(d.companyName, 'company name', 240)
+      : 'Target Company',
+    roleTitle: typeof d.roleTitle === 'string' && d.roleTitle.trim()
+      ? readText(d.roleTitle, 'role title', 240)
+      : 'Internship Role',
+    requiredSkills: readStringArray(d.requiredSkills, 'required skills', 100, 240),
+    preferredSkills: d.preferredSkills === undefined ? [] : readStringArray(d.preferredSkills, 'preferred skills', 100, 240),
+    educationRequirements: d.educationRequirements === undefined ? [] : readStringArray(d.educationRequirements, 'education requirements', 60, 500),
+    experienceRequirements: d.experienceRequirements === undefined ? [] : readStringArray(d.experienceRequirements, 'experience requirements', 60, 500),
+    responsibilities: d.responsibilities === undefined ? [] : readStringArray(d.responsibilities, 'responsibilities', 100, 1000),
+    keywords: d.keywords === undefined ? [] : readStringArray(d.keywords, 'keywords', 150, 160),
   };
 }
 
