@@ -115,9 +115,20 @@ export async function waitForRetryDelay(delayMs: number, abortSignal?: AbortSign
 
 export function isRetryableGeminiError(error: unknown): boolean {
   const record = typeof error === 'object' && error !== null
-    ? error as { status?: unknown; statusCode?: unknown; code?: unknown; message?: unknown }
+    ? error as {
+        status?: unknown;
+        statusCode?: unknown;
+        code?: unknown;
+        message?: unknown;
+        response?: { status?: unknown } | null;
+      }
     : undefined;
-  const status = record?.status ?? record?.statusCode;
+  const rawStatus = record?.status ?? record?.statusCode ?? record?.response?.status;
+  const status = typeof rawStatus === 'number'
+    ? rawStatus
+    : typeof rawStatus === 'string' && /^\\d{3}$/.test(rawStatus.trim())
+      ? Number(rawStatus.trim())
+      : undefined;
   const message = typeof record?.message === 'string'
     ? record.message
     : typeof error === 'string'
