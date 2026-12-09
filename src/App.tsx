@@ -20,6 +20,7 @@ import {
   loadTrackedApplications,
   resetCorruptedTrackerStorage,
   updateTrackedApplicationStatus,
+  updateTrackedApplicationDetails,
 } from './utils/trackerStorage';
 import { HomeView } from './components/HomeView';
 
@@ -267,6 +268,14 @@ export default function App() {
     setTrackedApplications(updated);
   };
 
+  const handleUpdateTrackerDetails = (
+    id: string,
+    details: Partial<Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>>
+  ) => {
+    const updated = updateTrackedApplicationDetails(id, details);
+    setTrackedApplications(updated);
+  };
+
   const handleDeleteTrackerApp = (id: string) => {
     const updated = deleteTrackedApplication(id);
     setTrackedApplications(updated);
@@ -429,6 +438,7 @@ export default function App() {
               handleSaveToTracker(company, role, score, status, details)
             }
             onUpdateStatus={handleUpdateTrackerStatus}
+            onUpdateDetails={handleUpdateTrackerDetails}
             onDeleteApplication={handleDeleteTrackerApp}
             onResetCorruptedStorage={handleResetCorruptedTracker}
             onNavigateAnalyze={() => setActiveScreen('analyze')}
