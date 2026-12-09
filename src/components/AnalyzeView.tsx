@@ -329,7 +329,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   const isJdReady = jobDescriptionText.trim().length >= 60;
 
   return (
-    <div className="space-y-8 pb-16">
+    <div className="ip-analyze space-y-8 pb-16">
       {/* Header & Privacy Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
         <div>
@@ -540,7 +540,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
         {/* STEP 1: ADD CV */}
         <div
           id="step-1-cv"
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
+          className="ip-input-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -628,7 +628,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             }}
             disabled={isRunning}
             placeholder="Upload a PDF above or paste your complete CV text here (Education, Technical Skills, Projects with metrics, Internships, Certifications)..."
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-3 text-xs sm:text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-60 leading-relaxed"
+            className="ip-textarea w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-3 text-xs sm:text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-60 leading-relaxed"
           />
           {localValidationErrors.cv && (
             <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1.5">
