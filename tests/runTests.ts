@@ -39,6 +39,7 @@ import {
   validateFitScoreRuntime,
   validateCriticRuntime,
   validateImprovementsRuntime,
+  validateCommunicationRuntime,
   validateResumeBulletsRuntime,
   validateCVExtractionRuntime,
   validateJobAnalysisRuntime,
@@ -2316,6 +2317,89 @@ async function runAllTests() {
     (payload.bullets[0] as unknown as Record<string, unknown>).id = null;
     payload.bullets[1].id = 'bullet_1';
     assert.throws(() => validateResumeBulletsRuntime(payload), /IDs must be unique/);
+  });
+
+  await test('9.0x Communication Writer rejects null, arrays, and primitive payloads', () => {
+    for (const invalid of [null, [], 'message', 42]) {
+      assert.throws(() => validateCommunicationRuntime(invalid), /response failed runtime schema validation/);
+    }
+  });
+
+  await test('9.0y Communication Writer requires non-empty subject, email body, and LinkedIn message', () => {
+    const valid = { emailSubject: 'Application', emailBody: 'Hello team', linkedinMessage: 'Hello' };
+    for (const field of ['emailSubject', 'emailBody', 'linkedinMessage']) {
+      for (const invalid of [undefined, null, 42, '', '   ']) {
+        const payload = { ...valid, [field]: invalid };
+        assert.throws(() => validateCommunicationRuntime(payload), /must be (a string|not be empty)/);
+      }
+    }
+  });
+
+  await test('9.0z Communication Writer trims all accepted text fields', () => {
+    const result = validateCommunicationRuntime({
+      emailSubject: '  Application  ', emailBody: '  Hello team  ', linkedinMessage: '  Hello  ',
+    });
+    assert.equal(result.emailSubject, 'Application');
+    assert.equal(result.emailBody, 'Hello team');
+    assert.equal(result.linkedinMessage, 'Hello');
+    assert.deepEqual(result.claimedEvidenceLines, []);
+  });
+
+  await test('9.0aa Communication Writer enforces the email subject length limit', () => {
+    assert.throws(() => validateCommunicationRuntime({
+      emailSubject: 's'.repeat(501), emailBody: 'Hello', linkedinMessage: 'Hello',
+    }), /emailSubject exceeds the 500-character limit/);
+  });
+
+  await test('9.0ab Communication Writer enforces the email body length limit', () => {
+    assert.throws(() => validateCommunicationRuntime({
+      emailSubject: 'Application', emailBody: 'b'.repeat(12001), linkedinMessage: 'Hello',
+    }), /emailBody exceeds the 12000-character limit/);
+  });
+
+  await test('9.0ac Communication Writer enforces the LinkedIn message length limit', () => {
+    assert.throws(() => validateCommunicationRuntime({
+      emailSubject: 'Application', emailBody: 'Hello', linkedinMessage: 'l'.repeat(2001),
+    }), /linkedinMessage exceeds the 2000-character limit/);
+  });
+
+  await test('9.0ad Communication Writer rejects non-array claimed evidence', () => {
+    for (const invalid of [null, 'CV line', {}, 7]) {
+      assert.throws(() => validateCommunicationRuntime({
+        emailSubject: 'Application', emailBody: 'Hello', linkedinMessage: 'Hello', claimedEvidenceLines: invalid,
+      }), /claimedEvidenceLines must be an array/);
+    }
+  });
+
+  await test('9.0ae Communication Writer bounds claimed evidence line count', () => {
+    assert.throws(() => validateCommunicationRuntime({
+      emailSubject: 'Application', emailBody: 'Hello', linkedinMessage: 'Hello',
+      claimedEvidenceLines: Array.from({ length: 51 }, (_, i) => `Evidence ${i}`),
+    }), /at most 50 items/);
+  });
+
+  await test('9.0af Communication Writer rejects non-string and blank claimed evidence lines', () => {
+    for (const invalid of [null, 7, {}, '', '   ']) {
+      assert.throws(() => validateCommunicationRuntime({
+        emailSubject: 'Application', emailBody: 'Hello', linkedinMessage: 'Hello',
+        claimedEvidenceLines: ['Valid evidence', invalid],
+      }), /claimedEvidenceLines item 2 must be (a string|not be empty)/);
+    }
+  });
+
+  await test('9.0ag Communication Writer bounds individual claimed evidence lines', () => {
+    assert.throws(() => validateCommunicationRuntime({
+      emailSubject: 'Application', emailBody: 'Hello', linkedinMessage: 'Hello',
+      claimedEvidenceLines: ['e'.repeat(4001)],
+    }), /claimedEvidenceLines item 1 exceeds the 4000-character limit/);
+  });
+
+  await test('9.0ah Communication Writer preserves valid bounded evidence lines', () => {
+    const result = validateCommunicationRuntime({
+      emailSubject: 'Application', emailBody: 'Hello', linkedinMessage: 'Hello',
+      claimedEvidenceLines: ['  Built a React app  ', 'Completed a Python project'],
+    });
+    assert.deepEqual(result.claimedEvidenceLines, ['Built a React app', 'Completed a Python project']);
   });
 
   await test('9.0n Improvement Advisor rejects invalid top-level responses', () => {
