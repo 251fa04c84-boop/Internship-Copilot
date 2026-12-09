@@ -125,6 +125,12 @@ export default function App() {
 
   const handleNavigateAnalyze = (loadSample?: boolean) => {
     if (loadSample) {
+      // Replacing both inputs invalidates any report tied to the previous CV/JD.
+      activeAnalysisController.current?.abort();
+      activeAnalysisController.current = null;
+      setIsRunning(false);
+      setIsServerWaking(false);
+      invalidateCurrentReport();
       setCvText(SAMPLE_CV_TEXT);
       setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
       setIsSampleLoaded(true);
@@ -386,6 +392,11 @@ export default function App() {
             onRunAnalysis={handleRunAnalysis}
             onCancelAnalysis={handleCancelAnalysis}
             onLoadJudgeDemoProof={() => {
+              // Prevent a live stream from racing with or overwriting the deterministic proof.
+              activeAnalysisController.current?.abort();
+              activeAnalysisController.current = null;
+              setIsRunning(false);
+              setIsServerWaking(false);
               setCvText(SAMPLE_CV_TEXT);
               setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
               setIsSampleLoaded(true);
