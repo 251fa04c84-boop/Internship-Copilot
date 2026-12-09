@@ -686,52 +686,96 @@ export function validateFitScoreRuntime(
   data: unknown,
   context?: { originalCvText?: string; jobDescriptionText?: string; jobAnalysis?: JobAnalysisResult; cvExtraction?: CVExtractionResult }
 ): FitScoreResult {
-  const d = data as Partial<FitScoreResult>;
-  if (!d || typeof d !== 'object') {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('Fit Scorer response failed runtime schema validation.');
   }
-
+  const d = data as Record<string, unknown>;
   if (context && typeof context.originalCvText === 'string') {
     return computeDeterministicFitScore({
       originalCvText: context.originalCvText,
       jobDescriptionText: context.jobDescriptionText || '',
       cvExtraction: context.cvExtraction,
       jobAnalysis: context.jobAnalysis,
-      llmExplanationDraft: d,
+      llmExplanationDraft: d as Partial<FitScoreResult>,
     });
   }
-
-  if (typeof d.overallScore !== 'number' || !d.scoreBreakdown) {
+  const breakdown = d.scoreBreakdown;
+  if (!Number.isFinite(d.overallScore) || typeof d.overallScore !== 'number' ||
+      !breakdown || typeof breakdown !== 'object' || Array.isArray(breakdown)) {
     throw new Error('Fit Scorer response failed runtime schema validation.');
   }
-  const reqScore = Math.min(45, Math.max(0, Math.round(d.scoreBreakdown.requiredSkillsScore || 0)));
-  const prefScore = Math.min(15, Math.max(0, Math.round(d.scoreBreakdown.preferredSkillsScore || 0)));
-  const projScore = Math.min(25, Math.max(0, Math.round(d.scoreBreakdown.projectsAndExperienceScore || 0)));
-  const eduScore = Math.min(15, Math.max(0, Math.round(d.scoreBreakdown.educationAndFoundationsScore || 0)));
-  const computedSum = reqScore + prefScore + projScore + eduScore;
-
+  const scores = breakdown as Record<string, unknown>;
+  const scoreFields = [
+    ['requiredSkillsScore', 45],
+    ['preferredSkillsScore', 15],
+    ['projectsAndExperienceScore', 25],
+    ['educationAndFoundationsScore', 15],
+  ] as const;
+  const normalizedScores = {} as Record<(typeof scoreFields)[number][0], number>;
+  for (const [field, maximum] of scoreFields) {
+    const value = scores[field];
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > maximum) {
+      throw new Error(`Fit Scorer ${field} must be a finite number between 0 and ${maximum}.`);
+    }
+    normalizedScores[field] = Math.round(value);
+  }
+  if (d.overallScore < 0 || d.overallScore > 100) {
+    throw new Error('Fit Scorer overallScore must be between 0 and 100.');
+  }
+  const readTextArray = (value: unknown, field: string, maxItems = 100, maxLength = 1200): string[] => {
+    if (value === undefined) return [];
+    if (!Array.isArray(value) || value.length > maxItems) {
+      throw new Error(`Fit Scorer ${field} must be an array with at most ${maxItems} entries.`);
+    }
+    return value.map((item, index) => {
+      if (typeof item !== 'string' || !item.trim() || item.length > maxLength) {
+        throw new Error(`Fit Scorer ${field} entry ${index + 1} must be non-empty text within ${maxLength} characters.`);
+      }
+      return item.trim();
+    });
+  };
+  const readSkillArray = (value: unknown, field: string, status: 'MATCHED' | 'PARTIAL' | 'MISSING'): SkillMatchDetail[] => {
+    if (value === undefined) return [];
+    if (!Array.isArray(value) || value.length > 100) {
+      throw new Error(`Fit Scorer ${field} must be an array with at most 100 entries.`);
+    }
+    return value.map((raw, index) => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new Error(`Fit Scorer ${field} entry ${index + 1} must be an object.`);
+      }
+      const item = raw as Record<string, unknown>;
+      if (typeof item.skill !== 'string' || !item.skill.trim() || item.skill.length > 160 ||
+          typeof item.rationale !== 'string' || !item.rationale.trim() || item.rationale.length > 1200) {
+        throw new Error(`Fit Scorer ${field} entry ${index + 1} has invalid skill or rationale text.`);
+      }
+      for (const optionalField of ['evidenceSource', 'evidenceTier', 'evidenceLine']) {
+        if (item[optionalField] !== undefined && item[optionalField] !== null && typeof item[optionalField] !== 'string') {
+          throw new Error(`Fit Scorer ${field} entry ${index + 1} ${optionalField} must be a string.`);
+        }
+      }
+      if (typeof item.evidenceLine === 'string' && item.evidenceLine.length > 4000) {
+        throw new Error(`Fit Scorer ${field} entry ${index + 1} evidenceLine exceeds the 4000-character limit.`);
+      }
+      return { ...item, skill: item.skill.trim(), rationale: item.rationale.trim(), status } as unknown as SkillMatchDetail;
+    });
+  };
+  const computedSum = scoreFields.reduce((sum, [field]) => sum + normalizedScores[field], 0);
   return {
-    overallScore: Math.min(100, Math.max(0, computedSum)),
+    overallScore: computedSum,
     scoreBreakdown: {
-      requiredSkillsScore: reqScore,
-      preferredSkillsScore: prefScore,
-      projectsAndExperienceScore: projScore,
-      educationAndFoundationsScore: eduScore,
+      requiredSkillsScore: normalizedScores.requiredSkillsScore,
+      preferredSkillsScore: normalizedScores.preferredSkillsScore,
+      projectsAndExperienceScore: normalizedScores.projectsAndExperienceScore,
+      educationAndFoundationsScore: normalizedScores.educationAndFoundationsScore,
     },
-    matchedSkills: Array.isArray(d.matchedSkills)
-      ? d.matchedSkills.map((s) => ({ ...s, status: 'MATCHED' as const }))
-      : [],
-    partiallyMatchedSkills: Array.isArray(d.partiallyMatchedSkills)
-      ? d.partiallyMatchedSkills.map((s) => ({ ...s, status: 'PARTIAL' as const }))
-      : [],
-    missingSkills: Array.isArray(d.missingSkills)
-      ? d.missingSkills.map((s) => ({ ...s, status: 'MISSING' as const }))
-      : [],
-    strengths: Array.isArray(d.strengths) ? d.strengths : [],
-    gaps: Array.isArray(d.gaps) ? d.gaps : [],
-    awardedExplanations: Array.isArray(d.awardedExplanations) ? d.awardedExplanations : [],
-    deductionExplanations: Array.isArray(d.deductionExplanations) ? d.deductionExplanations : [],
-    scoreExplanation: typeof d.scoreExplanation === 'string' ? d.scoreExplanation : '',
+    matchedSkills: readSkillArray(d.matchedSkills, 'matchedSkills', 'MATCHED'),
+    partiallyMatchedSkills: readSkillArray(d.partiallyMatchedSkills, 'partiallyMatchedSkills', 'PARTIAL'),
+    missingSkills: readSkillArray(d.missingSkills, 'missingSkills', 'MISSING'),
+    strengths: readTextArray(d.strengths, 'strengths'),
+    gaps: readTextArray(d.gaps, 'gaps'),
+    awardedExplanations: readTextArray(d.awardedExplanations, 'awardedExplanations'),
+    deductionExplanations: readTextArray(d.deductionExplanations, 'deductionExplanations'),
+    scoreExplanation: typeof d.scoreExplanation === 'string' ? d.scoreExplanation.slice(0, 4000) : '',
     disclaimer:
       'This Fit Score is a deterministic 0–100 rubric calculated in application code measuring evidence-backed alignment with job requirements. It is NOT a hiring probability or automated rejection prediction.',
   };
