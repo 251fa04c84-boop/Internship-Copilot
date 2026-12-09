@@ -1344,32 +1344,16 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
                   <div>
                     <div className="text-xs text-blue-600 dark:text-blue-400 font-medium">
-                      Agent H (Critic) + Agent G (Pass 2 Post-Critic Fail-Closed Re-Verification)
+                      Reviewed for relevance, then checked against your CV
                     </div>
                     <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-                      Claim-Level Verified CV Bullets & Critic Quality Audit
+                      Resume bullets checked against your CV
                     </h3>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-6 font-mono text-xs tabular-nums">
-                    <div>
-                      <span className="text-slate-500 dark:text-slate-400 block">Critic Relevance</span>
-                      <span className="text-base font-bold text-slate-900 dark:text-slate-100">
-                        {report.criticEvaluation.relevanceScoreBefore} →{' '}
-                        <span className="text-emerald-600 dark:text-emerald-400">
-                          {report.criticEvaluation.relevanceScoreAfter}/100
-                        </span>
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 dark:text-slate-400 block">Critic Clarity</span>
-                      <span className="text-base font-bold text-slate-900 dark:text-slate-100">
-                        {report.criticEvaluation.clarityScoreBefore} →{' '}
-                        <span className="text-emerald-600 dark:text-emerald-400">
-                          {report.criticEvaluation.clarityScoreAfter}/100
-                        </span>
-                      </span>
-                    </div>
+                  <div className="max-w-sm text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    The draft is reviewed for relevance and clarity. Any unsupported detail is rewritten or removed, and the revised bullets are checked against the original CV before display.
+                  </div>
                     <button
                       type="button"
                       onClick={() =>
