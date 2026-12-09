@@ -4,6 +4,7 @@ import type {
   CVExtractionResult,
   JobAnalysisResult,
   FitScoreResult,
+  SkillMatchDetail,
   TailoredBulletDraft,
   CommunicationDraft,
   ImprovementRecommendation,
