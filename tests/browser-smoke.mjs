@@ -141,7 +141,7 @@ try {
     });
   });
 
-  const runButton = page.getByRole('button', { name: /Run 8-Agent Analysis/i });
+  const runButton = page.getByRole('button', { name: /Analyze my fit/i });
   const firstRequest = page.waitForRequest(
     (request) => request.method() === 'POST' && request.url().endsWith('/api/analyze/stream'),
     { timeout: 10000 }
