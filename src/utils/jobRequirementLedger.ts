@@ -268,13 +268,31 @@ export function reconcileBulletTargetsToApprovedRequirements(
 ): TailoredBulletDraft[] {
   const normalize = (value: string): string =>
     value.toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const approved = new Set(
-    [...reviewedJobAnalysis.requiredSkills, ...reviewedJobAnalysis.preferredSkills].map(normalize)
-  );
-  return bullets.map((bullet) => ({
-    ...bullet,
-    targetRequirement: approved.has(normalize(bullet.targetRequirement))
-      ? bullet.targetRequirement
-      : 'General role alignment',
-  }));
+  const approvedRequirements = Array.from(new Set(
+    [...reviewedJobAnalysis.requiredSkills, ...reviewedJobAnalysis.preferredSkills]
+      .map((skill) => skill.trim())
+      .filter(Boolean)
+  ));
+  const approved = new Set(approvedRequirements.map(normalize));
+  const containsPhrase = (text: string, phrase: string): boolean => {
+    const haystack = ` ${normalize(text)} `;
+    const needle = normalize(phrase);
+    return Boolean(needle) && haystack.includes(` ${needle} `);
+  };
+  return bullets.map((bullet) => {
+    const target = normalize(bullet.targetRequirement);
+    if (approved.has(target)) return bullet;
+    // Writers often produce descriptive labels such as "React & TypeScript
+    // Frontend Engineering". Retain only the exact approved requirement names
+    // present as whole phrases; never carry unapproved label text into the ledger.
+    const matchedRequirements = approvedRequirements.filter((skill) =>
+      containsPhrase(bullet.targetRequirement, skill)
+    );
+    return {
+      ...bullet,
+      targetRequirement: matchedRequirements.length > 0
+        ? matchedRequirements.join(' + ')
+        : 'General role alignment',
+    };
+  });
 }
