@@ -5350,6 +5350,15 @@ async function runAllTests() {
     assert.ok(result.error?.includes(`more than ${MAX_PDF_PAGES} pages`));
   });
 
+  await test('14.6c PDF extraction rejects text above the CV input limit', () => {
+    const oversizedText = evaluateExtractedPdfPages([
+      'A'.repeat(MAX_INPUT_LENGTH + 1),
+    ]);
+    assert.equal(oversizedText.success, false);
+    assert.equal(oversizedText.extractedText, '');
+    assert.ok(oversizedText.error?.includes(`${MAX_INPUT_LENGTH}-character CV limit`));
+  });
+
   await test('14.6b Oversized PDF files are rejected before their bytes are read', async () => {
     let arrayBufferWasCalled = false;
     const oversizedFile = {
