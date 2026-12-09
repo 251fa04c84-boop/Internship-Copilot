@@ -597,6 +597,17 @@ async function runAllTests() {
   console.log('INTERNPILOT AI — DETERMINISTIC & ADVERSARIAL ENGINEERING HARDENING TEST SUITE');
   console.log('==============================================================================\n');
 
+  const makeValidCriticPayload = () => ({
+    relevanceScoreBefore: 70,
+    clarityScoreBefore: 70,
+    relevanceScoreAfter: 80,
+    clarityScoreAfter: 80,
+    weaknessesIdentified: ['Specificity'],
+    revisionSummary: 'Tightened wording.',
+    revisedBullets: [{ id: 'b1', bulletText: 'Built a project.', targetRequirement: 'Project experience', claimedEvidenceLine: 'Built a project.' }],
+    revisedCommunication: { emailSubject: 'Application', emailBody: 'Hello.', linkedinMessage: 'Hello.', claimedEvidenceLines: ['Built a project.'] },
+  });
+
   await test('JD review gate — generated bullet targets cannot map to pending or rejected skills', () => {
     const reviewedAnalysis = {
       companyName: 'Example', roleTitle: 'Engineering Intern',
@@ -1300,6 +1311,73 @@ async function runAllTests() {
     assert.equal(ids[1], 'rev_bullet_2');
     assert.equal(ids[2], 'rev_bullet_3');
     assert.equal(ids[3], 'rev_bullet_4');
+  });
+
+  await test('5.2a Critic rejects non-object and array-shaped top-level responses', () => {
+    assert.throws(() => validateCriticRuntime(null), /Critic response failed/);
+    assert.throws(() => validateCriticRuntime([]), /Critic response failed/);
+    assert.throws(() => validateCriticRuntime('invalid'), /Critic response failed/);
+  });
+
+  await test('5.2b Critic rejects non-numeric score fields', () => {
+    const base = makeValidCriticPayload();
+    for (const field of ['relevanceScoreBefore', 'clarityScoreBefore', 'relevanceScoreAfter', 'clarityScoreAfter']) {
+      const invalid = { ...base, [field]: '90' };
+      assert.throws(() => validateCriticRuntime(invalid), new RegExp(field));
+    }
+  });
+
+  await test('5.2c Critic rejects malformed revised bullet containers', () => {
+    const base = makeValidCriticPayload();
+    assert.throws(() => validateCriticRuntime({ ...base, revisedBullets: [null] }), /revised bullet 1 must be an object/);
+    assert.throws(() => validateCriticRuntime({ ...base, revisedBullets: [['bad']] }), /revised bullet 1 must be an object/);
+  });
+
+  await test('5.2d Critic rejects non-string revised bullet fields', () => {
+    const base = makeValidCriticPayload();
+    for (const field of ['id', 'bulletText', 'targetRequirement', 'claimedEvidenceLine']) {
+      const invalid = { ...base, revisedBullets: [{ ...base.revisedBullets[0], [field]: 42 }] };
+      assert.throws(() => validateCriticRuntime(invalid), new RegExp(field === 'bulletText' ? 'text' : field));
+    }
+  });
+
+  await test('5.2e Critic bounds revised bullet text, requirement and evidence lengths', () => {
+    const base = makeValidCriticPayload();
+    assert.throws(() => validateCriticRuntime({ ...base, revisedBullets: [{ ...base.revisedBullets[0], bulletText: 'x'.repeat(2001) }] }), /2000-character/);
+    assert.throws(() => validateCriticRuntime({ ...base, revisedBullets: [{ ...base.revisedBullets[0], targetRequirement: 'x'.repeat(241) }] }), /240-character/);
+    assert.throws(() => validateCriticRuntime({ ...base, revisedBullets: [{ ...base.revisedBullets[0], claimedEvidenceLine: 'x'.repeat(4001) }] }), /4000-character/);
+  });
+
+  await test('5.2f Critic bounds revised bullet collection size', () => {
+    const base = makeValidCriticPayload();
+    assert.throws(() => validateCriticRuntime({ ...base, revisedBullets: Array(21).fill(base.revisedBullets[0]) }), /at most 20/);
+  });
+
+  await test('5.2g Critic requires a communication object and validates its text fields', () => {
+    const base = makeValidCriticPayload();
+    assert.throws(() => validateCriticRuntime({ ...base, revisedCommunication: null }), /revisedCommunication must be an object/);
+    assert.throws(() => validateCriticRuntime({ ...base, revisedCommunication: { ...base.revisedCommunication, emailBody: 7 } }), /email body must be a string/);
+  });
+
+  await test('5.2h Critic bounds revised communication fields', () => {
+    const base = makeValidCriticPayload();
+    assert.throws(() => validateCriticRuntime({ ...base, revisedCommunication: { ...base.revisedCommunication, emailSubject: 'x'.repeat(501) } }), /500-character/);
+    assert.throws(() => validateCriticRuntime({ ...base, revisedCommunication: { ...base.revisedCommunication, emailBody: 'x'.repeat(12001) } }), /12000-character/);
+    assert.throws(() => validateCriticRuntime({ ...base, revisedCommunication: { ...base.revisedCommunication, linkedinMessage: 'x'.repeat(2001) } }), /2000-character/);
+  });
+
+  await test('5.2i Critic validates evidence arrays and their item limits', () => {
+    const base = makeValidCriticPayload();
+    assert.throws(() => validateCriticRuntime({ ...base, revisedCommunication: { ...base.revisedCommunication, claimedEvidenceLines: ['ok', 9] } }), /claimedEvidenceLines item 2/);
+    assert.throws(() => validateCriticRuntime({ ...base, revisedCommunication: { ...base.revisedCommunication, claimedEvidenceLines: Array(51).fill('line') } }), /at most 50/);
+    assert.throws(() => validateCriticRuntime({ ...base, revisedCommunication: { ...base.revisedCommunication, claimedEvidenceLines: ['x'.repeat(4001)] } }), /4000-character/);
+  });
+
+  await test('5.2j Critic validates weaknesses and revision summary bounds', () => {
+    const base = makeValidCriticPayload();
+    assert.throws(() => validateCriticRuntime({ ...base, weaknessesIdentified: ['valid', null] }), /weaknessesIdentified item 2/);
+    assert.throws(() => validateCriticRuntime({ ...base, weaknessesIdentified: Array(51).fill('gap') }), /at most 50/);
+    assert.throws(() => validateCriticRuntime({ ...base, revisionSummary: 'x'.repeat(4001) }), /4000-character/);
   });
 
   // ============================================================================
