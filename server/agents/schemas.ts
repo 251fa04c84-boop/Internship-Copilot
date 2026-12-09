@@ -793,19 +793,44 @@ export function validateCommunicationRuntime(data: unknown): CommunicationDraft 
 }
 
 export function validateImprovementsRuntime(data: unknown): ImprovementRecommendation[] {
-  const d = data as { recommendations?: ImprovementRecommendation[] };
-  if (!d || !Array.isArray(d.recommendations) || d.recommendations.length !== 5) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Improvement Advisor response failed runtime schema validation.');
+  }
+  const d = data as Record<string, unknown>;
+  if (!Array.isArray(d.recommendations) || d.recommendations.length !== 5) {
     throw new Error(
-      `Improvement Advisor must return exactly 5 recommendations (received ${d && Array.isArray(d.recommendations) ? d.recommendations.length : 0}).`
+      `Improvement Advisor must return exactly 5 recommendations (received ${Array.isArray(d.recommendations) ? d.recommendations.length : 0}).`
     );
   }
-  return d.recommendations.map((rec, idx) => ({
-    id: rec.id || `rec_${idx + 1}`,
-    gapAddressed: String(rec.gapAddressed || '').trim(),
-    recommendation: String(rec.recommendation || '').trim(),
-    concreteAction: String(rec.concreteAction || '').trim(),
-    priority: rec.priority === 'MEDIUM' ? 'MEDIUM' : 'HIGH',
-  }));
+  const readText = (value: unknown, field: string, maxLength: number): string => {
+    if (typeof value !== 'string') throw new Error(`Improvement Advisor ${field} must be a string.`);
+    const clean = value.trim();
+    if (!clean) throw new Error(`Improvement Advisor ${field} must not be empty.`);
+    if (clean.length > maxLength) throw new Error(`Improvement Advisor ${field} exceeds the ${maxLength}-character limit.`);
+    return clean;
+  };
+  const seenIds = new Set<string>();
+  return d.recommendations.map((raw, idx) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new Error(`Improvement Advisor recommendation ${idx + 1} must be an object.`);
+    }
+    const rec = raw as Record<string, unknown>;
+    const id = rec.id === undefined || rec.id === null || rec.id === ''
+      ? `rec_${idx + 1}`
+      : readText(rec.id, `recommendation ${idx + 1} id`, 128);
+    if (seenIds.has(id)) throw new Error(`Improvement Advisor recommendation IDs must be unique (duplicate ID: ${id}).`);
+    seenIds.add(id);
+    if (rec.priority !== 'HIGH' && rec.priority !== 'MEDIUM') {
+      throw new Error(`Improvement Advisor recommendation ${idx + 1} priority must be HIGH or MEDIUM.`);
+    }
+    return {
+      id,
+      gapAddressed: readText(rec.gapAddressed, `recommendation ${idx + 1} gapAddressed`, 500),
+      recommendation: readText(rec.recommendation, `recommendation ${idx + 1} recommendation`, 2000),
+      concreteAction: readText(rec.concreteAction, `recommendation ${idx + 1} concreteAction`, 2000),
+      priority: rec.priority as 'HIGH' | 'MEDIUM',
+    };
+  });
 }
 
 /**
