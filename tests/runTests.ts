@@ -3300,6 +3300,10 @@ async function runAllTests() {
     assert.ok(claimAuditDocxPreview.includes('Claim-Level Evidence Audit:'));
     assert.ok(claimAuditDocxPreview.includes('Unsupported: Unsupported metric "99%"'));
     assert.ok(claimAuditDocxPreview.includes('Accepted text: Built a full-stack maintenance ticketing web app'));
+    assert.ok(claimAuditDocxPreview.includes('2. Verified Tailored CV Bullets (Pass 2 Audited)'));
+    assert.ok(claimAuditDocxPreview.includes('3. Verified Internship Application Email'));
+    assert.ok(claimAuditDocxPreview.includes('4. Verified LinkedIn Outreach Note'));
+    assert.ok(claimAuditDocxPreview.includes('5. Actionable 5-Item Gap-Closure Checklist'));
 
     const removedClaimReport: typeof claimAuditReport = {
       ...claimAuditReport,
