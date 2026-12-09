@@ -291,7 +291,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               <ShieldCheck className="h-3.5 w-3.5" /> How your data is handled
             </summary>
             <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 leading-5 dark:border-slate-800 dark:bg-slate-950">
-              PDFs are parsed in your browser. CV text and the job description are sent to the InternPilot server and configured Google Gemini model for analysis. The app does not save CV/JD text in browser storage. The Tracker separately stores application metadata (company, role, fit score, status and timestamps) in your browser's local storage.
+              PDFs are parsed in your browser. CV text and the job description are sent to the InternPilot server and configured Google Gemini model for analysis. The app does not save CV/JD text in browser storage. The Tracker separately stores application metadata (company, role, fit score, status, optional deadline, follow-up date, job link and notes) in your browser's local storage.
             </p>
           </details>
         </div>
@@ -721,7 +721,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               Your results will appear here
             </h3>
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              Add your CV and the job description, then start your analysis. Want to explore first? Load the sample data.
+              Add your CV and job post, then start your analysis. Or use “Try with a sample CV” above to inspect a prepared example.
             </p>
           </div>
 
