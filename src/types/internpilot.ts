@@ -284,6 +284,10 @@ export interface TrackedApplication {
   role: string;
   score: number;
   status: ApplicationStatus;
+  deadline?: string;
+  followUpDate?: string;
+  jobLink?: string;
+  notes?: string;
   createdAt: string;
   updatedAt: string;
 }
