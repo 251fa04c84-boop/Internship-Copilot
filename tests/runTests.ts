@@ -1901,6 +1901,19 @@ async function runAllTests() {
     );
   });
 
+  await test('7.3a Provider error classification uses status-code boundaries and case-insensitive messages', () => {
+    assert.equal(sanitizeErrorMessage('upstream HTTP 403 denied').code, 'AUTH_ERROR');
+    assert.equal(sanitizeErrorMessage('upstream HTTP 429 quota').code, 'QUOTA_EXCEEDED');
+    assert.equal(sanitizeErrorMessage('upstream HTTP 404 model not found').code, 'MODEL_UNAVAILABLE');
+    assert.equal(sanitizeErrorMessage('Provider diagnostic contains build 1403 and quota 14290').code, 'ANALYSIS_ERROR');
+    assert.equal(sanitizeErrorMessage('Provider diagnostic contains code 4290 only').code, 'ANALYSIS_ERROR');
+    assert.equal(sanitizeErrorMessage('The provider request TIMED OUT').code, 'REQUEST_TIMEOUT');
+    assert.equal(sanitizeErrorMessage('Request CANCELLED BY CLIENT').code, 'REQUEST_CANCELLED');
+    assert.equal(sanitizeErrorMessage('RESOURCE_EXHAUSTED').code, 'QUOTA_EXCEEDED');
+    assert.equal(sanitizeErrorMessage('permission_denied').code, 'AUTH_ERROR');
+    assert.equal(sanitizeErrorMessage('API_KEY_INVALID').code, 'AUTH_ERROR');
+  });
+
   await test('7.3b A failed parallel pipeline agent aborts its in-flight sibling and reports the failed stage', async () => {
     let siblingObservedAbort = false;
     const failedStages: string[] = [];
