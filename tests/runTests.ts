@@ -74,7 +74,7 @@ import {
   recalculateDeterministicJudgeDemoReport,
   buildToneSpecificSampleOutreach,
 } from '../src/utils/judgeDemoProof.ts';
-import { buildPlainLanguageSummary } from '../src/components/AnalyzeView.tsx';
+import { buildPlainLanguageSummary } from '../src/utils/plainLanguageSummary.ts';
 import { consumeAnalysisStream } from '../src/utils/analysisStream.ts';
 import type { AgentId, CommunicationTone, CriticEvaluationResult } from '../src/types/internpilot.ts';
 import fs from 'node:fs';
