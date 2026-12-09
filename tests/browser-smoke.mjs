@@ -211,6 +211,15 @@ try {
   }
   await page.getByRole('button', { name: 'Upload PDF CV' }).waitFor();
 
+  // Restore full-length synthetic inputs after the PDF race check so the
+  // following request-race test is not blocked by client-side minimum lengths.
+  await page.locator('#cv-textarea').fill(
+    'TEST CANDIDATE\\nBSc Computer Science\\nBuilt a React application and a Node.js API with REST endpoints.\\nWrote automated tests, debugged production issues, collaborated with engineers, and documented implementation decisions.\\nCompleted multiple academic software projects using Git and iterative development practices.'
+  );
+  await page.locator('#jd-textarea').fill(
+    'Software Engineering Intern role. Required skills include React, Node.js, REST APIs, automated testing, debugging, collaboration, and clear technical communication. The candidate will build and test web application features, review code, investigate defects, and work with the engineering team.'
+  );
+
   // The same stale-stream protection must apply to JD edits, not only CV edits.
   const jdEditRequest = page.waitForRequest(
     (request) => request.method() === 'POST' && request.url().endsWith('/api/analyze/stream'),
