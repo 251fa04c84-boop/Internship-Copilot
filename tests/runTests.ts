@@ -5087,6 +5087,15 @@ async function runAllTests() {
 
     try {
       assert.equal(resolveTrustProxyHops({}), 0);
+      for (const invalidProxyHopValue of ['1abc', '1.5', '-1', '9007199254740992']) {
+        process.env.TRUST_PROXY_HOPS = invalidProxyHopValue;
+        assert.equal(
+          resolveTrustProxyHops({}),
+          0,
+          `Malformed TRUST_PROXY_HOPS value "${invalidProxyHopValue}" must fail closed`
+        );
+      }
+      delete process.env.TRUST_PROXY_HOPS;
       const body = JSON.stringify({ cvText: SAMPLE_CV_TEXT, jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT });
 
       const r1 = await sendHttpRequest(server, {
