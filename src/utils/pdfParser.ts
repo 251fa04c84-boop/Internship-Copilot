@@ -1,4 +1,5 @@
 import * as pdfjsLib from 'pdfjs-dist';
+import { MAX_INPUT_LENGTH } from './validation.ts';
 
 // Configure browser web worker using Vite URL asset resolution when running in a browser context
 if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
@@ -48,6 +49,15 @@ export function evaluateExtractedPdfPages(pageTexts: string[]): PdfExtractionRes
     .filter((page) => page.length > 0);
 
   const combinedText = cleanedPages.join('\n\n').trim();
+  if (combinedText.length > MAX_INPUT_LENGTH) {
+    return {
+      success: false,
+      extractedText: '',
+      pageCount: pageTexts.length,
+      error: `Extracted PDF text exceeds the ${MAX_INPUT_LENGTH}-character CV limit. Please upload a shorter CV or paste a concise version.`,
+    };
+  }
+
   const nonWhitespaceLength = combinedText.replace(/\s+/g, '').length;
 
   if (nonWhitespaceLength < 25) {
