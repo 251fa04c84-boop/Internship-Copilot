@@ -73,6 +73,14 @@ import { consumeAnalysisStream } from '../src/utils/analysisStream.ts';
 import type { AgentId, CommunicationTone, CriticEvaluationResult } from '../src/types/internpilot.ts';
 import fs from 'node:fs';
 
+const validImprovementRecommendations = () => Array.from({ length: 5 }, (_, index) => ({
+  id: `rec_${index + 1}`,
+  gapAddressed: `Gap ${index + 1}`,
+  recommendation: `Recommendation ${index + 1}`,
+  concreteAction: `Complete action ${index + 1}`,
+  priority: index % 2 === 0 ? 'HIGH' as const : 'MEDIUM' as const,
+}));
+
 class InMemoryStorage implements StorageLike {
   private store = new Map<string, string>();
   getItem(key: string): string | null {
@@ -2220,6 +2228,76 @@ async function runAllTests() {
     (payload.bullets[0] as unknown as Record<string, unknown>).id = null;
     payload.bullets[1].id = 'bullet_1';
     assert.throws(() => validateResumeBulletsRuntime(payload), /IDs must be unique/);
+  });
+
+  await test('9.0n Improvement Advisor rejects invalid top-level responses', () => {
+    assert.throws(() => validateImprovementsRuntime(null), /response failed runtime schema validation/);
+    assert.throws(() => validateImprovementsRuntime([]), /response failed runtime schema validation/);
+    assert.throws(() => validateImprovementsRuntime({ recommendations: {} }), /exactly 5 recommendations/);
+  });
+
+  await test('9.0o Improvement Advisor rejects malformed recommendation entries', () => {
+    for (const invalid of [null, [], 'recommendation', 7]) {
+      assert.throws(() => validateImprovementsRuntime({ recommendations: [invalid, ...validImprovementRecommendations().slice(1)] }), /must be an object/);
+    }
+  });
+
+  await test('9.0p Improvement Advisor rejects non-string recommendation fields', () => {
+    for (const field of ['gapAddressed', 'recommendation', 'concreteAction']) {
+      const payload = { recommendations: validImprovementRecommendations() };
+      (payload.recommendations[0] as unknown as Record<string, unknown>)[field] = 42;
+      assert.throws(() => validateImprovementsRuntime(payload), new RegExp(field + ' must be a string'));
+    }
+  });
+
+  await test('9.0q Improvement Advisor rejects blank required text', () => {
+    for (const field of ['gapAddressed', 'recommendation', 'concreteAction']) {
+      const payload = { recommendations: validImprovementRecommendations() };
+      (payload.recommendations[0] as unknown as Record<string, unknown>)[field] = '   ';
+      assert.throws(() => validateImprovementsRuntime(payload), new RegExp(field + ' must not be empty'));
+    }
+  });
+
+  await test('9.0r Improvement Advisor bounds recommendation IDs', () => {
+    const payload = { recommendations: validImprovementRecommendations() };
+    payload.recommendations[0].id = 'I'.repeat(129);
+    assert.throws(() => validateImprovementsRuntime(payload), /128-character limit/);
+  });
+
+  await test('9.0s Improvement Advisor bounds recommendation text lengths', () => {
+    for (const [field, size] of [['gapAddressed', 501], ['recommendation', 2001], ['concreteAction', 2001]] as const) {
+      const payload = { recommendations: validImprovementRecommendations() };
+      (payload.recommendations[0] as unknown as Record<string, unknown>)[field] = 'x'.repeat(size);
+      assert.throws(() => validateImprovementsRuntime(payload), /character limit/);
+    }
+  });
+
+  await test('9.0t Improvement Advisor accepts only HIGH and MEDIUM priorities', () => {
+    const payload = { recommendations: validImprovementRecommendations() };
+    (payload.recommendations[0] as unknown as Record<string, unknown>).priority = 'LOW';
+    assert.throws(() => validateImprovementsRuntime(payload), /priority must be HIGH or MEDIUM/);
+  });
+
+  await test('9.0u Improvement Advisor rejects duplicate IDs after trimming', () => {
+    const payload = { recommendations: validImprovementRecommendations() };
+    payload.recommendations[0].id = ' shared ';
+    payload.recommendations[1].id = 'shared';
+    assert.throws(() => validateImprovementsRuntime(payload), /IDs must be unique/);
+  });
+
+  await test('9.0v Improvement Advisor rejects collisions with generated fallback IDs', () => {
+    const payload = { recommendations: validImprovementRecommendations() };
+    (payload.recommendations[0] as unknown as Record<string, unknown>).id = null;
+    payload.recommendations[1].id = 'rec_1';
+    assert.throws(() => validateImprovementsRuntime(payload), /IDs must be unique/);
+  });
+
+  await test('9.0w Improvement Advisor preserves five valid recommendations and priorities', () => {
+    const payload = { recommendations: validImprovementRecommendations() };
+    const result = validateImprovementsRuntime(payload);
+    assert.equal(result.length, 5);
+    assert.deepEqual(result.map((item) => item.priority), ['HIGH', 'MEDIUM', 'HIGH', 'MEDIUM', 'HIGH']);
+    assert.equal(result[0].id, 'rec_1');
   });
 
   // ============================================================================
