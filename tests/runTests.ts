@@ -2377,7 +2377,7 @@ async function runAllTests() {
 
   await test('8.13 Tracker clears oversized serialized storage before attempting JSON parsing', () => {
     const storage = new InMemoryStorage();
-    storage.setItem(TRACKER_STORAGE_KEY, 'x'.repeat(256_001));
+    storage.setItem(TRACKER_STORAGE_KEY, 'x'.repeat(1_500_001));
     const result = loadTrackedApplications(storage);
     assert.equal(result.items.length, 0);
     assert.equal(result.corrupted, true);
