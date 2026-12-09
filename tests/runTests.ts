@@ -1954,6 +1954,16 @@ async function runAllTests() {
     assert.equal(isRetryableGeminiError(new Error('malformed JSON response')), true);
     assert.equal(isRetryableGeminiError({ status: 400, message: 'invalid request' }), false);
     assert.equal(isRetryableGeminiError({ status: 404, message: 'temporary 503 not found' }), false);
+    assert.equal(isRetryableGeminiError({ status: '429', message: 'rate limited' }), true);
+    assert.equal(isRetryableGeminiError({ statusCode: '503' }), true);
+    assert.equal(isRetryableGeminiError({ status: '404', message: 'temporary 503' }), false);
+    assert.equal(isRetryableGeminiError({ response: { status: 502 } }), true);
+    assert.equal(isRetryableGeminiError({ response: { status: '504' } }), true);
+    assert.equal(isRetryableGeminiError({ response: { status: '400' }, message: 'bad request' }), false);
+    assert.equal(isRetryableGeminiError({ status: ' 500 ' }), true);
+    assert.equal(isRetryableGeminiError({ status: '5xx' }), false);
+    assert.equal(isRetryableGeminiError({ status: 0 }), false);
+    assert.equal(isRetryableGeminiError({ status: null, statusCode: 503 }), true);
     assert.equal(isRetryableGeminiError(new Error('HTTP 404 model not found')), false);
     assert.equal(isRetryableGeminiError(new Error('HTTP 502 Bad Gateway')), true);
     assert.equal(isRetryableGeminiError(new Error('HTTP 504 Gateway Timeout')), true);
