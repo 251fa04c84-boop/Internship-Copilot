@@ -113,6 +113,24 @@ export async function waitForRetryDelay(delayMs: number, abortSignal?: AbortSign
   });
 }
 
+export function isRetryableGeminiError(error: unknown): boolean {
+  const record = typeof error === 'object' && error !== null
+    ? error as { status?: unknown; statusCode?: unknown; code?: unknown; message?: unknown }
+    : undefined;
+  const status = record?.status ?? record?.statusCode;
+  const message = typeof record?.message === 'string'
+    ? record.message
+    : typeof error === 'string'
+      ? error
+      : String(error);
+  const code = typeof record?.code === 'string' ? record.code : '';
+  const combined = `${code} ${message}`;
+  const isModelNotFound = status === 404 || /not found|NOT_FOUND|\\b404\\b|does not exist/i.test(combined);
+  if (isModelNotFound) return false;
+  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504 ||
+    /UNAVAILABLE|RESOURCE_EXHAUSTED|malformed JSON/i.test(combined);
+}
+
 async function withBoundedRetry<T>(
   fn: () => Promise<T>,
   maxAttempts = 2,
@@ -130,15 +148,7 @@ async function withBoundedRetry<T>(
         throw new Error('Request cancelled by client.');
       }
       lastError = err;
-      const msg = String((err as Error)?.message || err);
-      const isModelNotFound = /not found|NOT_FOUND|\b404\b|does not exist/i.test(msg);
-      const isRetryable =
-        !isModelNotFound &&
-        (msg.includes('503') ||
-          msg.includes('UNAVAILABLE') ||
-          msg.includes('429') ||
-          msg.includes('RESOURCE_EXHAUSTED') ||
-          msg.includes('malformed JSON'));
+      const isRetryable = isRetryableGeminiError(err);
       if (!isRetryable || attempt === maxAttempts) {
         throw err;
       }
