@@ -68,7 +68,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
           About InternPilot AI
         </h1>
         <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 max-w-3xl leading-relaxed">
-          Built for the BuildWithBold India 2026 National Hackathon (Track: Agentic AI + Full-Stack Product Engineering), InternPilot AI replaces black-box resume keyword stuffing with an evidence-first, fail-closed multi-agent verification pipeline.
+          InternPilot AI helps candidates understand how their CV matches a role and prepare application materials with supporting evidence.
         </p>
       </div>
 
@@ -101,22 +101,28 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
           <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
-            2. Fail-Closed Dual-Pass Verification Process
+            2. How claims are checked against your CV
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            InternPilot AI never trusts an AI model&apos;s self-reported <code>VERIFIED</code> label, reverse-substring overlaps, or fuzzy token matches:
+            Generated text is checked against the original CV. The checks look for supporting wording and context; they are safeguards, not a guarantee that every statement is true:
           </p>
           <ol className="list-decimal list-inside space-y-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
             <li>
-              <strong>Claim-Level Bullet Decomposition:</strong> Each resume bullet is split into atomic clauses. Every technology, metric, action, and outcome must trace to an authentic project or employment line in the CV (bare skills-list keywords are rejected as experience proof).
+              <strong>Check each resume bullet:</strong> Important facts, technologies, actions and outcomes must have supporting CV evidence. A skill listed without project or work context is not treated as proof of experience.
             </li>
             <li>
-              <strong>Context-Aware Numeric Verification:</strong> Numbers are verified alongside their unit category (percentage, latency, currency, duration, team size, year, CGPA), direction (from/to), and subject noun—so <code>420ms latency</code> can never approve <code>420% revenue</code>.
+              <strong>Check numbers in context:</strong> A number is checked with its unit and subject, so a latency measurement cannot be used to support a revenue claim.
             </li>
             <li>
-              <strong>Sentence-Level Outreach Audit & Critic Pass 2:</strong> Every factual sentence in the application email and LinkedIn message is checked independently, and all Critic revisions are re-audited in Pass 2 before display.
+              <strong>Check revised content again:</strong> Factual sentences in the email and LinkedIn note are checked, and revised resume bullets go through another evidence check before display.
             </li>
           </ol>
+          <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-4 text-xs leading-relaxed text-slate-700 dark:border-blue-900 dark:bg-blue-950/30 dark:text-slate-300">
+            <strong className="block text-slate-900 dark:text-slate-100">Example</strong>
+            <p className="mt-2"><span className="font-semibold">Before:</span> “Improved system performance by 40%.”</p>
+            <p className="mt-1"><span className="font-semibold">After:</span> Keep only a result and metric that the supplied CV actually supports.</p>
+            <p className="mt-1 text-slate-500 dark:text-slate-400">If the CV has no evidence for the 40% figure, the number should be removed or rewritten—not guessed.</p>
+          </div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
@@ -170,10 +176,10 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
           </div>
           <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
             <div className="font-semibold text-slate-900 dark:text-slate-100">
-              2. Zero Server Database or CV Logging
+              2. Temporary processing during analysis
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              The Express server holds request payloads only in transient memory for the duration of the request. It never writes CVs or job descriptions to disk, databases, or console logs.
+              The app processes CV and job text in memory while an analysis request runs and does not intentionally save that text to its own database or disk. Hosting and AI providers may process or retain requests under their own policies.
             </p>
           </div>
           <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
