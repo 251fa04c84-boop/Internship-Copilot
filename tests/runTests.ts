@@ -5758,7 +5758,7 @@ async function runAllTests() {
     );
   });
 
-  await test('14.9 [Round 2 Priority 2 #8, #9, #10 & Priority 0 #3 — Plain-Language Summary Card, 30s Demo Mode, 3-Step UI & Server Waking State] Verifies plain-language summary card and UI states', () => {
+  await test('14.9 [Round 2 Priority 2 #8, #9, #10 & Priority 0 #3 — Plain-Language Summary Card, 30s Demo Mode, 3-Step UI & Server Waking State] Verifies plain-language summary, concise home steps and server waking state', () => {
     const demoReport = buildDeterministicJudgeDemoReport('Professional');
     const summary = buildPlainLanguageSummary(demoReport);
 
@@ -5776,6 +5776,7 @@ async function runAllTests() {
 
     const analyzeViewSource = fs.readFileSync('src/components/AnalyzeView.tsx', 'utf8');
     const appSource = fs.readFileSync('src/App.tsx', 'utf8');
+    const homeViewSource = fs.readFileSync('src/components/HomeView.tsx', 'utf8');
 
     assert.ok(
       analyzeViewSource.includes('Waking the server, this can take up to 60 s'),
@@ -5785,9 +5786,10 @@ async function runAllTests() {
       appSource.includes('5000'),
       'App.tsx must trigger the waking state after 5 seconds (5000 ms)'
     );
-    assert.ok(analyzeViewSource.includes('Step 1: Add CV'));
-    assert.ok(analyzeViewSource.includes('Step 2: Add Job'));
-    assert.ok(analyzeViewSource.includes('Step 3: Results'));
+    assert.ok(homeViewSource.includes('Paste your CV and the job post.'), 'Home must show the first concise workflow step');
+    assert.ok(homeViewSource.includes('Get your fit score, tailored bullets and email.'), 'Home must show the second concise workflow step');
+    assert.ok(homeViewSource.includes('Review what was checked.'), 'Home must show the third concise workflow step');
+    assert.ok(!analyzeViewSource.includes('Step 1: Add CV') && !analyzeViewSource.includes('Step 2: Add Job'), 'Analyze must not repeat the homepage workflow steps');
   });
 
   await test('14.10 Analysis NDJSON consumer validates terminal state and retry-safe failures', async () => {
