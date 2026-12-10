@@ -1,6 +1,7 @@
 import { ApplicationStatus, TrackedApplication } from '../types/internpilot';
 
-export const TRACKER_STORAGE_KEY = 'internpilot_tracker_v1';
+export const TRACKER_STORAGE_KEY = 'internpilot_tracker_v2';
+export const LEGACY_TRACKER_STORAGE_KEY = 'internpilot_tracker_v1';
 
 export const VALID_STATUSES: ApplicationStatus[] = [
   'Saved',
@@ -140,7 +141,10 @@ export function loadTrackedApplications(storage: StorageLike | null = getDefault
   }
 
   try {
-    const raw = storage.getItem(TRACKER_STORAGE_KEY);
+    const currentRaw = storage.getItem(TRACKER_STORAGE_KEY);
+    const legacyRaw = currentRaw === null ? storage.getItem(LEGACY_TRACKER_STORAGE_KEY) : null;
+    const raw = currentRaw ?? legacyRaw;
+    const isLegacyMigration = currentRaw === null && legacyRaw !== null;
     if (!raw) {
       return { items: [], corrupted: false };
     }
@@ -174,7 +178,7 @@ export function loadTrackedApplications(storage: StorageLike | null = getDefault
     // Rewrite only when the stored representation contains unknown fields or invalid entries.
     // This removes injected CV/JD fields from persistent browser storage immediately on load.
     const sanitizedSerialized = JSON.stringify(validItems);
-    if (sanitizedSerialized !== raw) {
+    if (sanitizedSerialized !== raw || isLegacyMigration) {
       try {
         storage.setItem(TRACKER_STORAGE_KEY, sanitizedSerialized);
       } catch {
@@ -310,4 +314,5 @@ export function filterTrackedApplications(
 export function resetCorruptedTrackerStorage(storage: StorageLike | null = getDefaultStorage()): void {
   if (!storage) return;
   storage.removeItem(TRACKER_STORAGE_KEY);
+  storage.removeItem(LEGACY_TRACKER_STORAGE_KEY);
 }
