@@ -334,7 +334,6 @@ export default function App() {
           >
             Home
           </a>
-          {activeScreen !== 'home' && (
           <a
             href="#analyze"
             onClick={(e) => {
@@ -349,7 +348,6 @@ export default function App() {
           >
             Analyze
           </a>
-          )}
           <a
             href="#tracker"
             onClick={(e) => {
