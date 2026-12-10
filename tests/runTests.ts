@@ -2385,6 +2385,43 @@ async function runAllTests() {
     assert.equal(storage.getItem(TRACKER_STORAGE_KEY), '[]');
   });
 
+  await test('8.13c Tracker v1 records migrate to v2 without losing existing application metadata', () => {
+    const storage = new InMemoryStorage();
+    const legacyRecord = {
+      id: 'legacy-app-1',
+      company: 'Legacy Labs',
+      role: 'Frontend Intern',
+      score: 87,
+      status: 'Applied',
+      createdAt: '2026-01-01T10:00:00.000Z',
+      updatedAt: '2026-01-02T10:00:00.000Z',
+    };
+    storage.setItem('internpilot_tracker_v1', JSON.stringify([legacyRecord]));
+    const migrated = loadTrackedApplications(storage);
+    assert.equal(migrated.corrupted, false);
+    assert.equal(migrated.items.length, 1);
+    assert.deepEqual(
+      { id: migrated.items[0].id, company: migrated.items[0].company, role: migrated.items[0].role, score: migrated.items[0].score, status: migrated.items[0].status },
+      { id: 'legacy-app-1', company: 'Legacy Labs', role: 'Frontend Intern', score: 87, status: 'Applied' }
+    );
+    assert.ok(storage.getItem('internpilot_tracker_v2'), 'Migrated v2 copy must be written');
+    assert.ok(storage.getItem('internpilot_tracker_v1'), 'Legacy source is retained as a recovery backup');
+  });
+
+  await test('8.13d Tracker CSV quotes fields and neutralizes spreadsheet formulas', () => {
+    const storage = new InMemoryStorage();
+    const item = addTrackedApplication({
+      company: '=HYPERLINK("https://evil.example","click")',
+      role: '+SUM(1,2)',
+      score: 75,
+      notes: 'First line, "quoted"\r\nSecond line',
+    }, storage)[0];
+    const csv = buildTrackerCsv([item]);
+    assert.ok(csv.includes('"\'=HYPERLINK(""https://evil.example"",""click"")"'));
+    assert.ok(csv.includes('"\'+SUM(1,2)"'));
+    assert.ok(csv.includes('"First line, ""quoted""\r\nSecond line"'));
+  });
+
   await test('8.14 Tracker stores validated deadline, follow-up, job link and notes metadata', () => {
     const storage = new InMemoryStorage();
     const created = addTrackedApplication({
@@ -2409,6 +2446,8 @@ async function runAllTests() {
       jobLink: 'javascript:alert(1)',
     }, storage);
     assert.equal(sanitized[0].jobLink, undefined, 'Non-http(s) job links must not be persisted');
+    const ftpRejected = addTrackedApplication({ company: 'FTP Link', role: 'Intern', score: 50, jobLink: 'ftp://example.com/jobs' }, storage);
+    assert.equal(ftpRejected[0].jobLink, undefined, 'FTP job links must not be persisted');
   });
 
   await test('8.14b Tracker detail updates can set and clear fields without changing CV/JD storage', () => {
