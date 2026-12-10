@@ -85,7 +85,7 @@ This is a prepared demonstration fixture, not a live Gemini result and not a cla
 
 The repository contains the full-stack application, analysis workflow, deterministic scoring, evidence checks, export utilities, application tracker and automated tests. The public Render URL currently tracks the repository's `main` branch. The UX and tracker improvements on `feature/product-ui-simplification-2026-12-09` are in a draft pull request and are **not live** until separately reviewed, merged and deployed.
 
-The feature branch's latest recorded CI run (#579) passed TypeScript/lint, the deterministic/adversarial test suite (231 passed, 0 failed, 1 skipped), production build, server-readiness smoke and browser smoke. The skipped test is the optional credentialed live Gemini integration test. Offline CI does not prove live credentials, provider availability, quota or real-world semantic accuracy.
+The feature branch's latest recorded CI run (#583), on commit 914bca4, passed every workflow step: reproducible dependency installation, TypeScript/lint, deterministic and adversarial tests, production build, server-readiness smoke and Playwright browser smoke. The most recent recorded test count on the preceding validated product commit was 231 passed, 0 failed and 1 skipped; the skipped test is the optional credentialed live Gemini integration test. Offline CI does not prove live credentials, provider availability, quota or real-world semantic accuracy.
 
 ## 11. Proposed development milestones
 
