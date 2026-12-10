@@ -97,7 +97,7 @@ try {
   await page.getByRole('button', { name: 'Try with a sample CV' }).click();
   await page.locator('#step-3-results').waitFor();
   await page.getByText('Sample result:', { exact: false }).waitFor();
-  await page.getByText('a pre-written example, not generated from your CV.', { exact: true }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Sample result:' }).filter({ hasText: 'a pre-written example, not generated from your CV.' }).waitFor();
 
   // Candidate review changes must invalidate the displayed report's score and exports.
   await page.getByText('Review job requirements and scoring decisions').click();
