@@ -69,8 +69,8 @@ try {
       await page.getByRole('button', { name: 'Open navigation menu' }).click();
     }
     await nav.getByRole('link', { name: 'Home' }).waitFor();
-    if (await nav.getByRole('link', { name: 'Analyze' }).count() !== 0) {
-      throw new Error('The Home hero should be the only primary path into analysis.');
+    if (await nav.getByRole('link', { name: 'Analyze' }).count() !== 1) {
+      throw new Error('The Analyze navigation link must remain available alongside the Home hero action.');
     }
     if (await page.getByRole('button', { name: /Switch to (light|dark) theme/i }).count() !== 1) {
       throw new Error('The global header must contain exactly one theme toggle.');
@@ -97,6 +97,7 @@ try {
   await page.getByRole('button', { name: 'Try with a sample CV' }).click();
   await page.locator('#step-3-results').waitFor();
   await page.getByText('Sample result:', { exact: false }).waitFor();
+  await page.getByText('a pre-written example, not generated from your CV.', { exact: true }).waitFor();
 
   // Candidate review changes must invalidate the displayed report's score and exports.
   await page.getByText('Review job requirements and scoring decisions').click();
