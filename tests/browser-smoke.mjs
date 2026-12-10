@@ -104,7 +104,7 @@ try {
   if (await auditDisclosure.getAttribute('open') !== null) {
     throw new Error('The detailed audit disclosure must be collapsed by default after a completed run.');
   }
-  await page.getByText('How this was checked', { exact: true }).click();
+  await auditDisclosure.locator('summary').click();
   await page.getByText('Review job requirements and scoring decisions').click();
 
   // Candidate review changes must invalidate the displayed report's score and exports.
