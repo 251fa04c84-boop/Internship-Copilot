@@ -151,8 +151,12 @@ try {
   await page.locator('#jd-textarea').fill(
     'Software Engineering Intern role. The candidate will build and maintain web application features, implement REST APIs, write automated tests, review code, debug issues, and document technical changes. Required skills include React, Node.js, JavaScript, REST APIs, Git, and automated testing.'
   );
-  await page.getByText('Ready (PDF or Paste)').waitFor();
-  await page.getByText(/Ready · .* Tone/).waitFor();
+  const analyzeReadyButton = page.getByRole('button', { name: 'Analyze my fit' });
+  await analyzeReadyButton.waitFor({ state: 'visible' });
+  await page.getByRole('group', { name: 'Communication Tone Selector' }).waitFor({ state: 'visible' });
+  if (await analyzeReadyButton.isDisabled()) {
+    throw new Error('Analyze action must be enabled after valid synthetic CV and job-description inputs are entered.');
+  }
   if ((await page.locator('#cv-textarea').inputValue()).trim().length < 80 ||
       (await page.locator('#jd-textarea').inputValue()).trim().length < 60) {
     throw new Error('Synthetic CV/JD inputs must satisfy client-side minimum lengths before the request-race test.');
