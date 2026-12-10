@@ -120,8 +120,8 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
           <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-4 text-xs leading-relaxed text-slate-700 dark:border-blue-900 dark:bg-blue-950/30 dark:text-slate-300">
             <strong className="block text-slate-900 dark:text-slate-100">Example</strong>
             <p className="mt-2"><span className="font-semibold">Before:</span> “Improved system performance by 40%.”</p>
-            <p className="mt-1"><span className="font-semibold">After:</span> Keep only a result and metric that the supplied CV actually supports.</p>
-            <p className="mt-1 text-slate-500 dark:text-slate-400">The replacement uses the exact project result in the sample CV instead of an unsupported percentage.</p>
+            <p className="mt-1"><span className="font-semibold">After:</span> “Reduced average ticket query latency from 420ms to 145ms.”</p>
+            <p className="mt-1 text-slate-500 dark:text-slate-400">This uses the CampusPulse result as written in the sample CV: the metric stays attached to ticket query latency.</p>
           </div>
         </div>
 
