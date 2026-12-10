@@ -31,7 +31,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigateAnalyze }) => (
           </div>
         </div>
       </section>
-      <section className="border-y border-slate-200 py-10 dark:border-slate-800"><div className="grid gap-8 sm:grid-cols-3">{steps.map(({ number, title, description, icon: Icon }) => <article key={number} className="flex gap-4"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"><Icon className="h-5 w-5" /></span><div><p className="text-[10px] font-semibold tracking-[.16em] text-blue-600 dark:text-blue-400">STEP {number}</p><h2 className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2></div></article>)}</div></section>
+      <section className="border-y border-slate-200 py-10 dark:border-slate-800"><div className="grid gap-8 sm:grid-cols-3">{steps.map(({ number, title, icon: Icon }) => <article key={number} className="flex gap-4"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"><Icon className="h-5 w-5" /></span><div><p className="text-[10px] font-semibold tracking-[.16em] text-blue-600 dark:text-blue-400">STEP {number}</p><h2 className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2></div></article>)}</div></section>
       <footer className="border-t border-slate-200 py-6 text-xs leading-6 text-slate-500 dark:border-slate-800 dark:text-slate-400">{privacyLine}</footer>
     </div>
   </div>
