@@ -17,15 +17,9 @@ export const EmailPanel: React.FC<ChildrenPanelProps> = ({ children }) => (
   <section aria-label="Outreach email" className="space-y-6">{children}</section>
 );
 
-export const AgentTimelinePanel: React.FC<{ timeline: AgentTimelineEvent[]; isRunning: boolean; collapsible?: boolean }> = ({ timeline, isRunning, collapsible = true }) => {
-  const timelineContent = <div className="mt-4"><AnalysisTimeline timeline={timeline} isRunning={isRunning} /></div>;
-  return collapsible ? (
-    <details className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900" open={isRunning}>
-      <summary className="cursor-pointer text-sm font-semibold text-slate-900 dark:text-slate-100">How this was checked</summary>
-      {timelineContent}
-    </details>
-  ) : timelineContent;
-};
+export const AgentTimelinePanel: React.FC<{ timeline: AgentTimelineEvent[]; isRunning: boolean }> = ({ timeline, isRunning }) => (
+  <AnalysisTimeline timeline={timeline} isRunning={isRunning} />
+);
 
 export const ResultsSummary: React.FC<{ report: FullAnalysisReport }> = ({ report }) => {
   const topGaps = report.fitScore.missingSkills.slice(0, 3);
