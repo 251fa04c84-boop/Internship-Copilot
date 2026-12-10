@@ -172,4 +172,4 @@ Only capabilities that are deterministically tested and verified in this reposit
 
 Apply these topics in GitHub (**About → Settings gear icon → Topics**):
 
-`agentic-ai` `gemini-api` `typescript` `react` `resume-tailoring` `hallucination-prevention` `internship-copilot` `buildwithbold-2026`
+`agentic-ai` `gemini-api` `typescript` `react` `resume-tailoring` `evidence-checking` `internship-copilot` `buildwithbold-2026`
