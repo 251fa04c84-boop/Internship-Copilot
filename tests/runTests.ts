@@ -5826,6 +5826,22 @@ async function runAllTests() {
       /unsupported analysis stream event/,
       'A report with an invalid required collection must be rejected',
     );
+    await assert.rejects(
+      consumeAnalysisStream(makeReader([JSON.stringify({
+        type: 'timeline',
+        timeline: [{ ...report.timeline[0], agentId: 'unrecognized_agent' }],
+      })]), () => {}),
+      /unsupported analysis stream event/,
+      'Timeline events with unknown agent identifiers must be rejected',
+    );
+    await assert.rejects(
+      consumeAnalysisStream(makeReader([JSON.stringify({
+        type: 'complete',
+        report: { ...report, timeline: [{ ...report.timeline[0], status: 'finished' }] },
+      })]), () => {}),
+      /unsupported analysis stream event/,
+      'A completed report with an invalid timeline status must be rejected',
+    );
   });
 
   await test('Gemini SDK transport uses the injected fetch and validates structured responses without network access', async () => {
