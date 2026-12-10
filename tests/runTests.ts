@@ -5816,6 +5816,16 @@ async function runAllTests() {
     await assert.rejects(consumeAnalysisStream(makeReader([JSON.stringify({ type: 'error', error: 'synthetic failure' })]), () => {}), /synthetic failure/);
     await assert.rejects(consumeAnalysisStream(makeReader([complete + '\n' + timeline]), () => {}), /after its terminal event/);
     await assert.rejects(consumeAnalysisStream(makeReader([JSON.stringify({ type: 'unknown' })]), () => {}), /unsupported analysis stream event/);
+    await assert.rejects(
+      consumeAnalysisStream(makeReader([JSON.stringify({ type: 'complete', report: { generatedAt: 'now', timeline: [] } })]), () => {}),
+      /unsupported analysis stream event/,
+      'A terminal event with an incomplete report envelope must be rejected',
+    );
+    await assert.rejects(
+      consumeAnalysisStream(makeReader([JSON.stringify({ type: 'complete', report: { ...report, initialBullets: null } })]), () => {}),
+      /unsupported analysis stream event/,
+      'A report with an invalid required collection must be rejected',
+    );
   });
 
   await test('Gemini SDK transport uses the injected fetch and validates structured responses without network access', async () => {
