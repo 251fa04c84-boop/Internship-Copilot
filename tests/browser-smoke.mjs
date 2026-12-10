@@ -100,7 +100,7 @@ try {
   await page.getByRole('status').filter({ hasText: 'Sample result:' }).filter({ hasText: 'a pre-written example, not generated from your CV.' }).waitFor();
 
   // Detailed verification, critic, and secondary panels stay collapsed until requested.
-  const auditDisclosure = page.locator('#step-3-results').locator('details').filter({ hasText: 'How this was checked' });
+  const auditDisclosure = page.locator('#step-3-results').locator('details').filter({ hasText: 'How this was checked' }).first();
   if (await auditDisclosure.getAttribute('open') !== null) {
     throw new Error('The detailed audit disclosure must be collapsed by default after a completed run.');
   }
