@@ -54,8 +54,8 @@ function parseAnalysisStreamEvent(line: string): AnalysisStreamEvent {
   if (event.type === 'timeline' && Array.isArray(event.timeline)) {
     return { type: 'timeline', timeline: event.timeline as AgentTimelineEvent[] };
   }
-  if (event.type === 'complete' && event.report && typeof event.report === 'object') {
-    return { type: 'complete', report: event.report as FullAnalysisReport };
+  if (event.type === 'complete' && isFullAnalysisReport(event.report)) {
+    return { type: 'complete', report: event.report };
   }
   if (event.type === 'error') {
     return { type: 'error', error: typeof event.error === 'string' ? event.error : undefined };
