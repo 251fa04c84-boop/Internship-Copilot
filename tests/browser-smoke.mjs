@@ -35,7 +35,7 @@ try {
     if (request.method() === 'POST' && request.url().endsWith('/api/analyze/stream')) demoAnalysisRequests += 1;
   });
   await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: /Make your application stronger/i }).waitFor();
+  await page.getByRole('heading', { name: /Tailor your internship application to the role/i }).waitFor();
 
   for (const width of [320, 360, 375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
@@ -65,6 +65,9 @@ try {
       throw new Error(`Horizontal overflow at ${width}px: ${JSON.stringify(layout)}`);
     }
     const nav = page.getByRole('navigation', { name: 'Primary Navigation' });
+    if (width < 640) {
+      await page.getByRole('button', { name: 'Open navigation menu' }).click();
+    }
     await nav.getByRole('link', { name: 'Home' }).waitFor();
     if (await nav.getByRole('link', { name: 'Analyze' }).count() !== 0) {
       throw new Error('The Home hero should be the only primary path into analysis.');
@@ -75,6 +78,9 @@ try {
     if (await page.getByRole('button', { name: 'New Analysis' }).count() !== 0) {
       throw new Error('The duplicate New Analysis header action must be removed.');
     }
+    if (width < 640) {
+      await page.getByRole('button', { name: 'Close navigation menu' }).click();
+    }
   }
 
   await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'About' }).click();
@@ -83,7 +89,7 @@ try {
   await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Home' }).click();
 
   await page.setViewportSize({ width: 320, height: 900 });
-  await page.getByRole('button', { name: 'Start your analysis' }).click();
+  await page.getByRole('button', { name: 'Analyze my CV' }).click();
   await page.locator('#cv-textarea').waitFor();
   await page.locator('#jd-textarea').waitFor();
 
@@ -272,6 +278,7 @@ try {
   }
 
   // Tracker metadata and CSV export stay local to the browser.
+  await page.getByRole('button', { name: 'Open navigation menu' }).click();
   await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Tracker' }).click();
   await page.getByRole('button', { name: 'Log Application' }).click();
   await page.getByPlaceholder('e.g. Veridian Cloud Systems').fill('Example Labs');
