@@ -77,6 +77,11 @@ try {
     }
   }
 
+  await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'About' }).click();
+  await page.getByRole('heading', { name: 'About InternPilot AI' }).waitFor();
+  await page.getByText('Reduced average ticket query latency from 420ms to 145ms.', { exact: true }).waitFor();
+  await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Home' }).click();
+
   await page.setViewportSize({ width: 320, height: 900 });
   await page.getByRole('button', { name: 'Start your analysis' }).click();
   await page.locator('#cv-textarea').waitFor();
