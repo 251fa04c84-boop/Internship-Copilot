@@ -58,7 +58,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
   ];
 
   return (
-    <div className="space-y-12 pb-16">
+    <div className="ip-about space-y-12 pb-16">
       {/* Header */}
       <div className="border-b border-slate-200 dark:border-slate-800 pb-6 space-y-2">
         <div className="text-xs font-medium text-blue-600 dark:text-blue-400">
