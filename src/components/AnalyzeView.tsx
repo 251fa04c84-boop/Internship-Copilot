@@ -571,8 +571,8 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
         </div>
       )}
 
-      {/* Analysis progress details are available on demand after a run. */}
-      {(isRunning || report || timeline.some((t) => t.status !== 'pending')) && (
+      {/* Keep live progress visible before results; completed-run details live in the audit disclosure below. */}
+      {!report && (isRunning || timeline.some((t) => t.status !== 'pending')) && (
         <AgentTimelinePanel timeline={timeline} isRunning={isRunning} />
       )}
 
@@ -600,6 +600,9 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             </div>
           )}
           <ResultsSummary report={report} />
+          <details className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900" open={isRunning}>
+            <summary className="cursor-pointer text-sm font-semibold text-slate-900 dark:text-slate-100">How this was checked</summary>
+            <AgentTimelinePanel timeline={timeline} isRunning={isRunning} collapsible={false} />
           {hasPendingRequirementChanges && (
             <div role="status" aria-live="polite" className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
               Requirement decisions changed. Run the analysis again to recalculate the fit score and refresh verified materials. Copying, exports, and tracker saving are disabled until the report is refreshed.
@@ -1777,6 +1780,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               </div>
             </div>
           )}
+          </details>
         </section>
       )}
     </div>
