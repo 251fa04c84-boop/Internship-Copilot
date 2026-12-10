@@ -99,8 +99,15 @@ try {
   await page.getByText('Sample result:', { exact: false }).waitFor();
   await page.getByRole('status').filter({ hasText: 'Sample result:' }).filter({ hasText: 'a pre-written example, not generated from your CV.' }).waitFor();
 
-  // Candidate review changes must invalidate the displayed report's score and exports.
+  // Detailed verification, critic, and secondary panels stay collapsed until requested.
+  const auditDisclosure = page.locator('#step-3-results').locator('details').filter({ hasText: 'How this was checked' });
+  if (await auditDisclosure.getAttribute('open') !== null) {
+    throw new Error('The detailed audit disclosure must be collapsed by default after a completed run.');
+  }
+  await page.getByText('How this was checked', { exact: true }).click();
   await page.getByText('Review job requirements and scoring decisions').click();
+
+  // Candidate review changes must invalidate the displayed report's score and exports.
   await page.getByRole('heading', { name: 'Job Description Evidence Ledger' }).waitFor();
   const scoreTab = page.getByRole('tab', { name: /Fit Score/ });
   const baselineScoreLabel = await scoreTab.textContent();
