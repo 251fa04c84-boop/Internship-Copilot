@@ -130,7 +130,8 @@ function sanitizeTrackedItems(items: unknown[]): TrackedApplication[] {
 /**
  * Loads tracked applications from localStorage.
  * Handles corrupted JSON or invalid schemas gracefully without crashing.
- * Privacy guarantee: only stores company, role, score, status, createdAt, updatedAt.
+ * Privacy boundary: stores application metadata only (company, role, score, status,
+ * optional deadline, follow-up date, job link and notes, plus timestamps).
  * Never persists raw CVs or job descriptions.
  */
 export function loadTrackedApplications(storage: StorageLike | null = getDefaultStorage()): TrackerLoadResult {
