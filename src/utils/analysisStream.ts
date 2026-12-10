@@ -5,6 +5,41 @@ type AnalysisStreamEvent =
   | { type: 'complete'; report: FullAnalysisReport }
   | { type: 'error'; error?: string };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Validate the report envelope at the untrusted streaming boundary. The server
+ * performs the authoritative agent-level validation; this prevents malformed
+ * or truncated payloads from reaching React as a falsely trusted report.
+ */
+function isFullAnalysisReport(value: unknown): value is FullAnalysisReport {
+  if (!isRecord(value)) return false;
+  const requiredObjects = [
+    'cvExtraction',
+    'jobAnalysis',
+    'fitScore',
+    'initialCommunication',
+    'initialVerification',
+    'criticEvaluation',
+    'finalVerification',
+  ];
+  if (!requiredObjects.every((key) => isRecord(value[key]))) return false;
+
+  const requiredArrays = ['initialBullets', 'improvements', 'timeline'];
+  if (!requiredArrays.every((key) => Array.isArray(value[key]))) return false;
+  if (!(value.initialBullets as unknown[]).every(isRecord)) return false;
+  if (!(value.improvements as unknown[]).every(isRecord)) return false;
+  if (!(value.timeline as unknown[]).every(isRecord)) return false;
+  if (typeof value.generatedAt !== 'string' || !value.generatedAt.trim()) return false;
+
+  if (value.jobRequirementLedger !== undefined && !isRecord(value.jobRequirementLedger)) return false;
+  if (value.communicationTone !== undefined && typeof value.communicationTone !== 'string') return false;
+  if (value.isDeterministicDemo !== undefined && typeof value.isDeterministicDemo !== 'boolean') return false;
+  return true;
+}
+
 function parseAnalysisStreamEvent(line: string): AnalysisStreamEvent {
   let value: unknown;
   try {
