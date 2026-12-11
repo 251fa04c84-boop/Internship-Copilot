@@ -324,7 +324,9 @@ export function filterTrackedApplications(
 }
 
 export function resetCorruptedTrackerStorage(storage: StorageLike | null = getDefaultStorage()): void {
-  if (!storage) return;
+  if (!storage) {
+    throw new Error('Browser storage is unavailable. Tracker data could not be reset.');
+  }
   storage.removeItem(TRACKER_STORAGE_KEY);
   storage.removeItem(LEGACY_TRACKER_STORAGE_KEY);
 }
