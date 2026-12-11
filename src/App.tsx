@@ -470,7 +470,7 @@ export default function App() {
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-6 px-4 sm:px-8 mt-auto">
         <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <div>
-            Your CV text is sent to our server and to Gemini to run the analysis. The tracker stores only company, role, score, status, dates and notes in your browser.
+            Your CV and job-description text are sent to our server and to Gemini to run the analysis. The tracker stores company, role, score, status, deadline and follow-up dates, job links, notes, and created/updated timestamps in your browser. CV and job-description text are not stored in the tracker.
           </div>
           <div className="flex items-center gap-4">
             <button
