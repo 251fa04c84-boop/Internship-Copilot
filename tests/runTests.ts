@@ -2501,7 +2501,7 @@ async function runAllTests() {
       notes: '\n=HYPERLINK("https://attacker.example","Open")',
     }, storage)[0];
     const csv = buildTrackerCsv([item]);
-    assert.ok(
+      csv.includes("'\\n=HYPERLINK"),
       csv.includes('"\'=HYPERLINK(""https://attacker.example"",""Open"")"'),
       'A formula-like value after a leading line feed must be neutralized'
     );
