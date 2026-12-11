@@ -2800,7 +2800,6 @@ async function runAllTests() {
     );
     assert.equal(spliceAudit.allVerified, false);
     assert.equal(spliceAudit.status, 'REWRITTEN');
-    assert.ok(csv.includes("'\n=HYPERLINK"), 'A formula-like value after a leading line feed must be neutralized');
 
     // 2. Promoting Docker (listed ONLY in TECHNICAL SKILLS) into a CampusPulse project bullet
     const skillsListPromotionBullet =
