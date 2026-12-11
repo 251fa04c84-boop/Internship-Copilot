@@ -24,8 +24,10 @@ export interface StorageLike {
 }
 
 function getDefaultStorage(): StorageLike | null {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    return window.localStorage;
+  try {
+    if (typeof window !== 'undefined') return window.localStorage;
+  } catch {
+    // Some privacy/security contexts throw while accessing the localStorage getter.
   }
   return null;
 }
@@ -137,7 +139,11 @@ function sanitizeTrackedItems(items: unknown[]): TrackedApplication[] {
  */
 export function loadTrackedApplications(storage: StorageLike | null = getDefaultStorage()): TrackerLoadResult {
   if (!storage) {
-    return { items: [], corrupted: false };
+    return {
+      items: [],
+      corrupted: false,
+      errorMessage: 'Browser storage is unavailable. Tracker changes cannot be saved persistently in this browser.',
+    };
   }
 
   try {
@@ -206,9 +212,15 @@ export function saveTrackedApplications(
   items: TrackedApplication[],
   storage: StorageLike | null = getDefaultStorage()
 ): void {
-  if (!storage) return;
+  if (!storage) {
+    throw new Error('Browser storage is unavailable. Allow site storage in your browser settings and try again.');
+  }
   const sanitized = sanitizeTrackedItems(items);
-  storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(sanitized));
+  try {
+    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(sanitized));
+  } catch {
+    throw new Error('The tracker could not be saved. Browser storage may be full or blocked; free space or allow site storage, then try again.');
+  }
 }
 
 export function addTrackedApplication(
