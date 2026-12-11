@@ -62,7 +62,12 @@ function isFullAnalysisReport(value: unknown): value is FullAnalysisReport {
   if (!requiredArrays.every((key) => Array.isArray(value[key]))) return false;
   if (!(value.initialBullets as unknown[]).every(isRecord)) return false;
   if (!(value.improvements as unknown[]).every(isRecord)) return false;
-  if (!(value.timeline as unknown[]).every(isAgentTimelineEvent)) return false;
+  const timeline = value.timeline as unknown[];
+  if (timeline.length !== AGENT_IDS.size || !timeline.every(isAgentTimelineEvent)) return false;
+  const timelineAgentIds = new Set(
+    timeline.map((entry) => (entry as AgentTimelineEvent).agentId)
+  );
+  if (timelineAgentIds.size !== AGENT_IDS.size) return false;
   if (typeof value.generatedAt !== 'string' || !value.generatedAt.trim()) return false;
 
   if (value.jobRequirementLedger !== undefined && !isRecord(value.jobRequirementLedger)) return false;
