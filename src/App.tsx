@@ -59,8 +59,12 @@ export default function App() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
-      const saved = window.localStorage.getItem('internpilot_theme');
-      if (saved === 'dark' || saved === 'light') return saved === 'dark';
+      try {
+        const saved = window.localStorage.getItem('internpilot_theme');
+        if (saved === 'dark' || saved === 'light') return saved === 'dark';
+      } catch {
+        // Use the default light theme when browser storage is blocked.
+      }
     }
     return false;
   });
@@ -82,6 +86,7 @@ export default function App() {
   // Tracker state
   const [trackedApplications, setTrackedApplications] = useState<TrackedApplication[]>([]);
   const [corruptedStorageError, setCorruptedStorageError] = useState<string | null>(null);
+  const [trackerActionError, setTrackerActionError] = useState<string | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -111,6 +116,7 @@ export default function App() {
     const loaded = loadTrackedApplications();
     setTrackedApplications(loaded.items);
     setCorruptedStorageError(loaded.corrupted ? loaded.errorMessage || 'Corrupted storage detected.' : null);
+    setTrackerActionError(!loaded.corrupted ? loaded.errorMessage || null : null);
   }, []);
 
   useEffect(() => () => {
@@ -269,34 +275,57 @@ export default function App() {
   };
 
   const handleSaveToTracker = (company: string, role: string, score: number, status: ApplicationStatus = 'Saved', details?: Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>) => {
-    const updated = addTrackedApplication({ company, role, score, status, ...details });
-    setTrackedApplications(updated);
-    setCorruptedStorageError(null);
-    setSavedSuccessMessage(`Saved "${role}" at ${company} to Tracker`);
+    try {
+      const updated = addTrackedApplication({ company, role, score, status, ...details });
+      setTrackedApplications(updated);
+      setCorruptedStorageError(null);
+      setTrackerActionError(null);
+      setSavedSuccessMessage(`Saved "${role}" at ${company} to Tracker`);
+    } catch (error) {
+      setSavedSuccessMessage(null);
+      setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
+    }
   };
 
   const handleUpdateTrackerStatus = (id: string, status: ApplicationStatus) => {
-    const updated = updateTrackedApplicationStatus(id, status);
-    setTrackedApplications(updated);
+    try {
+      setTrackedApplications(updateTrackedApplicationStatus(id, status));
+      setTrackerActionError(null);
+    } catch (error) {
+      setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
+    }
   };
 
   const handleUpdateTrackerDetails = (
     id: string,
     details: Partial<Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>>
   ) => {
-    const updated = updateTrackedApplicationDetails(id, details);
-    setTrackedApplications(updated);
+    try {
+      setTrackedApplications(updateTrackedApplicationDetails(id, details));
+      setTrackerActionError(null);
+    } catch (error) {
+      setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
+    }
   };
 
   const handleDeleteTrackerApp = (id: string) => {
-    const updated = deleteTrackedApplication(id);
-    setTrackedApplications(updated);
+    try {
+      setTrackedApplications(deleteTrackedApplication(id));
+      setTrackerActionError(null);
+    } catch (error) {
+      setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
+    }
   };
 
   const handleResetCorruptedTracker = () => {
-    resetCorruptedTrackerStorage();
-    setTrackedApplications([]);
-    setCorruptedStorageError(null);
+    try {
+      resetCorruptedTrackerStorage();
+      setTrackedApplications([]);
+      setCorruptedStorageError(null);
+      setTrackerActionError(null);
+    } catch {
+      setTrackerActionError('Tracker storage could not be reset because browser storage is blocked or unavailable.');
+    }
   };
 
   return (
@@ -449,6 +478,7 @@ export default function App() {
           <TrackerView
             applications={trackedApplications}
             corruptedStorageError={corruptedStorageError}
+            trackerActionError={trackerActionError}
             onAddApplication={(company, role, score, status, details) =>
               handleSaveToTracker(company, role, score, status, details)
             }
