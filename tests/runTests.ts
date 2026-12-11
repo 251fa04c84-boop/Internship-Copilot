@@ -2492,6 +2492,21 @@ async function runAllTests() {
     assert.throws(() => updateTrackedApplicationDetails(created.id, { jobLink: 'javascript:alert(1)' }, storage));
   });
 
+  await test('8.15a Tracker CSV neutralizes formulas after leading line feeds', () => {
+    const storage = new InMemoryStorage();
+    const item = addTrackedApplication({
+      company: 'Example Labs',
+      role: 'Software Intern',
+      score: 91,
+      notes: '\n=HYPERLINK("https://attacker.example","Open")',
+    }, storage)[0];
+    const csv = buildTrackerCsv([item]);
+    assert.ok(
+      csv.includes('"\'=HYPERLINK(""https://attacker.example"",""Open"")"'),
+      'A formula-like value after a leading line feed must be neutralized'
+    );
+  });
+
   await test('8.15 Tracker CSV export quotes fields and neutralizes spreadsheet formulas', () => {
     const storage = new InMemoryStorage();
     const item = addTrackedApplication({
