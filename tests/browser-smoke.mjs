@@ -329,6 +329,31 @@ try {
   await page.getByRole('button', { name: 'Save Application' }).click();
   await page.getByText('Example Labs', { exact: true }).waitFor();
   await page.getByText('Deadline:', { exact: false }).waitFor();
+
+  // A browser quota failure must be visible and must not replace the last saved record.
+  await page.evaluate(() => {
+    Storage.prototype.__internpilotOriginalSetItem = Storage.prototype.setItem;
+    const originalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'internpilot_tracker_v2') {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      }
+      return originalSetItem.call(this, key, value);
+    };
+  });
+  await page.getByRole('button', { name: 'Edit details for Example Labs' }).click();
+  await page.getByLabel('Notes for Example Labs').fill('This update must not be persisted.');
+  await page.getByRole('button', { name: 'Save details' }).click();
+  await page.getByRole('alert').filter({ hasText: /could not be saved.*storage may be full or blocked/i }).waitFor();
+  await page.getByText('Follow up after the technical screen.').waitFor();
+  if (await page.getByText('This update must not be persisted.').count()) {
+    throw new Error('A failed tracker write must not appear as a saved application update.');
+  }
+  await page.evaluate(() => {
+    Storage.prototype.setItem = Storage.prototype.__internpilotOriginalSetItem;
+    delete Storage.prototype.__internpilotOriginalSetItem;
+  });
+
   await page.getByRole('button', { name: 'Edit details for Example Labs' }).click();
   await page.getByLabel('Deadline for Example Labs').fill('2026-12-23');
   await page.getByLabel('Notes for Example Labs').fill('Updated after the first recruiter follow-up.');
