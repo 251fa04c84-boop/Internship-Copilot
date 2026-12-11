@@ -281,9 +281,11 @@ export default function App() {
       setCorruptedStorageError(null);
       setTrackerActionError(null);
       setSavedSuccessMessage(`Saved "${role}" at ${company} to Tracker`);
+      return true;
     } catch (error) {
       setSavedSuccessMessage(null);
       setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
+      return false;
     }
   };
 
@@ -303,8 +305,10 @@ export default function App() {
     try {
       setTrackedApplications(updateTrackedApplicationDetails(id, details));
       setTrackerActionError(null);
+      return true;
     } catch (error) {
       setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
+      return false;
     }
   };
 
