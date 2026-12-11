@@ -2498,9 +2498,13 @@ async function runAllTests() {
       company: 'Example Labs',
       role: 'Software Intern',
       score: 91,
-      notes: '\n=HYPERLINK("https://attacker.example","Open")',
     }, storage)[0];
-    const csv = buildTrackerCsv([item]);
+    // Inject the raw untrusted value after persistence normalization so this
+    // test isolates CSV formula neutralization rather than tracker input cleanup.
+    const csv = buildTrackerCsv([{
+      ...item,
+      notes: '\n=HYPERLINK("https://attacker.example","Open")',
+    }]);
     assert.ok(csv.includes("'\n=HYPERLINK"), 'A formula-like value after a leading line feed must be neutralized');
   });
 
