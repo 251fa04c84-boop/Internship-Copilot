@@ -18,6 +18,7 @@ import {
 interface TrackerViewProps {
   applications: TrackedApplication[];
   corruptedStorageError: string | null;
+  trackerActionError: string | null;
   onAddApplication: (company: string, role: string, score: number, status: ApplicationStatus, details?: Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>) => void;
   onUpdateStatus: (id: string, status: ApplicationStatus) => void;
   onUpdateDetails: (id: string, details: Partial<Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>>) => void;
@@ -29,6 +30,7 @@ interface TrackerViewProps {
 export const TrackerView: React.FC<TrackerViewProps> = ({
   applications,
   corruptedStorageError,
+  trackerActionError,
   onAddApplication,
   onUpdateStatus,
   onUpdateDetails,
@@ -195,6 +197,13 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
           >
             Reset Tracker Storage
           </button>
+        </div>
+      )}
+
+      {trackerActionError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+          <strong className="block font-semibold">Tracker was not saved</strong>
+          <span>{trackerActionError}</span>
         </div>
       )}
 
