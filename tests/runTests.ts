@@ -2501,10 +2501,7 @@ async function runAllTests() {
       notes: '\n=HYPERLINK("https://attacker.example","Open")',
     }, storage)[0];
     const csv = buildTrackerCsv([item]);
-      csv.includes("'\\n=HYPERLINK"),
-      csv.includes('"\'=HYPERLINK(""https://attacker.example"",""Open"")"'),
-      'A formula-like value after a leading line feed must be neutralized'
-    );
+    assert.ok(csv.includes("'\n=HYPERLINK"), 'A formula-like value after a leading line feed must be neutralized');
   });
 
   await test('8.15 Tracker CSV export quotes fields and neutralizes spreadsheet formulas', () => {
