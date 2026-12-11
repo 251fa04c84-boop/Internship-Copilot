@@ -1872,6 +1872,73 @@ async function runAllTests() {
     }
   });
 
+  await test('7.2b Concurrent analysis capacity is shared across JSON and streaming endpoints and released after completion', async () => {
+    let releaseGate!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseGate = resolve; });
+    let announceStarted!: () => void;
+    const started = new Promise<void>((resolve) => { announceStarted = resolve; });
+    let firstGeneration = true;
+    const baseGenerator = createDeterministicMockGenerator();
+    const app = createApp({
+      maxRequestsPerWindow: 10,
+      maxConcurrentAnalyses: 1,
+      customGeneratorFactory: () => ({
+        async generateJson<T>(params) {
+          if (firstGeneration) {
+            firstGeneration = false;
+            announceStarted();
+            await gate;
+          }
+          return baseGenerator.generateJson<T>(params);
+        },
+      }),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const validPayload = JSON.stringify({
+      cvText: SAMPLE_CV_TEXT,
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+    });
+    const headers = { 'Content-Type': 'application/json', Origin: 'http://127.0.0.1:3000' };
+
+    try {
+      const firstRequest = sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers,
+        rawBody: validPayload,
+      });
+      await started;
+
+      const blockedStream = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze/stream',
+        headers,
+        rawBody: validPayload,
+      });
+      assert.equal(blockedStream.status, 429);
+      assert.ok(blockedStream.body.includes('ANALYSIS_CAPACITY'));
+
+      releaseGate();
+      const firstResponse = await firstRequest;
+      assert.equal(firstResponse.status, 200);
+
+      // A completed request must release its slot for the other endpoint.
+      const recoveredStream = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze/stream',
+        headers,
+        rawBody: validPayload,
+      });
+      assert.equal(recoveredStream.status, 200);
+      assert.ok(recoveredStream.body.includes('"type":"complete"'));
+    } finally {
+      releaseGate();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   await test('7.2a Rate-limit key storage stays bounded and does not evict active client counters under unique-IP churn', async () => {
     const app = createApp({
       trustProxyHops: 1,
