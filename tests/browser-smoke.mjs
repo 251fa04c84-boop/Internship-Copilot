@@ -358,7 +358,34 @@ try {
   });
   await page.getByRole('button', { name: 'Save details' }).click();
   await page.getByText('This update must not be persisted.').waitFor();
-  await page.getByRole('button', { name: 'Edit details for Example Labs' }).click();
+
+  // A failed manual-entry write must also keep the form open with all entered fields.
+  await page.getByRole('button', { name: 'Log Application' }).click();
+  await page.getByPlaceholder('e.g. Veridian Cloud Systems').fill('Quota Test Labs');
+  await page.getByPlaceholder('e.g. Software Engineering Intern').fill('Frontend Intern');
+  await page.getByLabel('Application notes').fill('Preserve this unsaved manual entry.');
+  await page.evaluate(() => {
+    Storage.prototype.__internpilotOriginalSetItem = Storage.prototype.setItem;
+    const originalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'internpilot_tracker_v2') {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      }
+      return originalSetItem.call(this, key, value);
+    };
+  });
+  await page.getByRole('button', { name: 'Save Application' }).click();
+  await page.getByRole('alert').filter({ hasText: /could not be saved.*storage may be full or blocked/i }).waitFor();
+  if (await page.getByPlaceholder('e.g. Veridian Cloud Systems').inputValue() !== 'Quota Test Labs' ||
+      await page.getByLabel('Application notes').inputValue() !== 'Preserve this unsaved manual entry.') {
+    throw new Error('A failed manual tracker save must preserve the entered form fields.');
+  }
+  await page.evaluate(() => {
+    Storage.prototype.setItem = Storage.prototype.__internpilotOriginalSetItem;
+    delete Storage.prototype.__internpilotOriginalSetItem;
+  });
+  await page.getByRole('button', { name: 'Save Application' }).click();
+  await page.getByText('Quota Test Labs', { exact: true }).waitFor();
 
   await page.getByRole('button', { name: 'Edit details for Example Labs' }).click();
   await page.getByLabel('Deadline for Example Labs').fill('2026-12-23');
