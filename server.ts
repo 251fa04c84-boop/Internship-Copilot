@@ -19,6 +19,7 @@ export interface AppConfigOptions {
   maxRequestsPerWindow?: number;
   rateWindowMs?: number;
   maxTrackedClients?: number;
+  maxConcurrentAnalyses?: number;
   requestTimeoutMs?: number;
   trustedOrigins?: string[];
   productionMode?: boolean;
@@ -431,6 +432,29 @@ export function createApp(options: AppConfigOptions = {}) {
     ? Math.max(1, Math.floor(requestedMaxTrackedClients))
     : 10_000;
   const REQUEST_TIMEOUT_MS = options.requestTimeoutMs ?? 90_000;
+  // Bound expensive in-flight pipelines across both endpoints within this Node process.
+  const requestedMaxConcurrentAnalyses = options.maxConcurrentAnalyses ?? 3;
+  const MAX_CONCURRENT_ANALYSES = Number.isFinite(requestedMaxConcurrentAnalyses)
+    ? Math.min(1000, Math.max(1, Math.floor(requestedMaxConcurrentAnalyses)))
+    : 3;
+  let activeAnalyses = 0;
+
+  function reserveAnalysisCapacity(res: Response): boolean {
+    if (activeAnalyses >= MAX_CONCURRENT_ANALYSES) {
+      res.setHeader('Retry-After', '5');
+      res.status(429).json({
+        error: 'Analysis capacity is temporarily full. Please wait a few seconds and retry.',
+        code: 'ANALYSIS_CAPACITY',
+      });
+      return false;
+    }
+    activeAnalyses += 1;
+    return true;
+  }
+
+  function releaseAnalysisCapacity(): void {
+    activeAnalyses = Math.max(0, activeAnalyses - 1);
+  }
 
   function getSafeClientIp(req: Request): string {
     if (trustProxyHops > 0) {
@@ -516,6 +540,8 @@ export function createApp(options: AppConfigOptions = {}) {
       return;
     }
 
+    if (!reserveAnalysisCapacity(res)) return;
+
     let generator: StructuredLLMGenerator;
     try {
       generator = options.customGeneratorFactory
@@ -527,6 +553,7 @@ export function createApp(options: AppConfigOptions = {}) {
         error: sanitized.userMessage,
         code: sanitized.code,
       });
+      releaseAnalysisCapacity();
       return;
     }
 
@@ -599,6 +626,7 @@ export function createApp(options: AppConfigOptions = {}) {
       res.end();
     } finally {
       clearTimeout(timeoutHandle);
+      releaseAnalysisCapacity();
     }
   });
 
@@ -629,6 +657,8 @@ export function createApp(options: AppConfigOptions = {}) {
       });
       return;
     }
+
+    if (!reserveAnalysisCapacity(res)) return;
 
     const abortController = new AbortController();
     // Standard Node.js http.IncomingMessage event is lowercase 'aborted'
@@ -676,6 +706,7 @@ export function createApp(options: AppConfigOptions = {}) {
       });
     } finally {
       clearTimeout(timeoutHandle);
+      releaseAnalysisCapacity();
     }
   });
 
