@@ -1883,7 +1883,7 @@ async function runAllTests() {
       maxRequestsPerWindow: 10,
       maxConcurrentAnalyses: 1,
       customGeneratorFactory: () => ({
-        async generateJson<T>(params) {
+        async generateJson<T>(params: { agentId: AgentId; validator: (raw: unknown) => T }) {
           if (firstGeneration) {
             firstGeneration = false;
             announceStarted();
