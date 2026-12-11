@@ -2239,6 +2239,25 @@ async function runAllTests() {
     assert.equal(loadTrackedApplications(storage).corrupted, false);
   });
 
+  await test('8.1a Tracker reports unavailable and quota-full browser storage instead of claiming persistence', () => {
+    const unavailable = loadTrackedApplications(null);
+    assert.equal(unavailable.items.length, 0);
+    assert.equal(unavailable.corrupted, false);
+    assert.match(unavailable.errorMessage || '', /storage is unavailable/i);
+    assert.throws(() => saveTrackedApplications([], null), /storage is unavailable/i);
+    assert.throws(() => resetCorruptedTrackerStorage(null), /storage is unavailable/i);
+
+    const quotaStorage: StorageLike = {
+      getItem: () => null,
+      setItem: () => { throw new Error('QuotaExceededError'); },
+      removeItem: () => undefined,
+    };
+    assert.throws(
+      () => addTrackedApplication({ company: 'Example Labs', role: 'Intern', score: 80 }, quotaStorage),
+      /could not be saved.*full or blocked/i
+    );
+  });
+
   await test('8.2 Tracker rejects invalid createdAt timestamps and rewrites storage', () => {
     const storage = new InMemoryStorage();
     addTrackedApplication({ company: 'A', role: 'Intern', score: 50 }, storage);
