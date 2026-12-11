@@ -1883,7 +1883,7 @@ async function runAllTests() {
       maxRequestsPerWindow: 10,
       maxConcurrentAnalyses: 1,
       customGeneratorFactory: () => ({
-        async generateJson<T>(params: { agentId: AgentId; validator: (raw: unknown) => T }) {
+        async generateJson<T>(params: { agentId: AgentId; agentName: string; systemInstruction: string; prompt: string; schema: import('@google/genai').Schema; validator: (raw: unknown) => T; abortSignal?: AbortSignal }) {
           if (firstGeneration) {
             firstGeneration = false;
             announceStarted();
