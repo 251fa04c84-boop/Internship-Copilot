@@ -6,7 +6,7 @@ const steps = [
   { number: '02', title: 'Get your fit score, tailored bullets and email.', icon: Mail },
   { number: '03', title: 'Review what was checked.', icon: ShieldCheck },
 ];
-const privacyLine = 'Your CV text is sent to our server and to Gemini to run the analysis. The tracker stores only company, role, score, status, dates and notes in your browser.';
+const privacyLine = 'Your CV and job-description text are sent to our server and to Gemini to run the analysis. The tracker stores company, role, score, status, deadline and follow-up dates, job links, notes, and created/updated timestamps in your browser. CV and job-description text are not stored in the tracker.';
 export const HomeView: React.FC<HomeViewProps> = ({ onNavigateAnalyze }) => (
   <div className="ip-home -mx-4 -mt-6 overflow-hidden bg-slate-50 text-slate-950 dark:bg-slate-950 dark:text-slate-50">
     <div className="mx-auto max-w-7xl px-5 sm:px-8">
