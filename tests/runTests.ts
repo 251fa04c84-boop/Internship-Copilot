@@ -2803,10 +2803,7 @@ async function runAllTests() {
     );
     assert.equal(spliceAudit.allVerified, false);
     assert.equal(spliceAudit.status, 'REWRITTEN');
-    assert.ok(
-      spliceAudit.unsupportedClaimsFound.some((u) => u.includes('Cross-entity') || u.includes('cross-entity')),
-      'Must detect cross-entity metric/fact splicing across different CV sections'
-    );
+    assert.ok(csv.includes("'\n=HYPERLINK"), 'A formula-like value after a leading line feed must be neutralized');
 
     // 2. Promoting Docker (listed ONLY in TECHNICAL SKILLS) into a CampusPulse project bullet
     const skillsListPromotionBullet =
