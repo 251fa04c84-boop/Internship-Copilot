@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  Download,
+  Pencil,
   Plus,
   Search,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { ApplicationStatus, TrackedApplication } from '../types/internpilot';
+import { downloadTrackerCsv } from '../utils/exportTrackerCsv';
 import {
   VALID_STATUSES,
   filterTrackedApplications,
@@ -15,8 +18,9 @@ import {
 interface TrackerViewProps {
   applications: TrackedApplication[];
   corruptedStorageError: string | null;
-  onAddApplication: (company: string, role: string, score: number, status: ApplicationStatus) => void;
+  onAddApplication: (company: string, role: string, score: number, status: ApplicationStatus, details?: Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>) => void;
   onUpdateStatus: (id: string, status: ApplicationStatus) => void;
+  onUpdateDetails: (id: string, details: Partial<Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>>) => void;
   onDeleteApplication: (id: string) => void;
   onResetCorruptedStorage: () => void;
   onNavigateAnalyze: () => void;
@@ -27,6 +31,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
   corruptedStorageError,
   onAddApplication,
   onUpdateStatus,
+  onUpdateDetails,
   onDeleteApplication,
   onResetCorruptedStorage,
   onNavigateAnalyze,
@@ -40,7 +45,14 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
   const [roleInput, setRoleInput] = useState('');
   const [scoreInput, setScoreInput] = useState('80');
   const [statusInput, setStatusInput] = useState<ApplicationStatus>('Saved');
+  const [deadlineInput, setDeadlineInput] = useState('');
+  const [followUpDateInput, setFollowUpDateInput] = useState('');
+  const [jobLinkInput, setJobLinkInput] = useState('');
+  const [notesInput, setNotesInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [editingDetailsId, setEditingDetailsId] = useState<string | null>(null);
+  const [detailDraft, setDetailDraft] = useState({ deadline: '', followUpDate: '', jobLink: '', notes: '' });
+  const [detailsError, setDetailsError] = useState<string | null>(null);
 
   const filteredApps = filterTrackedApplications(applications, statusFilter, searchQuery);
 
@@ -59,13 +71,64 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
       return;
     }
 
-    onAddApplication(trimmedCompany, trimmedRole, Math.round(numScore), statusInput);
+    if (jobLinkInput.trim()) {
+      try {
+        const parsedLink = new URL(jobLinkInput.trim());
+        if (parsedLink.protocol !== 'http:' && parsedLink.protocol !== 'https:') throw new Error('Invalid protocol');
+      } catch {
+        setFormError('Job link must be a valid http or https URL.');
+        return;
+      }
+    }
+
+    onAddApplication(trimmedCompany, trimmedRole, Math.round(numScore), statusInput, {
+      deadline: deadlineInput || undefined,
+      followUpDate: followUpDateInput || undefined,
+      jobLink: jobLinkInput.trim() || undefined,
+      notes: notesInput.trim() || undefined,
+    });
     setCompanyInput('');
     setRoleInput('');
     setScoreInput('80');
     setStatusInput('Saved');
+    setDeadlineInput('');
+    setFollowUpDateInput('');
+    setJobLinkInput('');
+    setNotesInput('');
     setFormError(null);
     setShowAddForm(false);
+  };
+
+  const startEditingDetails = (app: TrackedApplication) => {
+    setEditingDetailsId(app.id);
+    setDetailDraft({
+      deadline: app.deadline || '',
+      followUpDate: app.followUpDate || '',
+      jobLink: app.jobLink || '',
+      notes: app.notes || '',
+    });
+    setDetailsError(null);
+  };
+
+  const handleSaveDetails = (event: React.FormEvent, id: string) => {
+    event.preventDefault();
+    if (detailDraft.jobLink.trim()) {
+      try {
+        const parsedLink = new URL(detailDraft.jobLink.trim());
+        if (parsedLink.protocol !== 'http:' && parsedLink.protocol !== 'https:') throw new Error('Invalid protocol');
+      } catch {
+        setDetailsError('Job link must be a valid http or https URL.');
+        return;
+      }
+    }
+    onUpdateDetails(id, {
+      deadline: detailDraft.deadline,
+      followUpDate: detailDraft.followUpDate,
+      jobLink: detailDraft.jobLink.trim(),
+      notes: detailDraft.notes.trim(),
+    });
+    setEditingDetailsId(null);
+    setDetailsError(null);
   };
 
   const formatDate = (iso: string) => {
@@ -81,7 +144,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
   };
 
   return (
-    <div className="space-y-8 pb-16">
+    <div className="ip-tracker space-y-8 pb-16">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
         <div>
@@ -91,11 +154,16 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
             <span>
-              Privacy-First Storage: Only company, role, fit score, status, and dates are stored in browser localStorage. Original CVs and job descriptions are never persisted.
+              Tracker details stay in this browser: company, role, score, status, dates, job link and notes. CV and job-description text are not stored here.
             </span>
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => downloadTrackerCsv(applications)} disabled={applications.length === 0}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 px-3.5 py-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+            <Download className="h-4 w-4" /> Export CSV
+          </button>
         <button
           type="button"
           onClick={() => setShowAddForm(!showAddForm)}
@@ -104,6 +172,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
           <Plus className="w-4 h-4" />
           <span>{showAddForm ? 'Close Form' : 'Log Application'}</span>
         </button>
+        </div>
       </div>
 
       {/* Corrupted localStorage Warning Banner */}
@@ -194,6 +263,24 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
             </div>
           </div>
 
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Application deadline</label>
+              <input type="date" aria-label="Application deadline" value={deadlineInput} onChange={(e) => setDeadlineInput(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Follow-up date</label>
+              <input type="date" aria-label="Follow-up date" value={followUpDateInput} onChange={(e) => setFollowUpDateInput(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Job post link</label>
+              <input type="url" aria-label="Job post link" maxLength={2048} value={jobLinkInput} onChange={(e) => setJobLinkInput(e.target.value)} placeholder="https://company.com/jobs/..." className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-4">
+              <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Notes</label>
+              <textarea aria-label="Application notes" value={notesInput} onChange={(e) => setNotesInput(e.target.value)} maxLength={2000} rows={2} placeholder="Recruiter contact, application details or next steps..." className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" />
+            </div>
+          </div>
           {formError && <p className="text-xs text-red-600 dark:text-red-400">{formError}</p>}
 
           <div className="flex justify-end gap-2">
@@ -271,7 +358,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
               {applications.length === 0
-                ? 'Run an 8-agent analysis and click "Save to Application Tracker", or log an entry manually above.'
+                ? 'Run an analysis and click "Save to Application Tracker", or log an entry manually above.'
                 : 'Try switching the status filter tab to "All" or clearing your search query.'}
             </p>
           </div>
@@ -297,15 +384,15 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                   <th className="py-3.5 px-4">Status</th>
                   <th className="py-3.5 px-4">Created</th>
                   <th className="py-3.5 px-4">Updated</th>
+                  <th className="py-3.5 px-4">Deadline / Follow-up</th>
+                  <th className="py-3.5 px-4">Job Link / Notes</th>
                   <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
                 {filteredApps.map((app) => (
-                  <tr
-                    key={app.id}
-                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
-                  >
+                  <React.Fragment key={app.id}>
+                  <tr className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
                     <td className="py-3.5 px-4 font-medium text-slate-900 dark:text-slate-100">
                       {app.company}
                     </td>
@@ -337,7 +424,23 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                     <td className="py-3.5 px-4 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
                       {formatDate(app.updatedAt)}
                     </td>
+                    <td className="py-3.5 px-4 text-xs text-slate-600 dark:text-slate-400">
+                      {app.deadline && <div>Deadline: {formatDate(app.deadline)}</div>}
+                      {app.followUpDate && <div>Follow-up: {formatDate(app.followUpDate)}</div>}
+                      {!app.deadline && !app.followUpDate && <span>—</span>}
+                    </td>
+                    <td className="max-w-56 py-3.5 px-4 text-xs text-slate-600 dark:text-slate-400">
+                      {app.jobLink && <a href={app.jobLink} target="_blank" rel="noopener noreferrer" className="block font-medium text-blue-600 hover:underline dark:text-blue-400">Open job post</a>}
+                      {app.notes && <p className="mt-1 max-w-56 truncate" title={app.notes}>{app.notes}</p>}
+                      {!app.jobLink && !app.notes && <span>—</span>}
+                    </td>
                     <td className="py-3.5 px-4 text-right">
+                      <div className="flex flex-col items-end gap-1.5">
+                      <button type="button" onClick={() => editingDetailsId === app.id ? setEditingDetailsId(null) : startEditingDetails(app)}
+                        aria-label={`Edit details for ${app.company}`}
+                        className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40">
+                        <Pencil className="h-3.5 w-3.5" /> Edit details
+                      </button>
                       <button
                         type="button"
                         onClick={() => onDeleteApplication(app.id)}
@@ -347,8 +450,39 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Delete</span>
                       </button>
+                      </div>
                     </td>
                   </tr>
+                  {editingDetailsId === app.id && (
+                    <tr>
+                      <td colSpan={9} className="bg-slate-50 px-4 py-4 dark:bg-slate-950">
+                        <form onSubmit={(event) => handleSaveDetails(event, app.id)} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Application deadline</label>
+                            <input type="date" aria-label={`Deadline for ${app.company}`} value={detailDraft.deadline} onChange={(e) => setDetailDraft((current) => ({ ...current, deadline: e.target.value }))} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Follow-up date</label>
+                            <input type="date" aria-label={`Follow-up for ${app.company}`} value={detailDraft.followUpDate} onChange={(e) => setDetailDraft((current) => ({ ...current, followUpDate: e.target.value }))} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Job post link</label>
+                            <input type="url" aria-label={`Job link for ${app.company}`} maxLength={2048} value={detailDraft.jobLink} onChange={(e) => setDetailDraft((current) => ({ ...current, jobLink: e.target.value }))} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" />
+                          </div>
+                          <div className="sm:col-span-2 lg:col-span-4">
+                            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Notes</label>
+                            <textarea aria-label={`Notes for ${app.company}`} maxLength={2000} rows={2} value={detailDraft.notes} onChange={(e) => setDetailDraft((current) => ({ ...current, notes: e.target.value }))} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" />
+                          </div>
+                          {detailsError && <p role="alert" className="text-xs text-red-600 dark:text-red-400 sm:col-span-2 lg:col-span-4">{detailsError}</p>}
+                          <div className="flex items-center justify-end gap-2 sm:col-span-2 lg:col-span-4">
+                            <button type="button" onClick={() => setEditingDetailsId(null)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs dark:border-slate-700">Cancel</button>
+                            <button type="submit" className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white">Save details</button>
+                          </div>
+                        </form>
+                      </td>
+                    </tr>
+                  )}
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>

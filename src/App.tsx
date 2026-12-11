@@ -4,6 +4,7 @@
  */
 
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Moon, Sun } from 'lucide-react';
 import {
   AgentTimelineEvent,
   ApplicationStatus,
@@ -19,6 +20,7 @@ import {
   loadTrackedApplications,
   resetCorruptedTrackerStorage,
   updateTrackedApplicationStatus,
+  updateTrackedApplicationDetails,
 } from './utils/trackerStorage';
 import { HomeView } from './components/HomeView';
 
@@ -254,8 +256,8 @@ export default function App() {
     }
   };
 
-  const handleSaveToTracker = (company: string, role: string, score: number, status: ApplicationStatus = 'Saved') => {
-    const updated = addTrackedApplication({ company, role, score, status });
+  const handleSaveToTracker = (company: string, role: string, score: number, status: ApplicationStatus = 'Saved', details?: Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>) => {
+    const updated = addTrackedApplication({ company, role, score, status, ...details });
     setTrackedApplications(updated);
     setCorruptedStorageError(null);
     setSavedSuccessMessage(`Saved "${role}" at ${company} to Tracker`);
@@ -263,6 +265,14 @@ export default function App() {
 
   const handleUpdateTrackerStatus = (id: string, status: ApplicationStatus) => {
     const updated = updateTrackedApplicationStatus(id, status);
+    setTrackedApplications(updated);
+  };
+
+  const handleUpdateTrackerDetails = (
+    id: string,
+    details: Partial<Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>>
+  ) => {
+    const updated = updateTrackedApplicationDetails(id, details);
     setTrackedApplications(updated);
   };
 
@@ -293,7 +303,7 @@ export default function App() {
           InternPilot AI
         </a>
 
-        {/* Zone 2: 4 concise single-line text navigation links */}
+        {/* Navigation stays compact; the Home hero owns the primary Analyze action. */}
         <nav aria-label="Primary Navigation" className="order-3 flex w-full items-center justify-between gap-2 text-xs font-medium sm:order-none sm:w-auto sm:justify-start sm:gap-7 sm:text-sm">
           <a
             href="#home"
@@ -309,6 +319,7 @@ export default function App() {
           >
             Home
           </a>
+          {activeScreen !== 'home' && (
           <a
             href="#analyze"
             onClick={(e) => {
@@ -323,6 +334,7 @@ export default function App() {
           >
             Analyze
           </a>
+          )}
           <a
             href="#tracker"
             onClick={(e) => {
@@ -353,16 +365,16 @@ export default function App() {
           </a>
         </nav>
 
-        {/* Zone 3: 1 primary action */}
-        <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            onClick={() => handleNavigateAnalyze(false)}
-            className="px-4 py-2 text-xs sm:text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
-          >
-            New Analysis
-          </button>
-        </div>
+        {/* Single accessible theme control; analysis remains available in primary navigation and the home hero. */}
+        <button
+          type="button"
+          onClick={() => setIsDark(!isDark)}
+          aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+          title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+        >
+          {isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+        </button>
       </header>
 
       {/* Main Content Container (1440px baseline centered) */}
@@ -375,14 +387,7 @@ export default function App() {
           }
         >
         {activeScreen === 'home' && (
-          <HomeView
-            onNavigateAnalyze={handleNavigateAnalyze}
-            onNavigateAbout={() => setActiveScreen('about')}
-            onNavigateTracker={() => setActiveScreen('tracker')}
-            isDark={isDark}
-            onToggleTheme={() => setIsDark(!isDark)}
-            trackedCount={trackedApplications.length}
-          />
+          <HomeView onNavigateAnalyze={handleNavigateAnalyze} />
         )}
 
         {activeScreen === 'analyze' && (
@@ -431,10 +436,11 @@ export default function App() {
           <TrackerView
             applications={trackedApplications}
             corruptedStorageError={corruptedStorageError}
-            onAddApplication={(company, role, score, status) =>
-              handleSaveToTracker(company, role, score, status)
+            onAddApplication={(company, role, score, status, details) =>
+              handleSaveToTracker(company, role, score, status, details)
             }
             onUpdateStatus={handleUpdateTrackerStatus}
+            onUpdateDetails={handleUpdateTrackerDetails}
             onDeleteApplication={handleDeleteTrackerApp}
             onResetCorruptedStorage={handleResetCorruptedTracker}
             onNavigateAnalyze={() => setActiveScreen('analyze')}
@@ -447,21 +453,13 @@ export default function App() {
         </Suspense>
       </main>
 
-      {/* Quiet Footer with Privacy Guarantee & Theme Switcher */}
+      {/* Quiet Footer with Privacy and Methodology Link */}
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-6 px-4 sm:px-8 mt-auto">
         <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <div>
             InternPilot AI · Your CV and job description are sent to the InternPilot server for processing with Google Gemini.
           </div>
           <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => setIsDark(!isDark)}
-              className="hover:text-slate-900 dark:hover:text-slate-100 underline"
-            >
-              Switch to {isDark ? 'Light' : 'Dark'} Mode
-            </button>
-            <span aria-hidden="true">·</span>
             <button
               type="button"
               onClick={() => setActiveScreen('about')}

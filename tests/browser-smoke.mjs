@@ -37,7 +37,7 @@ try {
   await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: /Make your application stronger/i }).waitFor();
 
-  for (const width of [320, 375, 768, 1280]) {
+  for (const width of [320, 360, 375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.waitForTimeout(100);
     const layout = await page.evaluate(() => ({
@@ -66,19 +66,34 @@ try {
     }
     const nav = page.getByRole('navigation', { name: 'Primary Navigation' });
     await nav.getByRole('link', { name: 'Home' }).waitFor();
-    await nav.getByRole('link', { name: 'Analyze' }).waitFor();
+    if (await nav.getByRole('link', { name: 'Analyze' }).count() !== 0) {
+      throw new Error('The Home hero should be the only primary path into analysis.');
+    }
+    if (await page.getByRole('button', { name: /Switch to (light|dark) theme/i }).count() !== 1) {
+      throw new Error('The global header must contain exactly one theme toggle.');
+    }
+    if (await page.getByRole('button', { name: 'New Analysis' }).count() !== 0) {
+      throw new Error('The duplicate New Analysis header action must be removed.');
+    }
   }
 
+  await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'About' }).click();
+  await page.getByRole('heading', { name: 'About InternPilot AI' }).waitFor();
+  await page.getByText(/After:.*420ms to 145ms/).waitFor();
+  await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Home' }).click();
+
   await page.setViewportSize({ width: 320, height: 900 });
-  await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Analyze' }).click();
+  await page.getByRole('button', { name: 'Start your analysis' }).click();
   await page.locator('#cv-textarea').waitFor();
   await page.locator('#jd-textarea').waitFor();
 
   // A deterministic demo report must disappear as soon as its source CV changes.
-  await page.getByRole('button', { name: /Load 12-Point Judge Adversarial Proof/i }).click();
+  await page.getByRole('button', { name: 'Try with a sample CV' }).click();
   await page.locator('#step-3-results').waitFor();
+  await page.getByText('Sample result:', { exact: false }).waitFor();
 
   // Candidate review changes must invalidate the displayed report's score and exports.
+  await page.getByText('Review job requirements and scoring decisions').click();
   await page.getByRole('heading', { name: 'Job Description Evidence Ledger' }).waitFor();
   const scoreTab = page.getByRole('tab', { name: /Fit Score/ });
   const baselineScoreLabel = await scoreTab.textContent();
@@ -101,6 +116,14 @@ try {
   const recalculateDemoButton = page.getByRole('button', { name: 'Recalculate sample score' });
   await recalculateDemoButton.waitFor();
   await recalculateDemoButton.click();
+
+  await page.getByRole('tab', { name: /Tailored Bullets/ }).click();
+  await page.getByRole('button', { name: 'Copy All Verified Bullets' }).waitFor();
+  await page.getByRole('button', { name: 'Download Bullets' }).waitFor();
+  await page.getByRole('tab', { name: /Email \/ Message/ }).click();
+  await page.getByRole('button', { name: 'Copy Email' }).waitFor();
+  await page.getByRole('button', { name: 'Download Email' }).waitFor();
+  await page.getByRole('tab', { name: /Fit Score/ }).click();
   await page.getByRole('status').getByText(/Requirement decisions changed/i).waitFor({ state: 'detached' });
   const recalculatedScoreLabel = await scoreTab.textContent();
   if (recalculatedScoreLabel === baselineScoreLabel) {
@@ -246,6 +269,30 @@ try {
   }
   if (requestCount !== 4) {
     throw new Error(`Expected a fourth request for the JD-edit race test; received ${requestCount}.`);
+  }
+
+  // Tracker metadata and CSV export stay local to the browser.
+  await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Tracker' }).click();
+  await page.getByRole('button', { name: 'Log Application' }).click();
+  await page.getByPlaceholder('e.g. Veridian Cloud Systems').fill('Example Labs');
+  await page.getByPlaceholder('e.g. Software Engineering Intern').fill('Platform Intern');
+  await page.getByLabel('Application deadline').fill('2026-12-22');
+  await page.getByLabel('Follow-up date').fill('2026-12-29');
+  await page.getByLabel('Job post link').fill('https://example.com/jobs/platform-intern');
+  await page.getByLabel('Application notes').fill('Follow up after the technical screen.');
+  await page.getByRole('button', { name: 'Save Application' }).click();
+  await page.getByText('Example Labs', { exact: true }).waitFor();
+  await page.getByText('Deadline:', { exact: false }).waitFor();
+  await page.getByRole('button', { name: 'Edit details for Example Labs' }).click();
+  await page.getByLabel('Deadline for Example Labs').fill('2026-12-23');
+  await page.getByLabel('Notes for Example Labs').fill('Updated after the first recruiter follow-up.');
+  await page.getByRole('button', { name: 'Save details' }).click();
+  await page.getByText('Updated after the first recruiter follow-up.').waitFor();
+  const trackerDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  const downloadedCsv = await trackerDownload;
+  if (downloadedCsv.suggestedFilename() !== 'internpilot-application-tracker.csv') {
+    throw new Error('Tracker CSV export must use the expected filename.');
   }
 
   console.log('Browser smoke passed: responsive layout, navigation, requirement-review recalculation/export gating, cancellation/retry, stale-stream invalidation after CV and JD edits, and stale PDF-extraction invalidation after a manual CV edit.');

@@ -2,80 +2,42 @@ import React from 'react';
 import {
   ArrowRight,
   BadgeCheck,
-  BriefcaseBusiness,
-  Check,
-  FileSearch,
+  FileText,
+  Mail,
   ShieldCheck,
   Sparkles,
-  Target,
   WandSparkles,
 } from 'lucide-react';
 
 interface HomeViewProps {
   onNavigateAnalyze: (loadSample?: boolean) => void;
-  onNavigateAbout: () => void;
-  onNavigateTracker: () => void;
-  isDark: boolean;
-  onToggleTheme: () => void;
-  trackedCount: number;
 }
 
 const workflow = [
   {
     number: '01',
-    title: 'Understand the role',
-    description: 'Extract required and preferred criteria from the job description, then review them before scoring.',
-    icon: FileSearch,
+    title: 'Add your CV and job post',
+    description: 'Paste your CV and the internship description you want to target.',
+    icon: FileText,
   },
   {
     number: '02',
-    title: 'Measure real fit',
-    description: 'Compare accepted requirements with evidence in your CV using a transparent scoring rubric.',
-    icon: Target,
+    title: 'Get tailored application content',
+    description: 'Review role-specific resume bullets and a draft application email.',
+    icon: Mail,
   },
   {
     number: '03',
-    title: 'Verify every claim',
-    description: 'Create tailored application content and check factual claims against the original CV.',
-    icon: BadgeCheck,
+    title: 'See what was checked',
+    description: 'Review the fit score, requirement gaps and CV evidence behind important claims.',
+    icon: ShieldCheck,
   },
 ];
 
-export const HomeView: React.FC<HomeViewProps> = ({
-  onNavigateAnalyze,
-  onNavigateAbout,
-  onNavigateTracker,
-  isDark,
-  onToggleTheme,
-  trackedCount,
-}) => {
+export const HomeView: React.FC<HomeViewProps> = ({ onNavigateAnalyze }) => {
   return (
     <div className="ip-home -mx-4 -mt-6 bg-slate-50 text-slate-950 dark:bg-slate-950 dark:text-slate-50">
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
-        <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-slate-200 py-3 dark:border-slate-800">
-          <div className="flex items-center gap-2 text-sm font-semibold tracking-tight">
-            <span className="grid h-8 w-8 place-items-center rounded-xl bg-blue-600 text-white">
-              <BriefcaseBusiness className="h-4 w-4" />
-            </span>
-            InternPilot <span className="text-blue-600 dark:text-blue-400">AI</span>
-          </div>
-          <div className="flex items-center gap-2">
-            {trackedCount > 0 && (
-              <button type="button" onClick={onNavigateTracker} className="rounded-full px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800">
-                Tracker · {trackedCount}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="rounded-full border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-white dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-900"
-            >
-              {isDark ? 'Light mode' : 'Dark mode'}
-            </button>
-          </div>
-        </div>
-
         <section className="ip-hero grid items-center gap-12 py-14 sm:py-20 lg:grid-cols-[1.05fr_.95fr] lg:gap-16">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[.14em] text-blue-700 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-300">
@@ -84,10 +46,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
             <h1 className="mt-6 max-w-2xl text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
               Make your application stronger.
-              <span className="block text-blue-600 dark:text-blue-400">Keep every claim honest.</span>
+              <span className="block text-blue-600 dark:text-blue-400">Show what your CV supports.</span>
             </h1>
             <p className="mt-6 max-w-xl text-base leading-7 text-slate-600 dark:text-slate-300 sm:text-lg">
-              Turn a CV and job description into a clear fit assessment, evidence-backed resume improvements and verified outreach—without inventing experience.
+              Turn your CV and a job post into a fit assessment, tailored resume bullets and an application email. Claims are checked against your CV.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <button
@@ -102,14 +64,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 onClick={() => onNavigateAnalyze(true)}
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 transition hover:border-blue-300 hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-800 dark:hover:bg-slate-800"
               >
-                <Sparkles className="h-4 w-4 text-blue-600 dark:text-blue-400" /> Explore sample
+                <Sparkles className="h-4 w-4 text-blue-600 dark:text-blue-400" /> Try with a sample CV
               </button>
             </div>
-            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-600" /> Explainable fit score</span>
-              <span className="inline-flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-600" /> CV-linked evidence</span>
-              <span className="inline-flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-600" /> Independent final audit</span>
-            </div>
+
           </div>
 
           <div className="ip-hero-card relative mx-auto w-full max-w-xl">
@@ -181,51 +139,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </section>
 
-        <section className="ip-reveal py-10 sm:py-12">
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[.16em] text-blue-600 dark:text-blue-400">The difference</p>
-              <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Confidence, with receipts.</h2>
-            </div>
-            <button type="button" onClick={onNavigateAbout} className="inline-flex items-center gap-2 text-sm font-semibold text-blue-600 transition hover:gap-3 dark:text-blue-400">
-              How verification works <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <article className="ip-feature rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-              <FileSearch className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-              <h3 className="mt-3 text-base font-semibold">Trace every claim</h3>
-              <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">See which original CV evidence supports each important statement.</p>
-            </article>
-            <article className="ip-feature rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-              <Target className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-              <h3 className="mt-3 text-base font-semibold">Stay in control</h3>
-              <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">Review job requirements before they influence your fit score.</p>
-            </article>
-            <article className="ip-feature rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-              <BadgeCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-              <h3 className="mt-3 text-base font-semibold">Verify after revision</h3>
-              <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">Revised resume claims are checked again before export.</p>
-            </article>
-          </div>
-        </section>
-
-        <section className="ip-reveal mb-12 overflow-hidden rounded-3xl bg-slate-950 px-6 py-10 text-white dark:bg-blue-950 sm:px-10 sm:py-14">
-          <div className="mx-auto flex max-w-4xl flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[.16em] text-blue-300">Start with evidence</p>
-              <h2 className="mt-3 max-w-2xl text-3xl font-semibold leading-tight sm:text-4xl">Build an application you can stand behind.</h2>
-              <p className="mt-3 max-w-xl text-sm leading-6 text-slate-300">Review the requirements. Understand your fit. Export a verified application dossier.</p>
-            </div>
-            <button type="button" onClick={() => onNavigateAnalyze(false)} className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-slate-950 transition hover:bg-blue-50">
-              Start analysis <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
-        </section>
-
         <footer className="flex flex-col gap-2 border-t border-slate-200 py-6 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400 sm:flex-row sm:items-center sm:justify-between">
           <span>InternPilot AI · Evidence-first internship application intelligence.</span>
-          <span>CV and job description content is sent to the application server and configured AI provider for analysis.</span>
+          <span>When you run an analysis, your CV and job description are sent to our server and Google Gemini. They are not stored in your browser tracker.</span>
         </footer>
       </div>
     </div>

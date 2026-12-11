@@ -30,7 +30,7 @@ function getDefaultStorage(): StorageLike | null {
 }
 
 export const MAX_TRACKED_APPLICATIONS = 250;
-const MAX_TRACKER_STORAGE_CHARS = 256_000;
+const MAX_TRACKER_STORAGE_CHARS = 1_500_000;
 const MAX_TRACKER_ID_LENGTH = 128;
 const MAX_TRACKER_COMPANY_LENGTH = 160;
 const MAX_TRACKER_ROLE_LENGTH = 160;
@@ -42,6 +42,36 @@ function isValidTimestamp(value: unknown): value is string {
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value) &&
     Number.isFinite(Date.parse(value))
   );
+}
+
+function isValidOptionalDate(value: unknown): boolean {
+  if (value === undefined || value === '') return true;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function isValidOptionalUrl(value: unknown): boolean {
+  if (value === undefined || value === '') return true;
+  if (typeof value !== 'string' || value.length > 2048) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function isValidOptionalNotes(value: unknown): boolean {
+  return value === undefined || (typeof value === 'string' && value.length <= 2000);
+}
+
+function normalizeOptionalDate(value: string | undefined): string | undefined {
+  return value && isValidOptionalDate(value) ? value : undefined;
+}
+
+function normalizeOptionalUrl(value: string | undefined): string | undefined {
+  return value && isValidOptionalUrl(value) ? value.trim() : undefined;
 }
 
 function isValidTrackedItem(item: unknown): item is TrackedApplication {
@@ -64,7 +94,11 @@ function isValidTrackedItem(item: unknown): item is TrackedApplication {
     typeof candidate.status === 'string' &&
     VALID_STATUSES.includes(candidate.status as ApplicationStatus) &&
     isValidTimestamp(candidate.createdAt) &&
-    isValidTimestamp(candidate.updatedAt)
+    isValidTimestamp(candidate.updatedAt) &&
+    isValidOptionalDate(candidate.deadline) &&
+    isValidOptionalDate(candidate.followUpDate) &&
+    isValidOptionalUrl(candidate.jobLink) &&
+    isValidOptionalNotes(candidate.notes)
   );
 }
 
@@ -82,6 +116,10 @@ function sanitizeTrackedItems(items: unknown[]): TrackedApplication[] {
       role: entry.role.trim(),
       score: Math.round(Math.min(100, Math.max(0, entry.score))),
       status: entry.status,
+      ...(typeof entry.deadline === 'string' && entry.deadline ? { deadline: entry.deadline } : {}),
+      ...(typeof entry.followUpDate === 'string' && entry.followUpDate ? { followUpDate: entry.followUpDate } : {}),
+      ...(typeof entry.jobLink === 'string' && entry.jobLink ? { jobLink: entry.jobLink } : {}),
+      ...(typeof entry.notes === 'string' && entry.notes ? { notes: entry.notes } : {}),
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,
     });
@@ -92,7 +130,8 @@ function sanitizeTrackedItems(items: unknown[]): TrackedApplication[] {
 /**
  * Loads tracked applications from localStorage.
  * Handles corrupted JSON or invalid schemas gracefully without crashing.
- * Privacy guarantee: only stores company, role, score, status, createdAt, updatedAt.
+ * Privacy boundary: stores application metadata only (company, role, score, status,
+ * optional deadline, follow-up date, job link and notes, plus timestamps).
  * Never persists raw CVs or job descriptions.
  */
 export function loadTrackedApplications(storage: StorageLike | null = getDefaultStorage()): TrackerLoadResult {
@@ -169,7 +208,7 @@ export function saveTrackedApplications(
 }
 
 export function addTrackedApplication(
-  params: { company: string; role: string; score: number; status?: ApplicationStatus },
+  params: { company: string; role: string; score: number; status?: ApplicationStatus; deadline?: string; followUpDate?: string; jobLink?: string; notes?: string },
   storage: StorageLike | null = getDefaultStorage()
 ): TrackedApplication[] {
   const { items } = loadTrackedApplications(storage);
@@ -180,6 +219,10 @@ export function addTrackedApplication(
     role: params.role.trim().slice(0, MAX_TRACKER_ROLE_LENGTH) || 'Internship Role',
     score: Number.isFinite(params.score) ? Math.round(Math.min(100, Math.max(0, params.score))) : 0,
     status: params.status && VALID_STATUSES.includes(params.status) ? params.status : 'Saved',
+    ...(normalizeOptionalDate(params.deadline) ? { deadline: normalizeOptionalDate(params.deadline) } : {}),
+    ...(normalizeOptionalDate(params.followUpDate) ? { followUpDate: normalizeOptionalDate(params.followUpDate) } : {}),
+    ...(normalizeOptionalUrl(params.jobLink) ? { jobLink: normalizeOptionalUrl(params.jobLink) } : {}),
+    ...(params.notes?.trim() ? { notes: params.notes.trim().slice(0, 2000) } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -201,6 +244,39 @@ export function updateTrackedApplicationStatus(
   const updated = items.map((item) =>
     item.id === id ? { ...item, status: newStatus, updatedAt: now } : item
   );
+  saveTrackedApplications(updated, storage);
+  return updated;
+}
+
+export function updateTrackedApplicationDetails(
+  id: string,
+  details: Partial<Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>>,
+  storage: StorageLike | null = getDefaultStorage()
+): TrackedApplication[] {
+  if (details.deadline !== undefined && !isValidOptionalDate(details.deadline)) {
+    throw new Error('Deadline must be a valid calendar date.');
+  }
+  if (details.followUpDate !== undefined && !isValidOptionalDate(details.followUpDate)) {
+    throw new Error('Follow-up date must be a valid calendar date.');
+  }
+  if (details.jobLink !== undefined && !isValidOptionalUrl(details.jobLink)) {
+    throw new Error('Job link must use http or https.');
+  }
+  if (details.notes !== undefined && !isValidOptionalNotes(details.notes)) {
+    throw new Error('Notes must be 2,000 characters or fewer.');
+  }
+
+  const { items } = loadTrackedApplications(storage);
+  const now = new Date().toISOString();
+  const updated = items.map((item) => {
+    if (item.id !== id) return item;
+    const patch: Partial<TrackedApplication> = { updatedAt: now };
+    if (details.deadline !== undefined) patch.deadline = normalizeOptionalDate(details.deadline);
+    if (details.followUpDate !== undefined) patch.followUpDate = normalizeOptionalDate(details.followUpDate);
+    if (details.jobLink !== undefined) patch.jobLink = normalizeOptionalUrl(details.jobLink);
+    if (details.notes !== undefined) patch.notes = details.notes.trim().slice(0, 2000) || undefined;
+    return { ...item, ...patch };
+  });
   saveTrackedApplications(updated, storage);
   return updated;
 }

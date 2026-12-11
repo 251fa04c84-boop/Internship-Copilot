@@ -32,6 +32,7 @@ import {
   resetCorruptedTrackerStorage,
   saveTrackedApplications,
   updateTrackedApplicationStatus,
+  updateTrackedApplicationDetails,
 } from '../src/utils/trackerStorage.ts';
 import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, isRequirementEligibleForScoring, reconcileBulletTargetsToApprovedRequirements, reconcileImprovementRecommendationsToApprovedGaps, requirementDecisionKey, reviewJobRequirement, sanitizeRequirementDecisions } from '../src/utils/jobRequirementLedger.ts';
 import {
@@ -65,6 +66,7 @@ import {
 } from '../server.ts';
 import { computeDeterministicFitScore, extractSkillsDeterministicallyFromJD } from '../src/utils/fitScoring.ts';
 import { formatReportAsTxt } from '../src/utils/exportTxt.ts';
+import { buildTrackerCsv } from '../src/utils/exportTrackerCsv.ts';
 import { buildVerifiedDocxDossierModel, generateReportDocxBuffer } from '../src/utils/exportDocx.ts';
 import { evaluateExtractedPdfPages, extractTextFromPdfFile, MAX_PDF_FILE_SIZE_BYTES, MAX_PDF_PAGES } from '../src/utils/pdfParser.ts';
 import {
@@ -72,7 +74,7 @@ import {
   recalculateDeterministicJudgeDemoReport,
   buildToneSpecificSampleOutreach,
 } from '../src/utils/judgeDemoProof.ts';
-import { buildPlainLanguageSummary } from '../src/components/AnalyzeView.tsx';
+import { buildPlainLanguageSummary } from '../src/utils/plainLanguageSummary.ts';
 import { consumeAnalysisStream } from '../src/utils/analysisStream.ts';
 import type { AgentId, CommunicationTone, CriticEvaluationResult } from '../src/types/internpilot.ts';
 import fs from 'node:fs';
@@ -2376,11 +2378,80 @@ async function runAllTests() {
 
   await test('8.13 Tracker clears oversized serialized storage before attempting JSON parsing', () => {
     const storage = new InMemoryStorage();
-    storage.setItem(TRACKER_STORAGE_KEY, 'x'.repeat(256_001));
+    storage.setItem(TRACKER_STORAGE_KEY, 'x'.repeat(1_500_001));
     const result = loadTrackedApplications(storage);
     assert.equal(result.items.length, 0);
     assert.equal(result.corrupted, true);
     assert.equal(storage.getItem(TRACKER_STORAGE_KEY), '[]');
+  });
+
+  await test('8.14 Tracker stores validated deadline, follow-up, job link and notes metadata', () => {
+    const storage = new InMemoryStorage();
+    const created = addTrackedApplication({
+      company: 'Example Labs',
+      role: 'Software Intern',
+      score: 82,
+      deadline: '2026-12-22',
+      followUpDate: '2026-12-29',
+      jobLink: 'https://example.com/careers/intern',
+      notes: 'Email recruiter after submitting.',
+    }, storage);
+    assert.equal(created[0].deadline, '2026-12-22');
+    assert.equal(created[0].followUpDate, '2026-12-29');
+    assert.equal(created[0].jobLink, 'https://example.com/careers/intern');
+    assert.equal(created[0].notes, 'Email recruiter after submitting.');
+    assert.equal(loadTrackedApplications(storage).items[0].notes, 'Email recruiter after submitting.');
+
+    const sanitized = addTrackedApplication({
+      company: 'Unsafe Link',
+      role: 'Intern',
+      score: 50,
+      jobLink: 'javascript:alert(1)',
+    }, storage);
+    assert.equal(sanitized[0].jobLink, undefined, 'Non-http(s) job links must not be persisted');
+  });
+
+  await test('8.14b Tracker detail updates can set and clear fields without changing CV/JD storage', () => {
+    const storage = new InMemoryStorage();
+    const created = addTrackedApplication({ company: 'Example Labs', role: 'Intern', score: 75 }, storage)[0];
+    const updated = updateTrackedApplicationDetails(created.id, {
+      deadline: '2026-12-22',
+      followUpDate: '2026-12-29',
+      jobLink: 'https://example.com/jobs/2',
+      notes: 'Ask for an update after one week.',
+    }, storage);
+    assert.equal(updated[0].deadline, '2026-12-22');
+    assert.equal(updated[0].followUpDate, '2026-12-29');
+    assert.equal(updated[0].jobLink, 'https://example.com/jobs/2');
+    const cleared = updateTrackedApplicationDetails(created.id, {
+      deadline: '',
+      followUpDate: '',
+      jobLink: '',
+      notes: '',
+    }, storage);
+    assert.equal(cleared[0].deadline, undefined);
+    assert.equal(cleared[0].notes, undefined);
+    assert.throws(() => updateTrackedApplicationDetails(created.id, { jobLink: 'javascript:alert(1)' }, storage));
+  });
+
+  await test('8.15 Tracker CSV export quotes fields and neutralizes spreadsheet formulas', () => {
+    const storage = new InMemoryStorage();
+    const item = addTrackedApplication({
+      company: '=HYPERLINK("https://attacker.example","Open")',
+      role: 'Backend, Intern',
+      score: 91,
+      status: 'Applied',
+      deadline: '2026-12-22',
+      followUpDate: '2026-12-29',
+      jobLink: 'https://example.com/jobs/1',
+      notes: 'First line\nSecond line',
+    }, storage)[0];
+    const csv = buildTrackerCsv([item]);
+    assert.ok(csv.startsWith('\uFEFF'), 'CSV should include a UTF-8 BOM for spreadsheet compatibility');
+    assert.ok(csv.includes('"\'=HYPERLINK(""https://attacker.example"",""Open"")"'), 'Formula-like cells must be emitted as text');
+    assert.ok(csv.includes('"Backend, Intern"'), 'Commas inside fields must be quoted');
+    assert.ok(csv.includes('"2026-12-22"'), 'Deadline metadata must be exported');
+    assert.ok(csv.includes('"First line\nSecond line"'), 'Multiline notes must remain in one quoted cell');
   });
 
   const validResumeWriterPayload = () => ({
