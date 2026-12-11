@@ -258,6 +258,33 @@ try {
   }
   await page.getByRole('button', { name: 'Upload CV PDF' }).waitFor();
 
+  // A malformed PDF must produce a readable error without replacing the existing CV.
+  const malformedCv = await page.locator('#cv-textarea').inputValue();
+  await pdfInput.setInputFiles({
+    name: 'corrupted-cv.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('This is not a valid PDF document.'),
+  });
+  await page.getByRole('alert').filter({ hasText: /Could not read this PDF file|Could not parse this PDF/i }).waitFor();
+  if ((await page.locator('#cv-textarea').inputValue()) !== malformedCv) {
+    throw new Error('A malformed PDF must leave the existing CV text unchanged.');
+  }
+  if (!(await page.getByRole('alert').textContent()).includes('existing CV text was left unchanged')) {
+    throw new Error('Malformed PDF feedback must explain that existing CV text was preserved.');
+  }
+
+  // Recovery: a subsequent valid PDF upload must still parse and replace the CV.
+  await pdfInput.setInputFiles({
+    name: 'recovery-cv.pdf',
+    mimeType: 'application/pdf',
+    buffer: buildRaceTestPdf(),
+  });
+  await page.getByText(/PDF Loaded \(recovery-cv\.pdf\)/).waitFor();
+  await page.getByRole('alert').waitFor({ state: 'detached' });
+  if (!(await page.locator('#cv-textarea').inputValue()).includes('PDF RACE TEST CANDIDATE')) {
+    throw new Error('A valid PDF upload after a malformed file must recover and populate extracted CV text.');
+  }
+
   // Restore full-length synthetic inputs after the PDF race check so the
   // following request-race test is not blocked by client-side minimum lengths.
   await page.locator('#cv-textarea').fill(
@@ -314,7 +341,19 @@ try {
     throw new Error('Tracker CSV export must use the expected filename.');
   }
 
-  console.log('Browser smoke passed: responsive layout, navigation, requirement-review recalculation/export gating, cancellation/retry, stale-stream invalidation after CV and JD edits, and stale PDF-extraction invalidation after a manual CV edit.');
+  // Tracker records must survive a full page reload, not merely React state updates.
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('heading', { name: /Tailor your internship application to the role/i }).waitFor();
+  await page.getByRole('button', { name: 'Open navigation menu' }).click();
+  await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Tracker' }).click();
+  await page.getByText('Example Labs', { exact: true }).waitFor();
+  await page.getByText('Updated after the first recruiter follow-up.').waitFor();
+  await page.getByLabel('Deadline for Example Labs').waitFor({ state: 'detached' }).catch(() => {});
+  if (!(await page.getByText('Deadline:', { exact: false }).count())) {
+    throw new Error('The edited tracker deadline must remain available after a full page reload.');
+  }
+
+  console.log('Browser smoke passed: responsive layout, navigation, requirement-review recalculation/export gating, cancellation/retry, stale-stream invalidation after CV and JD edits, stale PDF-extraction invalidation after a manual CV edit, malformed-PDF recovery, and tracker persistence after reload.');
 } finally {
   await browser.close();
 }
