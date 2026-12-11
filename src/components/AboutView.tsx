@@ -157,7 +157,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
           <span>TRANSPARENT PRIVACY & DATA FLOW SPECIFICATION</span>
         </div>
         <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
-          &ldquo;Your CV stays in your browser and is sent only to Gemini for analysis.&rdquo;
+          Your CV text and job description are sent through the InternPilot server to Google Gemini for analysis.
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
           <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
@@ -185,6 +185,10 @@ export const AboutView: React.FC<AboutViewProps> = ({ onNavigateAnalyze }) => {
             </p>
           </div>
         </div>
+
+        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          This describes InternPilot&apos;s application behavior only. Hosting and Google Gemini may process or retain submitted text under their own policies; this application does not make retention guarantees for those providers.
+        </p>
 
         <div className="pt-2">
           <button

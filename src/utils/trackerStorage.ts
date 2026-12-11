@@ -29,27 +29,66 @@ function getDefaultStorage(): StorageLike | null {
   return null;
 }
 
+export const MAX_TRACKED_APPLICATIONS = 250;
+const MAX_TRACKER_STORAGE_CHARS = 256_000;
+const MAX_TRACKER_ID_LENGTH = 128;
+const MAX_TRACKER_COMPANY_LENGTH = 160;
+const MAX_TRACKER_ROLE_LENGTH = 160;
+
+function isValidTimestamp(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 40 &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value) &&
+    Number.isFinite(Date.parse(value))
+  );
+}
+
 function isValidTrackedItem(item: unknown): item is TrackedApplication {
-  if (!item || typeof item !== 'object') return false;
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
   const candidate = item as Record<string, unknown>;
   return (
     typeof candidate.id === 'string' &&
     candidate.id.trim().length > 0 &&
+    candidate.id.length <= MAX_TRACKER_ID_LENGTH &&
     typeof candidate.company === 'string' &&
     candidate.company.trim().length > 0 &&
+    candidate.company.length <= MAX_TRACKER_COMPANY_LENGTH &&
     typeof candidate.role === 'string' &&
     candidate.role.trim().length > 0 &&
+    candidate.role.length <= MAX_TRACKER_ROLE_LENGTH &&
     typeof candidate.score === 'number' &&
     Number.isFinite(candidate.score) &&
     candidate.score >= 0 &&
     candidate.score <= 100 &&
     typeof candidate.status === 'string' &&
     VALID_STATUSES.includes(candidate.status as ApplicationStatus) &&
-    typeof candidate.createdAt === 'string' &&
-    typeof candidate.updatedAt === 'string'
+    isValidTimestamp(candidate.createdAt) &&
+    isValidTimestamp(candidate.updatedAt)
   );
 }
 
+function sanitizeTrackedItems(items: unknown[]): TrackedApplication[] {
+  const sanitized: TrackedApplication[] = [];
+  const seenIds = new Set<string>();
+  for (const entry of items) {
+    if (!isValidTrackedItem(entry)) continue;
+    const id = entry.id.trim();
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+    sanitized.push({
+      id,
+      company: entry.company.trim(),
+      role: entry.role.trim(),
+      score: Math.round(Math.min(100, Math.max(0, entry.score))),
+      status: entry.status,
+      createdAt: entry.createdAt,
+      updatedAt: entry.updatedAt,
+    });
+    if (sanitized.length >= MAX_TRACKED_APPLICATIONS) break;
+  }
+  return sanitized;
+}
 /**
  * Loads tracked applications from localStorage.
  * Handles corrupted JSON or invalid schemas gracefully without crashing.
@@ -66,6 +105,18 @@ export function loadTrackedApplications(storage: StorageLike | null = getDefault
     if (!raw) {
       return { items: [], corrupted: false };
     }
+    if (raw.length > MAX_TRACKER_STORAGE_CHARS) {
+      try {
+        storage.setItem(TRACKER_STORAGE_KEY, '[]');
+      } catch {
+        // Return a safe empty in-memory result even if storage cannot be rewritten.
+      }
+      return {
+        items: [],
+        corrupted: true,
+        errorMessage: 'Stored tracker data exceeded the safe size limit and was cleared from the active tracker.',
+      };
+    }
 
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
@@ -76,23 +127,19 @@ export function loadTrackedApplications(storage: StorageLike | null = getDefault
       };
     }
 
-    const validItems: TrackedApplication[] = [];
-    let hadInvalid = false;
+    const validItems = sanitizeTrackedItems(parsed);
+    // Invalid, duplicate, and excess records are discarded before the rewritten
+    // representation is persisted, bounding storage and UI work on every load.
+    const hadInvalid = validItems.length !== parsed.length;
 
-    for (const entry of parsed) {
-      if (isValidTrackedItem(entry)) {
-        // Strictly sanitize to ensure raw CV or JD fields are never kept even if injected
-        validItems.push({
-          id: entry.id.trim(),
-          company: entry.company.trim(),
-          role: entry.role.trim(),
-          score: Math.round(Math.min(100, Math.max(0, entry.score))),
-          status: entry.status,
-          createdAt: entry.createdAt,
-          updatedAt: entry.updatedAt,
-        });
-      } else {
-        hadInvalid = true;
+    // Rewrite only when the stored representation contains unknown fields or invalid entries.
+    // This removes injected CV/JD fields from persistent browser storage immediately on load.
+    const sanitizedSerialized = JSON.stringify(validItems);
+    if (sanitizedSerialized !== raw) {
+      try {
+        storage.setItem(TRACKER_STORAGE_KEY, sanitizedSerialized);
+      } catch {
+        // Loading sanitized in-memory records must still work if browser storage is read-only/full.
       }
     }
 
@@ -117,15 +164,7 @@ export function saveTrackedApplications(
   storage: StorageLike | null = getDefaultStorage()
 ): void {
   if (!storage) return;
-  const sanitized: TrackedApplication[] = items.map((item) => ({
-    id: item.id.trim(),
-    company: item.company.trim(),
-    role: item.role.trim(),
-    score: Math.round(Math.min(100, Math.max(0, item.score))),
-    status: item.status,
-    createdAt: item.createdAt,
-    updatedAt: item.updatedAt,
-  }));
+  const sanitized = sanitizeTrackedItems(items);
   storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify(sanitized));
 }
 
@@ -137,14 +176,14 @@ export function addTrackedApplication(
   const now = new Date().toISOString();
   const newItem: TrackedApplication = {
     id: `app_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    company: params.company.trim() || 'Unspecified Company',
-    role: params.role.trim() || 'Internship Role',
-    score: Math.round(Math.min(100, Math.max(0, params.score))),
+    company: params.company.trim().slice(0, MAX_TRACKER_COMPANY_LENGTH) || 'Unspecified Company',
+    role: params.role.trim().slice(0, MAX_TRACKER_ROLE_LENGTH) || 'Internship Role',
+    score: Number.isFinite(params.score) ? Math.round(Math.min(100, Math.max(0, params.score))) : 0,
     status: params.status && VALID_STATUSES.includes(params.status) ? params.status : 'Saved',
     createdAt: now,
     updatedAt: now,
   };
-  const updated = [newItem, ...items];
+  const updated = sanitizeTrackedItems([newItem, ...items]);
   saveTrackedApplications(updated, storage);
   return updated;
 }

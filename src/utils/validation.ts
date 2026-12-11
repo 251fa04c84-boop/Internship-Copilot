@@ -1651,13 +1651,26 @@ export function verifyCommunicationSentencesAgainstCV(params: {
   const allSupportingLines = new Set<string>();
   const allUnsupported = new Set<string>();
 
-  const cvHas3rdYear = /3rd\s*year|third[- ]year/i.test(originalCvText);
+  // Academic standing must be grounded in the CV's Education section, not a project title,
+  // role description, or unrelated narrative that happens to contain a year phrase.
+  const educationEvidenceText = cvRecords
+    .filter((record) => record.section === 'EDUCATION' && !record.isHeaderLine)
+    .map((record) => record.cleanLine)
+    .join(' ');
+  const DEGREE_CLAIM_PATTERNS: Array<{ regex: RegExp; label: string }> = [
+    { regex: /\b(?:m\.?tech|master'?s?\s+(?:degree|student)|msc|m\.?sc)\b/i, label: 'postgraduate degree (M.Tech / MSc / Masters)' },
+    { regex: /\b(?:b\.?tech|b\.?e\.?|bachelor'?s?\s+(?:degree|student)|bsc|b\.?sc)\b/i, label: 'undergraduate degree (B.Tech / BE / BSc / Bachelors)' },
+    { regex: /\b(?:ph\.?d|doctorate|doctoral\s+(?:degree|candidate))\b/i, label: 'doctoral degree (PhD)' },
+    { regex: /\b(?:mba|master of business administration)\b/i, label: 'MBA degree' },
+  ];
+  const INSTITUTION_CLAIM_PATTERN = /\b(?:at|from)\s+((?:(?:IIT|NIT|IIIT)\s+[A-Z][A-Za-z]+)|(?:[A-Z][A-Za-z&'.-]*(?:\s+[A-Z][A-Za-z&'.-]*){0,4}\s+(?:University|Institute|College|Academy)))\b/g;
+
   const ACADEMIC_YEAR_CLAIMS: Array<{ regex: RegExp; label: string; validInCv: boolean }> = [
-    { regex: /\b(?:1st[- ]year|first[- ]year|freshman)\b/i, label: '1st-year / freshman academic claim', validInCv: /1st\s*year|first[- ]year/i.test(originalCvText) },
-    { regex: /\b(?:2nd[- ]year|second[- ]year|sophomore)\b/i, label: '2nd-year / sophomore academic claim', validInCv: /2nd\s*year|second[- ]year/i.test(originalCvText) },
-    { regex: /\b(?:3rd[- ]year|third[- ]year)\b/i, label: '3rd-year academic claim', validInCv: cvHas3rdYear },
-    { regex: /\b(?:4th[- ]year|fourth[- ]year|final[- ]year|senior[- ]year)\b/i, label: '4th-year / final-year academic claim', validInCv: /4th\s*year|fourth[- ]year|final[- ]year/i.test(originalCvText) },
-    { regex: /\b(?:graduated|alumni|master'?s student|phd candidate)\b/i, label: 'graduated / postgraduate claim', validInCv: /master|phd/i.test(originalCvText) },
+    { regex: /\b(?:1st[- ]year|first[- ]year|freshman)\b/i, label: '1st-year / freshman academic claim', validInCv: /1st\s*year|first[- ]year/i.test(educationEvidenceText) },
+    { regex: /\b(?:2nd[- ]year|second[- ]year|sophomore)\b/i, label: '2nd-year / sophomore academic claim', validInCv: /2nd\s*year|second[- ]year/i.test(educationEvidenceText) },
+    { regex: /\b(?:3rd[- ]year|third[- ]year)\b/i, label: '3rd-year academic claim', validInCv: /3rd\s*year|third[- ]year/i.test(educationEvidenceText) },
+    { regex: /\b(?:4th[- ]year|fourth[- ]year|final[- ]year|senior[- ]year)\b/i, label: '4th-year / final-year academic claim', validInCv: /4th\s*year|fourth[- ]year|final[- ]year/i.test(educationEvidenceText) },
+    { regex: /\b(?:graduated|alumni|master'?s student|phd candidate)\b/i, label: 'graduated / postgraduate claim', validInCv: /master|phd/i.test(educationEvidenceText) },
   ];
 
   const ALLOWED_OUTREACH_WORDS = new Set([
@@ -1712,6 +1725,21 @@ export function verifyCommunicationSentencesAgainstCV(params: {
     for (const yrCheck of ACADEMIC_YEAR_CLAIMS) {
       if (yrCheck.regex.test(sentence) && !yrCheck.validInCv) {
         unsupportedInSentence.push(`Unsupported academic year/status: "${yrCheck.label}"`);
+      }
+    }
+
+    // Degree level and institution claims must be grounded specifically in Education,
+    // not merely mentioned in a project description or another CV section.
+    for (const degreeClaim of DEGREE_CLAIM_PATTERNS) {
+      if (degreeClaim.regex.test(sentence) && !degreeClaim.regex.test(educationEvidenceText)) {
+        unsupportedInSentence.push(`Unsupported degree claim: "${degreeClaim.label}"`);
+      }
+    }
+    INSTITUTION_CLAIM_PATTERN.lastIndex = 0;
+    for (const institutionMatch of sentence.matchAll(INSTITUTION_CLAIM_PATTERN)) {
+      const institution = institutionMatch[1].trim();
+      if (institution && !educationEvidenceText.toLowerCase().includes(institution.toLowerCase())) {
+        unsupportedInSentence.push(`Unsupported educational institution claim: "${institution}"`);
       }
     }
 

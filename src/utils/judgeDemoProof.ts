@@ -5,12 +5,69 @@ import type {
   VerifiedBullet,
 } from '../types/internpilot.ts';
 import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT } from '../data/sampleData.ts';
+import { buildJobRequirementLedger, requirementDecisionKey, type RequirementReviewStatus } from './jobRequirementLedger.ts';
+import { computeDeterministicFitScore } from './fitScoring.ts';
 import {
   classifySkillEvidenceTier,
   decomposeAndVerifyBulletClaims,
   verifyCommunicationSentencesAgainstCV,
   verifyEmailSubjectAgainstCV,
 } from './validation.ts';
+
+
+/**
+ * Recalculates only the deterministic score for the synthetic Judge Demo.
+ * The same scorer used by the server is shared here; no Gemini or network request occurs.
+ * All non-score agent outputs remain the prepared fixture and are not regenerated.
+ */
+export function recalculateDeterministicJudgeDemoReport(
+  report: FullAnalysisReport,
+  decisions: Record<string, RequirementReviewStatus>
+): FullAnalysisReport {
+  if (!report.isDeterministicDemo || !report.jobRequirementLedger) {
+    throw new Error('Offline recalculation is available only for the deterministic Judge Demo.');
+  }
+
+  const requirements = report.jobRequirementLedger.requirements.map((item) => ({
+    ...item,
+    reviewStatus: decisions[requirementDecisionKey(item.text, item.category)] ?? 'PENDING',
+  }));
+  const jobRequirementLedger = {
+    ...report.jobRequirementLedger,
+    requirements,
+    scoringReadyCount: requirements.filter(
+      (item) => item.sourceStatus === 'VERIFIED' && item.category !== 'INFERRED' && item.reviewStatus === 'ACCEPTED'
+    ).length,
+  };
+  const jobAnalysis = {
+    ...report.jobAnalysis,
+    requiredSkills: requirements
+      .filter((item) => item.sourceStatus === 'VERIFIED' && item.category === 'REQUIRED' && item.reviewStatus === 'ACCEPTED')
+      .map((item) => item.text),
+    preferredSkills: requirements
+      .filter((item) => item.sourceStatus === 'VERIFIED' && item.category === 'PREFERRED' && item.reviewStatus === 'ACCEPTED')
+      .map((item) => item.text),
+  };
+  const fitScore = computeDeterministicFitScore({
+    originalCvText: SAMPLE_CV_TEXT,
+    jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+    cvExtraction: report.cvExtraction,
+    jobAnalysis,
+  });
+
+  return {
+    ...report,
+    jobRequirementLedger,
+    jobAnalysis,
+    fitScore,
+    generatedAt: new Date().toISOString(),
+    timeline: report.timeline.map((event) =>
+      event.agentId === 'fit_scorer'
+        ? { ...event, status: 'completed', summary: `Offline deterministic rubric score: ${fitScore.overallScore}/100 after candidate review.` }
+        : event
+    ),
+  };
+}
 
 export function buildToneSpecificSampleOutreach(
   tone: CommunicationTone,
@@ -22,35 +79,35 @@ export function buildToneSpecificSampleOutreach(
       return {
         emailText:
           `Dear Hiring Team at ${companyName},\n\n` +
-          `I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
+          `I am a B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
           `At FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.\n\n` +
           `For CampusPulse, I engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms.\n\n` +
           `Sincerely,\nAarav Sharma`,
         linkedinText:
-          `Hi Hiring Team at ${companyName}, I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. I engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms. Excited to apply!`,
+          `Hi Hiring Team at ${companyName}, I am a B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. I engineered REST API endpoints with Express and PostgreSQL connection pooling, reducing average ticket query latency from 420ms to 145ms. Excited to apply!`,
       };
     case 'Friendly':
       return {
         emailText:
           `Hello Hiring Team at ${companyName},\n\n` +
-          `I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
+          `I am a B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
           `During my summer internship at FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.\n\n` +
           `Thank you for your time and consideration!\n\n` +
           `Warm regards,\nAarav Sharma`,
         linkedinText:
-          `Hello Hiring Team at ${companyName}, I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. I built a full-stack maintenance ticketing web app serving 650+ hostel residents across 3 campus blocks. Excited to apply!`,
+          `Hello Hiring Team at ${companyName}, I am a B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. I built a full-stack maintenance ticketing web app serving 650+ hostel residents across 3 campus blocks. Excited to apply!`,
       };
     case 'Professional':
     default:
       return {
         emailText:
           `Dear Hiring Team at ${companyName},\n\n` +
-          `I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
+          `I am a B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role.\n\n` +
           `During my summer internship at FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors.\n\n` +
           `Thank you for your time and consideration.\n\n` +
           `Sincerely,\nAarav Sharma`,
         linkedinText:
-          `Hi Hiring Team at ${companyName}, I am a 3rd-year B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. At FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors. Excited to apply!`,
+          `Hi Hiring Team at ${companyName}, I am a B.Tech Computer Science and Engineering student at IIIT Pune applying for the ${roleTitle} role. At FinEdge Labs Pvt. Ltd., I migrated 14 legacy dashboard components from plain JavaScript to typed React and TypeScript, eliminating 9 recurring runtime prop errors. Excited to apply!`,
       };
   }
 }
@@ -62,7 +119,7 @@ export function buildToneSpecificSampleOutreach(
  *  1. Synthetic sample CV and job description processed
  *  2. All eight agents (9 stages) executed
  *  3. Job requirement extraction
- *  4. Deterministic score calculation (87/100 on sample data)
+ *  4. Deterministic score calculation using the shared production rubric and reviewed sample requirements
  *  5. Tailored bullets
  *  6. Exact source evidence for each factual claim
  *  7. Deliberately fabricated claim ("Kubernetes") rejected
@@ -297,7 +354,30 @@ export function buildDeterministicJudgeDemoReport(
 
   void SAMPLE_JOB_DESCRIPTION_TEXT;
 
-  return {
+  const jobRequirementLedger = buildJobRequirementLedger(
+    SAMPLE_JOB_DESCRIPTION_TEXT,
+    ['TypeScript', 'JavaScript', 'Python', 'React', 'Node.js', 'Express', 'FastAPI', 'PostgreSQL', 'Git', 'Pytest'],
+    ['Docker', 'GitHub Actions', 'GraphQL', 'Kubernetes', 'Apache Kafka']
+  );
+
+  // This fictional judge fixture represents a candidate who has already reviewed
+  // and accepted every explicit, source-verified JD skill. Inferred/unverified
+  // proposals remain pending. Live analyses still begin with all decisions pending.
+  const reviewedRequirements = jobRequirementLedger.requirements.map((item) => ({
+    ...item,
+    reviewStatus: item.sourceStatus === 'VERIFIED' && item.category !== 'INFERRED'
+      ? 'ACCEPTED' as const
+      : 'PENDING' as const,
+  }));
+  const jobRequirementLedgerForDemo = {
+    ...jobRequirementLedger,
+    requirements: reviewedRequirements,
+    scoringReadyCount: reviewedRequirements.filter((item) =>
+      item.sourceStatus === 'VERIFIED' && item.category !== 'INFERRED' && item.reviewStatus === 'ACCEPTED'
+    ).length,
+  };
+
+  const report: FullAnalysisReport = {
     cvExtraction: {
       candidateName: 'Aarav Sharma',
       skills: [
@@ -391,6 +471,7 @@ export function buildDeterministicJudgeDemoReport(
         },
       ],
     },
+    jobRequirementLedger: jobRequirementLedgerForDemo,
     jobAnalysis: {
       companyName,
       roleTitle,
@@ -644,5 +725,13 @@ export function buildDeterministicJudgeDemoReport(
     timeline,
     generatedAt: new Date().toISOString(),
     communicationTone: tone,
+    isDeterministicDemo: true,
   };
+  const initialDecisions = Object.fromEntries(
+    (report.jobRequirementLedger?.requirements ?? []).map((item) => [
+      requirementDecisionKey(item.text, item.category),
+      item.reviewStatus,
+    ])
+  );
+  return recalculateDeterministicJudgeDemoReport(report, initialDecisions);
 }

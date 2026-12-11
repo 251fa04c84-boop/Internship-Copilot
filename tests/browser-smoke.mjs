@@ -1,0 +1,254 @@
+import { chromium } from 'playwright';
+
+const baseURL = process.env.BASE_URL || 'http://127.0.0.1:3456';
+const browser = await chromium.launch({ headless: true });
+
+function buildRaceTestPdf() {
+  const text = 'PDF RACE TEST CANDIDATE React Node.js automated testing';
+  const stream = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (let index = 0; index < objects.length; index += 1) {
+    offsets.push(Buffer.byteLength(pdf));
+    pdf += `${index + 1} 0 obj\n${objects[index]}\nendobj\n`;
+  }
+  const xrefOffset = Buffer.byteLength(pdf);
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets.slice(1)) {
+    pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  return Buffer.from(pdf, 'ascii');
+}
+
+try {
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
+  let demoAnalysisRequests = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/analyze/stream')) demoAnalysisRequests += 1;
+  });
+  await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('heading', { name: /Make your application stronger/i }).waitFor();
+
+  for (const width of [320, 375, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(100);
+    const layout = await page.evaluate(() => ({
+      viewport: window.innerWidth,
+      document: document.documentElement.scrollWidth,
+      body: document.body.scrollWidth,
+      offenders: [...document.querySelectorAll('body *')]
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            tag: element.tagName.toLowerCase(),
+            className: typeof element.className === 'string' ? element.className : '',
+            text: (element.textContent || '').trim().slice(0, 70),
+            left: Math.round(rect.left * 100) / 100,
+            right: Math.round(rect.right * 100) / 100,
+            width: Math.round(rect.width * 100) / 100,
+            position: style.position,
+          };
+        })
+        .filter((item) => item.right > window.innerWidth || item.left < 0)
+        .slice(0, 12),
+    }));
+    if (layout.document > width || layout.body > width) {
+      throw new Error(`Horizontal overflow at ${width}px: ${JSON.stringify(layout)}`);
+    }
+    const nav = page.getByRole('navigation', { name: 'Primary Navigation' });
+    await nav.getByRole('link', { name: 'Home' }).waitFor();
+    await nav.getByRole('link', { name: 'Analyze' }).waitFor();
+  }
+
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Analyze' }).click();
+  await page.locator('#cv-textarea').waitFor();
+  await page.locator('#jd-textarea').waitFor();
+
+  // A deterministic demo report must disappear as soon as its source CV changes.
+  await page.getByRole('button', { name: /Load 12-Point Judge Adversarial Proof/i }).click();
+  await page.locator('#step-3-results').waitFor();
+
+  // Candidate review changes must invalidate the displayed report's score and exports.
+  await page.getByRole('heading', { name: 'Job Description Evidence Ledger' }).waitFor();
+  const scoreTab = page.getByRole('tab', { name: /Fit Score/ });
+  const baselineScoreLabel = await scoreTab.textContent();
+  const dockerRow = page.locator('#step-3-results')
+    .getByText('Docker', { exact: true })
+    .first()
+    .locator('xpath=../../..');
+  await dockerRow.getByRole('button', { name: 'Reject' }).click();
+  await page.getByRole('status').getByText(/Requirement decisions changed/i).waitFor();
+  for (const [name, label] of [
+    ['TXT export', 'Export Verified Dossier as plain text file'],
+    ['DOCX export', 'Export Verified Dossier as Word DOCX file'],
+    ['Tracker save', 'Save to Application Tracker'],
+  ]) {
+    const action = page.getByRole('button', { name: label });
+    if (!(await action.isDisabled())) {
+      throw new Error(`${name} must be disabled while candidate requirement decisions are pending recalculation.`);
+    }
+  }
+  const recalculateDemoButton = page.getByRole('button', { name: 'Recalculate sample score' });
+  await recalculateDemoButton.waitFor();
+  await recalculateDemoButton.click();
+  await page.getByRole('status').getByText(/Requirement decisions changed/i).waitFor({ state: 'detached' });
+  const recalculatedScoreLabel = await scoreTab.textContent();
+  if (recalculatedScoreLabel === baselineScoreLabel) {
+    throw new Error('Offline candidate review must update the displayed deterministic fit score.');
+  }
+  if (demoAnalysisRequests !== 0) {
+    throw new Error('Offline Judge Demo recalculation must not call the Gemini analysis endpoint.');
+  }
+
+  await page.locator('#cv-textarea').fill('Updated candidate source text. This invalidates the previous evidence report.');
+  await page.locator('#step-3-results').waitFor({ state: 'detached' });
+
+  // Use explicit synthetic inputs so this test exercises the run/cancel UI,
+  // independent of whichever sample data happens to be preloaded.
+  await page.locator('#cv-textarea').fill(
+    'TEST CANDIDATE\nEDUCATION\nBSc Computer Science, expected graduation 2027.\nPROJECTS\nCampus Application Portal\nBuilt a React application with reusable components and a Node.js REST API.\nImplemented API routes, input validation, and error handling for student workflows.\nWrote automated tests for core application flows and documented setup instructions.\nUsed Git for version control and collaborated through reviewed changes.'
+  );
+  await page.locator('#jd-textarea').fill(
+    'Software Engineering Intern role. The candidate will build and maintain web application features, implement REST APIs, write automated tests, review code, debug issues, and document technical changes. Required skills include React, Node.js, JavaScript, REST APIs, Git, and automated testing.'
+  );
+  await page.getByText('Ready (PDF or Paste)').waitFor();
+  await page.getByText(/Ready · .* Tone/).waitFor();
+  if ((await page.locator('#cv-textarea').inputValue()).trim().length < 80 ||
+      (await page.locator('#jd-textarea').inputValue()).trim().length < 60) {
+    throw new Error('Synthetic CV/JD inputs must satisfy client-side minimum lengths before the request-race test.');
+  }
+
+  let requestCount = 0;
+  await page.route('**/api/analyze/stream', async (route) => {
+    requestCount += 1;
+    if (requestCount === 1 || requestCount === 3 || requestCount === 4) {
+      await new Promise((resolve) => setTimeout(resolve, requestCount === 1 ? 8000 : 1500));
+      try {
+        await route.fulfill({ status: 200, contentType: 'application/x-ndjson', body: '' });
+      } catch {
+        // Expected when the browser aborts a request during cancellation or input replacement.
+      }
+      return;
+    }
+    await route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'Preview retry check: request reached the server.' }),
+    });
+  });
+
+  const runButton = page.getByRole('button', { name: /Analyze my fit/i });
+  const firstRequest = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/api/analyze/stream'),
+    { timeout: 10000 }
+  );
+  await runButton.click();
+  await firstRequest;
+  const cancelButton = page.getByRole('button', { name: /Cancel current analysis/i });
+  await cancelButton.waitFor();
+  await cancelButton.click();
+  await page.getByText('Analysis cancelled. You can safely retry.').waitFor();
+  await runButton.waitFor();
+  await runButton.click();
+  await page.getByText('Preview retry check: request reached the server.').waitFor();
+  if (requestCount !== 2) {
+    throw new Error(`Expected 2 analysis attempts after cancellation and retry; received ${requestCount}.`);
+  }
+
+  // Editing either source while a request is in flight must abort that request,
+  // clear running state, and prevent the old stream from restoring a stale report.
+  const editRequest = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/api/analyze/stream'),
+    { timeout: 10000 }
+  );
+  await runButton.click();
+  await editRequest;
+  await page.locator('#cv-textarea').fill('REPLACEMENT TEST CANDIDATE\nBSc Computer Science\nBuilt a React application and a Node.js API with REST endpoints.\nWrote automated tests and improved reliability through debugging.\nThis updated CV content is intentionally long enough to pass client-side validation.');
+  await runButton.waitFor({ state: 'visible' });
+  if (!(await runButton.isEnabled())) {
+    throw new Error('CV edits must abort the active analysis and re-enable the run action.');
+  }
+  if (await page.locator('#step-3-results').count()) {
+    throw new Error('An older analysis report must not remain visible after a CV edit.');
+  }
+  await page.waitForTimeout(1700);
+  if (await page.locator('#step-3-results').count()) {
+    throw new Error('A superseded analysis stream must not repopulate the report after a CV edit.');
+  }
+  if (requestCount !== 3) {
+    throw new Error(`Expected a third request for the CV-edit race test; received ${requestCount}.`);
+  }
+
+  // A manual CV edit must win over an in-flight browser-local PDF extraction.
+  await page.evaluate(() => {
+    const originalArrayBuffer = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      if (this.name === 'race-cv.pdf') {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      return originalArrayBuffer.call(this);
+    };
+  });
+  const pdfInput = page.getByLabel('Upload CV as PDF (parsed locally in your browser)');
+  await pdfInput.setInputFiles({
+    name: 'race-cv.pdf',
+    mimeType: 'application/pdf',
+    buffer: buildRaceTestPdf(),
+  });
+  await page.getByRole('button', { name: 'Reading PDF...' }).waitFor();
+  const manualCv = 'MANUAL EDIT WINS\nBSc Computer Science\nReact and Node.js developer with automated testing experience and multiple completed projects.';
+  await page.locator('#cv-textarea').fill(manualCv);
+  await page.waitForTimeout(1900);
+  if ((await page.locator('#cv-textarea').inputValue()) !== manualCv) {
+    throw new Error('A stale PDF extraction must not overwrite a newer manual CV edit.');
+  }
+  if (await page.getByRole('alert').count()) {
+    throw new Error('A superseded PDF extraction must not surface a stale parsing error.');
+  }
+  await page.getByRole('button', { name: 'Upload CV PDF' }).waitFor();
+
+  // Restore full-length synthetic inputs after the PDF race check so the
+  // following request-race test is not blocked by client-side minimum lengths.
+  await page.locator('#cv-textarea').fill(
+    'TEST CANDIDATE\nBSc Computer Science\nBuilt a React application and a Node.js API with REST endpoints.\nWrote automated tests, debugged production issues, collaborated with engineers, and documented implementation decisions.\nCompleted multiple academic software projects using Git and iterative development practices.'
+  );
+  await page.locator('#jd-textarea').fill(
+    'Software Engineering Intern role. Required skills include React, Node.js, REST APIs, automated testing, debugging, collaboration, and clear technical communication. The candidate will build and test web application features, review code, investigate defects, and work with the engineering team.'
+  );
+
+  // The same stale-stream protection must apply to JD edits, not only CV edits.
+  const jdEditRequest = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/api/analyze/stream'),
+    { timeout: 10000 }
+  );
+  await runButton.click();
+  await jdEditRequest;
+  await page.locator('#jd-textarea').fill('Software Engineering Intern role. Required skills include React, Node.js, REST APIs, automated testing, debugging, collaboration, and clear technical communication. The candidate will build and test web application features with the engineering team.');
+  if (!(await runButton.isEnabled())) {
+    throw new Error('JD edits must abort the active analysis and re-enable the run action.');
+  }
+  if (await page.locator('#step-3-results').count()) {
+    throw new Error('An old report must not remain visible after a JD edit.');
+  }
+  await page.waitForTimeout(1700);
+  if (await page.locator('#step-3-results').count()) {
+    throw new Error('A superseded stream must not repopulate the report after a JD edit.');
+  }
+  if (requestCount !== 4) {
+    throw new Error(`Expected a fourth request for the JD-edit race test; received ${requestCount}.`);
+  }
+
+  console.log('Browser smoke passed: responsive layout, navigation, requirement-review recalculation/export gating, cancellation/retry, stale-stream invalidation after CV and JD edits, and stale PDF-extraction invalidation after a manual CV edit.');
+} finally {
+  await browser.close();
+}

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   AgentTimelineEvent,
   ApplicationStatus,
@@ -12,6 +12,7 @@ import {
   TrackedApplication,
 } from './types/internpilot';
 import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT } from './data/sampleData';
+import { consumeAnalysisStream } from './utils/analysisStream';
 import {
   addTrackedApplication,
   deleteTrackedApplication,
@@ -20,10 +21,12 @@ import {
   updateTrackedApplicationStatus,
 } from './utils/trackerStorage';
 import { HomeView } from './components/HomeView';
-import { AnalyzeView } from './components/AnalyzeView';
-import { TrackerView } from './components/TrackerView';
-import { AboutView } from './components/AboutView';
-import { buildDeterministicJudgeDemoReport } from './utils/judgeDemoProof';
+
+// Defer heavier screens until the user opens them to keep the mobile-first landing bundle small.
+const AnalyzeView = lazy(() => import('./components/AnalyzeView').then((module) => ({ default: module.AnalyzeView })));
+const TrackerView = lazy(() => import('./components/TrackerView').then((module) => ({ default: module.TrackerView })));
+const AboutView = lazy(() => import('./components/AboutView').then((module) => ({ default: module.AboutView })));
+import { buildDeterministicJudgeDemoReport, recalculateDeterministicJudgeDemoReport } from './utils/judgeDemoProof';
 
 type ScreenId = 'home' | 'analyze' | 'tracker' | 'about';
 
@@ -59,16 +62,18 @@ export default function App() {
     return false;
   });
 
-  // Analyze state
-  const [cvText, setCvText] = useState<string>(SAMPLE_CV_TEXT);
-  const [jobDescriptionText, setJobDescriptionText] = useState<string>(SAMPLE_JOB_DESCRIPTION_TEXT);
-  const [isSampleLoaded, setIsSampleLoaded] = useState<boolean>(true);
+  // Start with empty inputs so a normal analysis never silently submits demo data.
+  // The sample is available only when the user explicitly chooses the sample/demo action.
+  const [cvText, setCvText] = useState<string>('');
+  const [jobDescriptionText, setJobDescriptionText] = useState<string>('');
+  const [isSampleLoaded, setIsSampleLoaded] = useState<boolean>(false);
   const [communicationTone, setCommunicationTone] = useState<CommunicationTone>('Professional');
   const [timeline, setTimeline] = useState<AgentTimelineEvent[]>(DEFAULT_TIMELINE);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [isServerWaking, setIsServerWaking] = useState<boolean>(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [report, setReport] = useState<FullAnalysisReport | null>(null);
+  const activeAnalysisController = useRef<AbortController | null>(null);
   const [savedSuccessMessage, setSavedSuccessMessage] = useState<string | null>(null);
 
   // Tracker state
@@ -95,8 +100,48 @@ export default function App() {
     setCorruptedStorageError(loaded.corrupted ? loaded.errorMessage || 'Corrupted storage detected.' : null);
   }, []);
 
+  useEffect(() => () => {
+    // Do not leave a network request running if the application root unmounts.
+    activeAnalysisController.current?.abort();
+    activeAnalysisController.current = null;
+  }, []);
+
+  const invalidateCurrentReport = () => {
+    // A report is only valid for the exact inputs and requirement decisions that produced it.
+    setReport(null);
+    setTimeline(DEFAULT_TIMELINE);
+    setAnalysisError(null);
+    setSavedSuccessMessage(null);
+  };
+
+  const handleCvTextChange = (nextText: string) => {
+    // Any input mutation makes an in-flight analysis stale; stop it before clearing its report.
+    activeAnalysisController.current?.abort();
+    activeAnalysisController.current = null;
+    setIsRunning(false);
+    setIsServerWaking(false);
+    setCvText(nextText);
+    invalidateCurrentReport();
+  };
+
+  const handleJobDescriptionTextChange = (nextText: string) => {
+    // CV/JD edits must never allow an older stream to repopulate a cleared report.
+    activeAnalysisController.current?.abort();
+    activeAnalysisController.current = null;
+    setIsRunning(false);
+    setIsServerWaking(false);
+    setJobDescriptionText(nextText);
+    invalidateCurrentReport();
+  };
+
   const handleNavigateAnalyze = (loadSample?: boolean) => {
     if (loadSample) {
+      // Replacing both inputs invalidates any report tied to the previous CV/JD.
+      activeAnalysisController.current?.abort();
+      activeAnalysisController.current = null;
+      setIsRunning(false);
+      setIsServerWaking(false);
+      invalidateCurrentReport();
       setCvText(SAMPLE_CV_TEXT);
       setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
       setIsSampleLoaded(true);
@@ -106,13 +151,27 @@ export default function App() {
 
   const handleToneChange = (nextTone: CommunicationTone) => {
     setCommunicationTone(nextTone);
-    if (report && isSampleLoaded && report.cvExtraction.candidateName === 'Aarav Sharma') {
+    if (report?.isDeterministicDemo) {
       const updatedDemo = buildDeterministicJudgeDemoReport(nextTone);
       setReport(updatedDemo);
+    } else {
+      invalidateCurrentReport();
     }
   };
 
-  const handleRunAnalysis = async () => {
+  const handleCancelAnalysis = () => {
+    const controller = activeAnalysisController.current;
+    if (!controller) return;
+    setAnalysisError('Analysis cancelled. You can safely retry.');
+    controller.abort();
+  };
+
+  const handleRunAnalysis = async (requirementDecisions: Record<string, 'PENDING' | 'ACCEPTED' | 'REJECTED'> = {}) => {
+    activeAnalysisController.current?.abort();
+    const controller = new AbortController();
+    activeAnalysisController.current = controller;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+    setReport(null);
     setIsRunning(true);
     setIsServerWaking(false);
     setAnalysisError(null);
@@ -135,15 +194,18 @@ export default function App() {
     try {
       const response = await fetch('/api/analyze/stream', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           cvText,
           jobDescriptionText,
           tone: communicationTone,
+          requirementDecisions,
         }),
       });
 
       clearTimeout(wakingTimeout);
+      if (activeAnalysisController.current !== controller) return;
       setIsServerWaking(false);
 
       if (!response.ok) {
@@ -162,50 +224,33 @@ export default function App() {
         throw new Error('Streaming response body unavailable.');
       }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed) continue;
-          let eventData: {
-            type: 'timeline' | 'complete' | 'error';
-            timeline?: AgentTimelineEvent[];
-            report?: FullAnalysisReport;
-            error?: string;
-          };
-          try {
-            eventData = JSON.parse(trimmed);
-          } catch {
-            throw new Error('Received malformed JSON stream from analysis server.');
-          }
-
-          if (eventData.type === 'timeline' && Array.isArray(eventData.timeline)) {
-            setTimeline(eventData.timeline);
-          } else if (eventData.type === 'complete' && eventData.report) {
-            setReport(eventData.report);
-            setTimeline(eventData.report.timeline);
-          } else if (eventData.type === 'error') {
-            throw new Error(eventData.error || 'Analysis failed during agent execution.');
-          }
+      reader = response.body.getReader();
+      const finalReport = await consumeAnalysisStream(reader, (nextTimeline) => {
+        // A superseded stream must never overwrite the active run's timeline.
+        if (activeAnalysisController.current === controller) {
+          setTimeline(nextTimeline);
         }
-      }
+      });
+      if (activeAnalysisController.current !== controller) return;
+      setReport(finalReport);
+      setTimeline(finalReport.timeline);
     } catch (err) {
-      const message = (err as Error).message || 'Network or Gemini execution error occurred.';
-      setAnalysisError(message);
+      if (activeAnalysisController.current === controller && !controller.signal.aborted) {
+        const message = (err as Error).message || 'Network or Gemini execution error occurred.';
+        setAnalysisError(message);
+      }
+      try {
+        await reader?.cancel();
+      } catch {
+        // The stream may already be closed or errored.
+      }
     } finally {
       clearTimeout(wakingTimeout);
-      setIsServerWaking(false);
-      setIsRunning(false);
+      if (activeAnalysisController.current === controller) {
+        activeAnalysisController.current = null;
+        setIsServerWaking(false);
+        setIsRunning(false);
+      }
     }
   };
 
@@ -235,7 +280,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-8 px-4 sm:px-8 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 sm:flex-nowrap sm:gap-8 sm:px-8 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
         {/* Zone 1: Single text element wordmark */}
         <a
           href="#home"
@@ -249,7 +294,7 @@ export default function App() {
         </a>
 
         {/* Zone 2: 4 concise single-line text navigation links */}
-        <nav aria-label="Primary Navigation" className="flex items-center gap-4 sm:gap-7 text-sm font-medium">
+        <nav aria-label="Primary Navigation" className="order-3 flex w-full items-center justify-between gap-2 text-xs font-medium sm:order-none sm:w-auto sm:justify-start sm:gap-7 sm:text-sm">
           <a
             href="#home"
             onClick={(e) => {
@@ -322,6 +367,13 @@ export default function App() {
 
       {/* Main Content Container (1440px baseline centered) */}
       <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-8 pt-6">
+        <Suspense
+          fallback={
+            <div role="status" aria-live="polite" className="min-h-[45vh] flex items-center justify-center text-sm text-slate-500 dark:text-slate-400">
+              Loading workspace…
+            </div>
+          }
+        >
         {activeScreen === 'home' && (
           <HomeView
             onNavigateAnalyze={handleNavigateAnalyze}
@@ -336,9 +388,9 @@ export default function App() {
         {activeScreen === 'analyze' && (
           <AnalyzeView
             cvText={cvText}
-            setCvText={setCvText}
+            setCvText={handleCvTextChange}
             jobDescriptionText={jobDescriptionText}
-            setJobDescriptionText={setJobDescriptionText}
+            setJobDescriptionText={handleJobDescriptionTextChange}
             isSampleLoaded={isSampleLoaded}
             setIsSampleLoaded={setIsSampleLoaded}
             communicationTone={communicationTone}
@@ -349,7 +401,13 @@ export default function App() {
             error={analysisError}
             report={report}
             onRunAnalysis={handleRunAnalysis}
+            onCancelAnalysis={handleCancelAnalysis}
             onLoadJudgeDemoProof={() => {
+              // Prevent a live stream from racing with or overwriting the deterministic proof.
+              activeAnalysisController.current?.abort();
+              activeAnalysisController.current = null;
+              setIsRunning(false);
+              setIsServerWaking(false);
               setCvText(SAMPLE_CV_TEXT);
               setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
               setIsSampleLoaded(true);
@@ -357,6 +415,12 @@ export default function App() {
               const demoReport = buildDeterministicJudgeDemoReport(communicationTone);
               setReport(demoReport);
               setTimeline(demoReport.timeline);
+            }}
+            onRecalculateJudgeDemo={(decisions) => {
+              if (!report?.isDeterministicDemo) return;
+              const updatedDemo = recalculateDeterministicJudgeDemoReport(report, decisions);
+              setReport(updatedDemo);
+              setTimeline(updatedDemo.timeline);
             }}
             onSaveToTracker={(company, role, score) => handleSaveToTracker(company, role, score, 'Saved')}
             savedSuccessMessage={savedSuccessMessage}
@@ -380,6 +444,7 @@ export default function App() {
         {activeScreen === 'about' && (
           <AboutView onNavigateAnalyze={handleNavigateAnalyze} />
         )}
+        </Suspense>
       </main>
 
       {/* Quiet Footer with Privacy Guarantee & Theme Switcher */}

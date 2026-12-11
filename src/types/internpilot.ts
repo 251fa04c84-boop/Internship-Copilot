@@ -1,3 +1,5 @@
+import type { JobRequirementLedger } from '../utils/jobRequirementLedger.ts';
+
 export type SkillEvidenceTier =
   | 'EMPLOYMENT_EVIDENCE'
   | 'PROJECT_EVIDENCE'
@@ -258,6 +260,8 @@ export type CommunicationTone = 'Professional' | 'Technical' | 'Friendly';
 export interface FullAnalysisReport {
   cvExtraction: CVExtractionResult;
   jobAnalysis: JobAnalysisResult;
+  /** Server-reconciled JD requirement ledger, including candidate review decisions used for scoring. */
+  jobRequirementLedger?: JobRequirementLedger;
   fitScore: FitScoreResult;
   initialBullets: TailoredBulletDraft[];
   initialCommunication: CommunicationDraft;
@@ -268,6 +272,8 @@ export interface FullAnalysisReport {
   timeline: AgentTimelineEvent[];
   generatedAt: string;
   communicationTone?: CommunicationTone;
+  /** True only for the local synthetic Judge Demo fixture; enables offline score-only recalculation. */
+  isDeterministicDemo?: boolean;
 }
 
 export type ApplicationStatus = 'Saved' | 'Applied' | 'Interview' | 'Rejected' | 'Offer';
