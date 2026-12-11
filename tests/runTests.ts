@@ -5861,7 +5861,7 @@ async function runAllTests() {
     await assert.rejects(
       consumeAnalysisStream(makeReader([JSON.stringify({
         type: 'complete',
-        report: { ...report, timeline: [...report.timeline.slice(1), report.timeline[0]] },
+        report: { ...report, timeline: [...report.timeline.slice(1), report.timeline[1]] },
       })]), () => {}),
       /unsupported analysis stream event/,
       'A completed report containing duplicate pipeline stages must be rejected',
