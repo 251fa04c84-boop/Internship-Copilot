@@ -345,6 +345,9 @@ try {
   await page.getByLabel('Notes for Example Labs').fill('This update must not be persisted.');
   await page.getByRole('button', { name: 'Save details' }).click();
   await page.getByRole('alert').filter({ hasText: /could not be saved.*storage may be full or blocked/i }).waitFor();
+  if (await page.getByLabel('Notes for Example Labs').inputValue() !== 'This update must not be persisted.') {
+    throw new Error('A failed tracker detail save must preserve the user\'s unsaved editor draft.');
+  }
   await page.getByText('Follow up after the technical screen.').waitFor();
   if (await page.getByText('This update must not be persisted.').count()) {
     throw new Error('A failed tracker write must not appear as a saved application update.');
@@ -353,6 +356,9 @@ try {
     Storage.prototype.setItem = Storage.prototype.__internpilotOriginalSetItem;
     delete Storage.prototype.__internpilotOriginalSetItem;
   });
+  await page.getByRole('button', { name: 'Save details' }).click();
+  await page.getByText('This update must not be persisted.').waitFor();
+  await page.getByRole('button', { name: 'Edit details for Example Labs' }).click();
 
   await page.getByRole('button', { name: 'Edit details for Example Labs' }).click();
   await page.getByLabel('Deadline for Example Labs').fill('2026-12-23');
@@ -378,7 +384,7 @@ try {
     throw new Error('The edited tracker deadline must remain available after a full page reload.');
   }
 
-  console.log('Browser smoke passed: responsive layout, navigation, requirement-review recalculation/export gating, cancellation/retry, stale-stream invalidation after CV and JD edits, stale PDF-extraction invalidation after a manual CV edit, malformed-PDF recovery, and tracker persistence after reload.');
+  console.log('Browser smoke passed: responsive layout, navigation, requirement-review recalculation/export gating, cancellation/retry, stale-stream invalidation after CV and JD edits, stale PDF-extraction invalidation after a manual CV edit, malformed-PDF recovery, unsaved tracker-draft preservation after quota failures, and tracker persistence after reload.');
 } finally {
   await browser.close();
 }
