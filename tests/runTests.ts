@@ -5842,6 +5842,30 @@ async function runAllTests() {
       /unsupported analysis stream event/,
       'A completed report with an invalid timeline status must be rejected',
     );
+    await assert.rejects(
+      consumeAnalysisStream(makeReader([JSON.stringify({
+        type: 'complete',
+        report: { ...report, timeline: [] },
+      })]), () => {}),
+      /unsupported analysis stream event/,
+      'A completed report with a missing pipeline timeline must be rejected',
+    );
+    await assert.rejects(
+      consumeAnalysisStream(makeReader([JSON.stringify({
+        type: 'complete',
+        report: { ...report, timeline: report.timeline.slice(1) },
+      })]), () => {}),
+      /unsupported analysis stream event/,
+      'A completed report missing one pipeline stage must be rejected',
+    );
+    await assert.rejects(
+      consumeAnalysisStream(makeReader([JSON.stringify({
+        type: 'complete',
+        report: { ...report, timeline: [...report.timeline.slice(1), report.timeline[0]] },
+      })]), () => {}),
+      /unsupported analysis stream event/,
+      'A completed report containing duplicate pipeline stages must be rejected',
+    );
   });
 
   await test('Gemini SDK transport uses the injected fetch and validates structured responses without network access', async () => {
