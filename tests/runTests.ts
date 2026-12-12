@@ -1690,7 +1690,7 @@ async function runAllTests() {
   // ============================================================================
   // GROUP 7: API SECURITY, RATE LIMITING, PAYLOAD LIMITS & ERROR HANDLING (SECTION 8 & 11)
   // ============================================================================
-  await test('7.1 API rejects malformed JSON (400), oversized payloads >150KB (413), and missing API keys (503) without leaking secrets', async () => {
+  await test('7.1 API rejects malformed JSON (400), oversized payloads >512KB (413), and missing API keys (503) without leaking secrets', async () => {
     const savedKey = process.env.GEMINI_API_KEY;
     process.env.GEMINI_API_KEY = 'MY_GEMINI_API_KEY';
 
@@ -1710,12 +1710,12 @@ async function runAllTests() {
       assert.equal(malformedRes.status, 400);
       assert.ok(malformedRes.body.includes('MALFORMED_JSON_BODY'));
 
-      // 2. Oversized body (>150KB) -> 413
+      // 2. Oversized body (>512KB) -> 413
       const oversizedRes = await sendHttpRequest(server, {
         method: 'POST',
         path: '/api/analyze',
         headers: { 'Content-Type': 'application/json', Origin: 'http://127.0.0.1:3000' },
-        rawBody: JSON.stringify({ cvText: 'X'.repeat(170000), jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+        rawBody: JSON.stringify({ cvText: 'X'.repeat(600000), jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
       });
       assert.equal(oversizedRes.status, 413);
       assert.ok(oversizedRes.body.includes('PAYLOAD_TOO_LARGE'));
@@ -1731,6 +1731,33 @@ async function runAllTests() {
       assert.ok(missingKeyRes.body.includes('GEMINI_API_KEY is not configured'));
     } finally {
       process.env.GEMINI_API_KEY = savedKey;
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  await test('7.1a Maximum-length Unicode CV and JD inputs fit within the bounded JSON body limit', async () => {
+    const app = createApp({
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      // Each field is within the 35,000 UTF-16-code-unit validation limit,
+      // but together their UTF-8 representation exceeds the former 150KB cap.
+      const cvText = '漢'.repeat(35_000);
+      const jobDescriptionText = '要件'.repeat(17_500);
+      assert.equal(cvText.length, 35_000);
+      assert.equal(jobDescriptionText.length, 35_000);
+      const res = await sendHttpRequest(server, {
+        method: 'POST',
+        path: '/api/analyze',
+        headers: { 'Content-Type': 'application/json', Origin: 'http://127.0.0.1:3000' },
+        rawBody: JSON.stringify({ cvText, jobDescriptionText }),
+      });
+      assert.equal(res.status, 200, `Maximum-length Unicode inputs should pass request parsing and field validation: ${res.body.slice(0, 300)}`);
+    } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
@@ -3950,7 +3977,7 @@ async function runAllTests() {
     }
   });
 
-  await test('10.19 [Phase 2 #19] Oversized request (>150KB) is rejected with 413 PAYLOAD_TOO_LARGE', async () => {
+  await test('10.19 [Phase 2 #19] Oversized request (>512KB) is rejected with 413 PAYLOAD_TOO_LARGE', async () => {
     const app = createApp({ customGeneratorFactory: () => createDeterministicMockGenerator() });
     const server = await new Promise<http.Server>((resolve) => {
       const s = app.listen(0, '127.0.0.1', () => resolve(s));
@@ -3963,7 +3990,7 @@ async function runAllTests() {
           'Content-Type': 'application/json',
           Origin: 'http://127.0.0.1:3000',
         },
-        rawBody: JSON.stringify({ cvText: 'A'.repeat(165000), jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
+        rawBody: JSON.stringify({ cvText: 'A'.repeat(600000), jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT }),
       });
       assert.equal(res.status, 413);
       assert.ok(res.body.includes('PAYLOAD_TOO_LARGE'));
