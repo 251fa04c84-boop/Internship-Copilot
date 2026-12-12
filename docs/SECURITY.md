@@ -37,7 +37,7 @@ All `/api/*` requests pass through `validateRequestOrigin()` and `parseStrictSer
 ## 4. Strict RFC 9110 `Content-Type`, Payload Bounds & Secret Redaction
 
 - **RFC 9110 `application/json` Enforcement:** `isValidJsonContentType()` requires the media type essence to be `application/json` with only valid `key=value` parameters (e.g., `charset=utf-8`), returning HTTP `415 UNSUPPORTED_MEDIA_TYPE` for `text/plain`, `application/jsonp`, or malformed parameters.
-- **Payload Size Guard (`150KB`):** `express.json({ limit: '150kb' })` blocks oversized payloads with HTTP `413 PAYLOAD_TOO_LARGE` before model invocation, and `validateAnalysisInputs()` enforces character bounds (`80–35,000` chars for CV, `60–35,000` chars for Job Description).
+- **Payload Size Guard (`512KB`):** `express.json({ limit: '512kb' })` bounds the complete JSON request body and blocks larger payloads with HTTP `413 PAYLOAD_TOO_LARGE` before model invocation. This byte limit leaves room for maximum-length CV and job-description fields containing multi-byte UTF-8 characters or JSON escaping; `validateAnalysisInputs()` separately enforces character bounds (`80–35,000` UTF-16 code units for CV, `60–35,000` for Job Description).
 - **Secret-Safe Error Mapping (`sanitizeErrorMessage`):**
   - Known actionable categories map to generic user-facing messages and stable codes (missing key, unavailable model, authentication, quota, timeout, and cancellation).
   - Unknown provider/server errors return a generic fallback rather than echoing arbitrary diagnostic text that might contain CV/JD fragments or unrecognized secrets.
