@@ -1735,7 +1735,7 @@ async function runAllTests() {
     }
   });
 
-  await test('7.1a Maximum-length Unicode CV and JD inputs fit within the bounded JSON body limit', async () => {
+  await test('7.1b Maximum-length Unicode CV and JD inputs fit within the bounded JSON body limit', async () => {
     const app = createApp({
       customGeneratorFactory: () => createDeterministicMockGenerator(),
     });
@@ -1744,10 +1744,12 @@ async function runAllTests() {
     });
 
     try {
-      // Each field is within the 35,000 UTF-16-code-unit validation limit,
-      // but together their UTF-8 representation exceeds the former 150KB cap.
-      const cvText = '漢'.repeat(35_000);
-      const jobDescriptionText = '要件'.repeat(17_500);
+      // Preserve the deterministic fixture's verbatim evidence lines, then pad
+      // each field with multibyte Unicode to the exact 35,000-code-unit limit.
+      // This exercises body parsing and the full pipeline without invalidating
+      // the mock generator's evidence validators.
+      const cvText = SAMPLE_CV_TEXT.padEnd(35_000, '漢');
+      const jobDescriptionText = SAMPLE_JOB_DESCRIPTION_TEXT.padEnd(35_000, '要');
       assert.equal(cvText.length, 35_000);
       assert.equal(jobDescriptionText.length, 35_000);
       const res = await sendHttpRequest(server, {
