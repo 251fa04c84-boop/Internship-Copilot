@@ -2283,6 +2283,7 @@ async function runAllTests() {
       const health = await sendHttpRequest(server, { method: 'GET', path: '/api/health' });
       assert.equal(health.status, 200);
       assert.equal(health.headers['x-content-type-options'], 'nosniff');
+      assert.equal(health.headers['x-frame-options'], 'DENY');
       assert.equal(health.headers['x-powered-by'], undefined);
       assert.equal(health.headers['referrer-policy'], 'strict-origin-when-cross-origin');
       assert.equal(health.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
