@@ -393,15 +393,16 @@ export function createApp(options: AppConfigOptions = {}) {
     next();
   });
 
-  // Strict JSON body limit (150kb max — well above 2 x 35,000 char inputs, blocks multi-MB DoS payloads)
-  app.use(express.json({ limit: '150kb' }));
+  // Bound raw JSON bytes while allowing the full 35,000-character CV and JD limits in UTF-8/escaped JSON.
+  // 512KB remains a hard ceiling for the complete request body, including requirement decisions.
+  app.use(express.json({ limit: '512kb' }));
 
   // Handle JSON parse errors and Payload Too Large (413) cleanly without leaking stack traces
   app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, next: NextFunction) => {
     if (err) {
       if (err.type === 'entity.too.large' || err.status === 413) {
         res.status(413).json({
-          error: 'Request payload is too large (maximum 150KB allowed). Please shorten your CV or job description.',
+          error: 'Request payload is too large (maximum 512KB allowed). Please shorten your CV or job description.',
           code: 'PAYLOAD_TOO_LARGE',
         });
         return;
