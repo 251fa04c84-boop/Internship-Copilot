@@ -35,7 +35,7 @@ try {
     if (request.method() === 'POST' && request.url().endsWith('/api/analyze/stream')) demoAnalysisRequests += 1;
   });
   await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: /Make your application stronger/i }).waitFor();
+  await page.getByRole('heading', { name: /Tailor your internship application to the role/i }).waitFor();
 
   for (const width of [320, 360, 375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
@@ -65,15 +65,21 @@ try {
       throw new Error(`Horizontal overflow at ${width}px: ${JSON.stringify(layout)}`);
     }
     const nav = page.getByRole('navigation', { name: 'Primary Navigation' });
+    if (width < 640) {
+      await page.getByRole('button', { name: 'Open navigation menu' }).click();
+    }
     await nav.getByRole('link', { name: 'Home' }).waitFor();
-    if (await nav.getByRole('link', { name: 'Analyze' }).count() !== 0) {
-      throw new Error('The Home hero should be the only primary path into analysis.');
+    if (await nav.getByRole('link', { name: 'Analyze' }).count() !== 1) {
+      throw new Error('The Analyze navigation link must remain available alongside the Home hero action.');
     }
     if (await page.getByRole('button', { name: /Switch to (light|dark) theme/i }).count() !== 1) {
       throw new Error('The global header must contain exactly one theme toggle.');
     }
     if (await page.getByRole('button', { name: 'New Analysis' }).count() !== 0) {
       throw new Error('The duplicate New Analysis header action must be removed.');
+    }
+    if (width < 640) {
+      await page.getByRole('button', { name: 'Close navigation menu' }).click();
     }
   }
 
@@ -83,7 +89,7 @@ try {
   await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Home' }).click();
 
   await page.setViewportSize({ width: 320, height: 900 });
-  await page.getByRole('button', { name: 'Start your analysis' }).click();
+  await page.getByRole('button', { name: 'Analyze my CV' }).click();
   await page.locator('#cv-textarea').waitFor();
   await page.locator('#jd-textarea').waitFor();
 
@@ -91,9 +97,17 @@ try {
   await page.getByRole('button', { name: 'Try with a sample CV' }).click();
   await page.locator('#step-3-results').waitFor();
   await page.getByText('Sample result:', { exact: false }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Sample result:' }).filter({ hasText: 'a pre-written example, not generated from your CV.' }).waitFor();
+
+  // Detailed verification, critic, and secondary panels stay collapsed until requested.
+  const auditDisclosure = page.locator('#step-3-results').locator('details').filter({ hasText: 'How this was checked' }).first();
+  if (await auditDisclosure.getAttribute('open') !== null) {
+    throw new Error('The detailed audit disclosure must be collapsed by default after a completed run.');
+  }
+  await auditDisclosure.locator('summary').filter({ hasText: /^How this was checked$/ }).first().click();
+  await page.getByText('Review job requirements and scoring decisions').click();
 
   // Candidate review changes must invalidate the displayed report's score and exports.
-  await page.getByText('Review job requirements and scoring decisions').click();
   await page.getByRole('heading', { name: 'Job Description Evidence Ledger' }).waitFor();
   const scoreTab = page.getByRole('tab', { name: /Fit Score/ });
   const baselineScoreLabel = await scoreTab.textContent();
@@ -144,8 +158,12 @@ try {
   await page.locator('#jd-textarea').fill(
     'Software Engineering Intern role. The candidate will build and maintain web application features, implement REST APIs, write automated tests, review code, debug issues, and document technical changes. Required skills include React, Node.js, JavaScript, REST APIs, Git, and automated testing.'
   );
-  await page.getByText('Ready (PDF or Paste)').waitFor();
-  await page.getByText(/Ready · .* Tone/).waitFor();
+  const analyzeReadyButton = page.getByRole('button', { name: 'Analyze my fit' });
+  await analyzeReadyButton.waitFor({ state: 'visible' });
+  await page.getByRole('group', { name: 'Communication Tone Selector' }).waitFor({ state: 'visible' });
+  if (await analyzeReadyButton.isDisabled()) {
+    throw new Error('Analyze action must be enabled after valid synthetic CV and job-description inputs are entered.');
+  }
   if ((await page.locator('#cv-textarea').inputValue()).trim().length < 80 ||
       (await page.locator('#jd-textarea').inputValue()).trim().length < 60) {
     throw new Error('Synthetic CV/JD inputs must satisfy client-side minimum lengths before the request-race test.');
@@ -240,6 +258,33 @@ try {
   }
   await page.getByRole('button', { name: 'Upload CV PDF' }).waitFor();
 
+  // A malformed PDF must produce a readable error without replacing the existing CV.
+  const malformedCv = await page.locator('#cv-textarea').inputValue();
+  await pdfInput.setInputFiles({
+    name: 'corrupted-cv.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('This is not a valid PDF document.'),
+  });
+  await page.getByRole('alert').filter({ hasText: /Could not read this PDF file|Could not parse this PDF/i }).waitFor();
+  if ((await page.locator('#cv-textarea').inputValue()) !== malformedCv) {
+    throw new Error('A malformed PDF must leave the existing CV text unchanged.');
+  }
+  if (!(await page.getByRole('alert').textContent()).includes('existing CV text was left unchanged')) {
+    throw new Error('Malformed PDF feedback must explain that existing CV text was preserved.');
+  }
+
+  // Recovery: a subsequent valid PDF upload must still parse and replace the CV.
+  await pdfInput.setInputFiles({
+    name: 'recovery-cv.pdf',
+    mimeType: 'application/pdf',
+    buffer: buildRaceTestPdf(),
+  });
+  await page.getByText(/PDF Loaded \(recovery-cv\.pdf\)/).waitFor();
+  await page.getByRole('alert').waitFor({ state: 'detached' });
+  if (!(await page.locator('#cv-textarea').inputValue()).includes('PDF RACE TEST CANDIDATE')) {
+    throw new Error('A valid PDF upload after a malformed file must recover and populate extracted CV text.');
+  }
+
   // Restore full-length synthetic inputs after the PDF race check so the
   // following request-race test is not blocked by client-side minimum lengths.
   await page.locator('#cv-textarea').fill(
@@ -272,6 +317,7 @@ try {
   }
 
   // Tracker metadata and CSV export stay local to the browser.
+  await page.getByRole('button', { name: 'Open navigation menu' }).click();
   await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Tracker' }).click();
   await page.getByRole('button', { name: 'Log Application' }).click();
   await page.getByPlaceholder('e.g. Veridian Cloud Systems').fill('Example Labs');
@@ -283,6 +329,63 @@ try {
   await page.getByRole('button', { name: 'Save Application' }).click();
   await page.getByText('Example Labs', { exact: true }).waitFor();
   await page.getByText('Deadline:', { exact: false }).waitFor();
+
+  // A browser quota failure must be visible and must not replace the last saved record.
+  await page.evaluate(() => {
+    Storage.prototype.__internpilotOriginalSetItem = Storage.prototype.setItem;
+    const originalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'internpilot_tracker_v2') {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      }
+      return originalSetItem.call(this, key, value);
+    };
+  });
+  await page.getByRole('button', { name: 'Edit details for Example Labs' }).click();
+  await page.getByLabel('Notes for Example Labs').fill('This update must not be persisted.');
+  await page.getByRole('button', { name: 'Save details' }).click();
+  await page.getByRole('alert').filter({ hasText: /could not be saved.*storage may be full or blocked/i }).waitFor();
+  if (await page.getByLabel('Notes for Example Labs').inputValue() !== 'This update must not be persisted.') {
+    throw new Error('A failed tracker detail save must preserve the user\'s unsaved editor draft.');
+  }
+  await page.getByText('Follow up after the technical screen.').waitFor();
+  // The draft text is intentionally present in the still-open editor; the
+  // unchanged saved note above proves the failed write did not replace storage.
+  await page.evaluate(() => {
+    Storage.prototype.setItem = Storage.prototype.__internpilotOriginalSetItem;
+    delete Storage.prototype.__internpilotOriginalSetItem;
+  });
+  await page.getByRole('button', { name: 'Save details' }).click();
+  await page.getByText('This update must not be persisted.').waitFor();
+
+  // A failed manual-entry write must also keep the form open with all entered fields.
+  await page.getByRole('button', { name: 'Log Application' }).click();
+  await page.getByPlaceholder('e.g. Veridian Cloud Systems').fill('Quota Test Labs');
+  await page.getByPlaceholder('e.g. Software Engineering Intern').fill('Frontend Intern');
+  await page.getByLabel('Application notes').fill('Preserve this unsaved manual entry.');
+  await page.evaluate(() => {
+    Storage.prototype.__internpilotOriginalSetItem = Storage.prototype.setItem;
+    const originalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'internpilot_tracker_v2') {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      }
+      return originalSetItem.call(this, key, value);
+    };
+  });
+  await page.getByRole('button', { name: 'Save Application' }).click();
+  await page.getByRole('alert').filter({ hasText: /could not be saved.*storage may be full or blocked/i }).waitFor();
+  if (await page.getByPlaceholder('e.g. Veridian Cloud Systems').inputValue() !== 'Quota Test Labs' ||
+      await page.getByLabel('Application notes').inputValue() !== 'Preserve this unsaved manual entry.') {
+    throw new Error('A failed manual tracker save must preserve the entered form fields.');
+  }
+  await page.evaluate(() => {
+    Storage.prototype.setItem = Storage.prototype.__internpilotOriginalSetItem;
+    delete Storage.prototype.__internpilotOriginalSetItem;
+  });
+  await page.getByRole('button', { name: 'Save Application' }).click();
+  await page.getByText('Quota Test Labs', { exact: true }).waitFor();
+
   await page.getByRole('button', { name: 'Edit details for Example Labs' }).click();
   await page.getByLabel('Deadline for Example Labs').fill('2026-12-23');
   await page.getByLabel('Notes for Example Labs').fill('Updated after the first recruiter follow-up.');
@@ -295,7 +398,19 @@ try {
     throw new Error('Tracker CSV export must use the expected filename.');
   }
 
-  console.log('Browser smoke passed: responsive layout, navigation, requirement-review recalculation/export gating, cancellation/retry, stale-stream invalidation after CV and JD edits, and stale PDF-extraction invalidation after a manual CV edit.');
+  // Tracker records must survive a full page reload, not merely React state updates.
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('heading', { name: /Tailor your internship application to the role/i }).waitFor();
+  await page.getByRole('button', { name: 'Open navigation menu' }).click();
+  await page.getByRole('navigation', { name: 'Primary Navigation' }).getByRole('link', { name: 'Tracker' }).click();
+  await page.getByText('Example Labs', { exact: true }).waitFor();
+  await page.getByText('Updated after the first recruiter follow-up.').waitFor();
+  await page.getByLabel('Deadline for Example Labs').waitFor({ state: 'detached' }).catch(() => {});
+  if (!(await page.getByText('Deadline:', { exact: false }).count())) {
+    throw new Error('The edited tracker deadline must remain available after a full page reload.');
+  }
+
+  console.log('Browser smoke passed: responsive layout, navigation, requirement-review recalculation/export gating, cancellation/retry, stale-stream invalidation after CV and JD edits, stale PDF-extraction invalidation after a manual CV edit, malformed-PDF recovery, unsaved tracker-draft preservation after quota failures, and tracker persistence after reload.');
 } finally {
   await browser.close();
 }

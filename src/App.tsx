@@ -4,7 +4,7 @@
  */
 
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Moon, Sun } from 'lucide-react';
+import { Menu, Moon, Sun, X } from 'lucide-react';
 import {
   AgentTimelineEvent,
   ApplicationStatus,
@@ -56,10 +56,15 @@ const DEFAULT_TIMELINE: AgentTimelineEvent[] = [
 
 export default function App() {
   const [activeScreen, setActiveScreen] = useState<ScreenId>('home');
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
-      const saved = window.localStorage.getItem('internpilot_theme');
-      if (saved === 'dark' || saved === 'light') return saved === 'dark';
+      try {
+        const saved = window.localStorage.getItem('internpilot_theme');
+        if (saved === 'dark' || saved === 'light') return saved === 'dark';
+      } catch {
+        // Use the default light theme when browser storage is blocked.
+      }
     }
     return false;
   });
@@ -81,6 +86,7 @@ export default function App() {
   // Tracker state
   const [trackedApplications, setTrackedApplications] = useState<TrackedApplication[]>([]);
   const [corruptedStorageError, setCorruptedStorageError] = useState<string | null>(null);
+  const [trackerActionError, setTrackerActionError] = useState<string | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -96,10 +102,21 @@ export default function App() {
     }
   }, [isDark]);
 
+  // Best-effort wake-up request for a sleeping service; never blocks initial rendering.
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 1800);
+    void fetch('/api/health', { method: 'GET', headers: { Accept: 'application/json' }, cache: 'no-store', signal: controller.signal })
+      .catch(() => undefined)
+      .finally(() => window.clearTimeout(timeoutId));
+    return () => { window.clearTimeout(timeoutId); controller.abort(); };
+  }, []);
+
   useEffect(() => {
     const loaded = loadTrackedApplications();
     setTrackedApplications(loaded.items);
     setCorruptedStorageError(loaded.corrupted ? loaded.errorMessage || 'Corrupted storage detected.' : null);
+    setTrackerActionError(!loaded.corrupted ? loaded.errorMessage || null : null);
   }, []);
 
   useEffect(() => () => {
@@ -137,6 +154,7 @@ export default function App() {
   };
 
   const handleNavigateAnalyze = (loadSample?: boolean) => {
+    setIsMenuOpen(false);
     if (loadSample) {
       // Replacing both inputs invalidates any report tied to the previous CV/JD.
       activeAnalysisController.current?.abort();
@@ -257,40 +275,67 @@ export default function App() {
   };
 
   const handleSaveToTracker = (company: string, role: string, score: number, status: ApplicationStatus = 'Saved', details?: Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>) => {
-    const updated = addTrackedApplication({ company, role, score, status, ...details });
-    setTrackedApplications(updated);
-    setCorruptedStorageError(null);
-    setSavedSuccessMessage(`Saved "${role}" at ${company} to Tracker`);
+    try {
+      const updated = addTrackedApplication({ company, role, score, status, ...details });
+      setTrackedApplications(updated);
+      setCorruptedStorageError(null);
+      setTrackerActionError(null);
+      setSavedSuccessMessage(`Saved "${role}" at ${company} to Tracker`);
+      return true;
+    } catch (error) {
+      setSavedSuccessMessage(null);
+      setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
+      return false;
+    }
   };
 
   const handleUpdateTrackerStatus = (id: string, status: ApplicationStatus) => {
-    const updated = updateTrackedApplicationStatus(id, status);
-    setTrackedApplications(updated);
+    try {
+      setTrackedApplications(updateTrackedApplicationStatus(id, status));
+      setTrackerActionError(null);
+    } catch (error) {
+      setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
+    }
   };
 
   const handleUpdateTrackerDetails = (
     id: string,
     details: Partial<Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>>
   ) => {
-    const updated = updateTrackedApplicationDetails(id, details);
-    setTrackedApplications(updated);
+    try {
+      setTrackedApplications(updateTrackedApplicationDetails(id, details));
+      setTrackerActionError(null);
+      return true;
+    } catch (error) {
+      setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
+      return false;
+    }
   };
 
   const handleDeleteTrackerApp = (id: string) => {
-    const updated = deleteTrackedApplication(id);
-    setTrackedApplications(updated);
+    try {
+      setTrackedApplications(deleteTrackedApplication(id));
+      setTrackerActionError(null);
+    } catch (error) {
+      setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
+    }
   };
 
   const handleResetCorruptedTracker = () => {
-    resetCorruptedTrackerStorage();
-    setTrackedApplications([]);
-    setCorruptedStorageError(null);
+    try {
+      resetCorruptedTrackerStorage();
+      setTrackedApplications([]);
+      setCorruptedStorageError(null);
+      setTrackerActionError(null);
+    } catch {
+      setTrackerActionError('Tracker storage could not be reset because browser storage is blocked or unavailable.');
+    }
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 sm:flex-nowrap sm:gap-8 sm:px-8 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
+      <header className="sticky top-0 z-30 relative flex items-center justify-between gap-3 px-4 py-3 sm:gap-8 sm:px-8 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
         {/* Zone 1: Single text element wordmark */}
         <a
           href="#home"
@@ -303,8 +348,11 @@ export default function App() {
           InternPilot AI
         </a>
 
-        {/* Navigation stays compact; the Home hero owns the primary Analyze action. */}
-        <nav aria-label="Primary Navigation" className="order-3 flex w-full items-center justify-between gap-2 text-xs font-medium sm:order-none sm:w-auto sm:justify-start sm:gap-7 sm:text-sm">
+        <button type="button" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300 sm:hidden" aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={isMenuOpen} aria-controls="primary-navigation" onClick={() => setIsMenuOpen((open) => !open)}>
+          {isMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+        </button>
+        {/* Compact mobile menu; full navigation remains inline on wider screens. */}
+        <nav id="primary-navigation" aria-label="Primary Navigation" onClick={() => setIsMenuOpen(false)} className={`${isMenuOpen ? 'flex' : 'hidden'} absolute left-0 right-0 top-full z-40 flex-col items-stretch gap-1 border-b border-slate-200 bg-white px-4 py-3 text-sm font-medium shadow-lg dark:border-slate-800 dark:bg-slate-900 sm:static sm:flex sm:w-auto sm:flex-row sm:items-center sm:gap-7 sm:border-0 sm:bg-transparent sm:p-0 sm:text-sm sm:shadow-none`}>
           <a
             href="#home"
             onClick={(e) => {
@@ -319,7 +367,6 @@ export default function App() {
           >
             Home
           </a>
-          {activeScreen !== 'home' && (
           <a
             href="#analyze"
             onClick={(e) => {
@@ -334,7 +381,6 @@ export default function App() {
           >
             Analyze
           </a>
-          )}
           <a
             href="#tracker"
             onClick={(e) => {
@@ -436,6 +482,7 @@ export default function App() {
           <TrackerView
             applications={trackedApplications}
             corruptedStorageError={corruptedStorageError}
+            trackerActionError={trackerActionError}
             onAddApplication={(company, role, score, status, details) =>
               handleSaveToTracker(company, role, score, status, details)
             }
@@ -457,7 +504,7 @@ export default function App() {
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-6 px-4 sm:px-8 mt-auto">
         <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <div>
-            InternPilot AI · Your CV and job description are sent to the InternPilot server for processing with Google Gemini.
+            Your CV and job-description text are sent to our server and to Gemini to run the analysis. The tracker stores company, role, score, status, deadline and follow-up dates, job links, notes, and created/updated timestamps in your browser. CV and job-description text are not stored in the tracker.
           </div>
           <div className="flex items-center gap-4">
             <button

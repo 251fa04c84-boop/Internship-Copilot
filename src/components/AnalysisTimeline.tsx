@@ -7,16 +7,16 @@ interface AnalysisTimelineProps {
   isRunning: boolean;
 }
 
+/** Timeline content only. The containing panel owns the disclosure element. */
 export const AnalysisTimeline: React.FC<AnalysisTimelineProps> = ({ timeline, isRunning }) => {
   const completedSteps = timeline.filter((step) => step.status === 'completed').length;
 
   return (
-    <details open={isRunning} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
-      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 text-sm font-semibold text-slate-900 dark:border-slate-800 dark:text-slate-100">
-        <span>How this was checked</span>
-        <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{completedSteps} / {timeline.length} stages completed</span>
-      </summary>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-4">
+    <div className="space-y-4">
+      <div className="text-xs text-slate-500 dark:text-slate-400">
+        {completedSteps} / {timeline.length} stages completed{isRunning ? ' · Analysis in progress' : ''}
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {timeline.map((step, idx) => {
           const isCompleted = step.status === 'completed';
           const isStepRunning = step.status === 'running';
@@ -68,6 +68,6 @@ export const AnalysisTimeline: React.FC<AnalysisTimelineProps> = ({ timeline, is
           );
         })}
       </div>
-    </details>
+    </div>
   );
 };

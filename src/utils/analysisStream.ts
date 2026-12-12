@@ -5,6 +5,77 @@ type AnalysisStreamEvent =
   | { type: 'complete'; report: FullAnalysisReport }
   | { type: 'error'; error?: string };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+const AGENT_IDS = new Set([
+  'cv_extractor',
+  'job_analyst',
+  'fit_scorer',
+  'resume_writer',
+  'communication_writer',
+  'improvement_advisor',
+  'independent_verifier_initial',
+  'critic',
+  'independent_verifier_final',
+]);
+
+const AGENT_STATUSES = new Set(['pending', 'running', 'completed', 'failed']);
+
+function isAgentTimelineEvent(value: unknown): value is AgentTimelineEvent {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.agentId === 'string' &&
+    AGENT_IDS.has(value.agentId) &&
+    typeof value.agentCode === 'string' &&
+    value.agentCode.trim().length > 0 &&
+    typeof value.agentName === 'string' &&
+    value.agentName.trim().length > 0 &&
+    typeof value.status === 'string' &&
+    AGENT_STATUSES.has(value.status) &&
+    (value.summary === undefined || typeof value.summary === 'string') &&
+    (value.durationMs === undefined ||
+      (typeof value.durationMs === 'number' && Number.isFinite(value.durationMs) && value.durationMs >= 0))
+  );
+}
+
+/**
+ * Validate the report envelope at the untrusted streaming boundary. The server
+ * performs the authoritative agent-level validation; this prevents malformed
+ * or truncated payloads from reaching React as a falsely trusted report.
+ */
+function isFullAnalysisReport(value: unknown): value is FullAnalysisReport {
+  if (!isRecord(value)) return false;
+  const requiredObjects = [
+    'cvExtraction',
+    'jobAnalysis',
+    'fitScore',
+    'initialCommunication',
+    'initialVerification',
+    'criticEvaluation',
+    'finalVerification',
+  ];
+  if (!requiredObjects.every((key) => isRecord(value[key]))) return false;
+
+  const requiredArrays = ['initialBullets', 'improvements', 'timeline'];
+  if (!requiredArrays.every((key) => Array.isArray(value[key]))) return false;
+  if (!(value.initialBullets as unknown[]).every(isRecord)) return false;
+  if (!(value.improvements as unknown[]).every(isRecord)) return false;
+  const timeline = value.timeline as unknown[];
+  if (timeline.length !== AGENT_IDS.size || !timeline.every(isAgentTimelineEvent)) return false;
+  const timelineAgentIds = new Set(
+    timeline.map((entry) => (entry as AgentTimelineEvent).agentId)
+  );
+  if (timelineAgentIds.size !== AGENT_IDS.size) return false;
+  if (typeof value.generatedAt !== 'string' || !value.generatedAt.trim()) return false;
+
+  if (value.jobRequirementLedger !== undefined && !isRecord(value.jobRequirementLedger)) return false;
+  if (value.communicationTone !== undefined && typeof value.communicationTone !== 'string') return false;
+  if (value.isDeterministicDemo !== undefined && typeof value.isDeterministicDemo !== 'boolean') return false;
+  return true;
+}
+
 function parseAnalysisStreamEvent(line: string): AnalysisStreamEvent {
   let value: unknown;
   try {
@@ -16,11 +87,11 @@ function parseAnalysisStreamEvent(line: string): AnalysisStreamEvent {
     throw new Error('Received an unsupported analysis stream event. Please retry.');
   }
   const event = value as Record<string, unknown>;
-  if (event.type === 'timeline' && Array.isArray(event.timeline)) {
-    return { type: 'timeline', timeline: event.timeline as AgentTimelineEvent[] };
+  if (event.type === 'timeline' && Array.isArray(event.timeline) && event.timeline.every(isAgentTimelineEvent)) {
+    return { type: 'timeline', timeline: event.timeline };
   }
-  if (event.type === 'complete' && event.report && typeof event.report === 'object') {
-    return { type: 'complete', report: event.report as FullAnalysisReport };
+  if (event.type === 'complete' && isFullAnalysisReport(event.report)) {
+    return { type: 'complete', report: event.report };
   }
   if (event.type === 'error') {
     return { type: 'error', error: typeof event.error === 'string' ? event.error : undefined };

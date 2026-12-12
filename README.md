@@ -112,7 +112,7 @@
 |---|---|---|
 | `GEMINI_API_KEY` | *(Required for live LLM calls)* | Server-side Google Gemini API key (`@google/genai`). Never exposed to the browser. |
 | `GEMINI_MODEL` | `gemini-4-hydrogen` | Configurable Gemini model name. Shown in `GET /api/health`. If the configured model is not found (`404` / `NOT_FOUND`), the server returns HTTP `503` with error code `MODEL_UNAVAILABLE`. |
-| `TRUST_PROXY_HOPS` | `0` | Number of reverse-proxy hops to trust for rate limiting. Default `0` ignores `X-Forwarded-For` and uses `req.socket.remoteAddress`. Set `TRUST_PROXY_HOPS=1` on Render so rate limiting uses the proxy-supplied client IP (`req.ip`). |
+| `TRUST_PROXY_HOPS` | `0` | Number of reverse-proxy hops to trust for rate limiting. Default `0` ignores `X-Forwarded-For` and uses `req.socket.remoteAddress`. Set a non-zero value only after verifying the complete proxy chain for the deployed service; do not assume Render is exactly one hop. |
 | `APP_URL` | *(Optional in dev)* | Canonical serialized origin of the deployed application (e.g., `https://internship-copilot-sz6x.onrender.com`). |
 | `TRUSTED_ORIGINS` | *(Optional)* | Comma-separated list of additional strict serialized origins (`scheme://host[:port]`) allowed to call `/api/*`. |
 

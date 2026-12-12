@@ -19,6 +19,7 @@ export interface AppConfigOptions {
   maxRequestsPerWindow?: number;
   rateWindowMs?: number;
   maxTrackedClients?: number;
+  maxConcurrentAnalyses?: number;
   requestTimeoutMs?: number;
   trustedOrigins?: string[];
   productionMode?: boolean;
@@ -358,6 +359,7 @@ export function createApp(options: AppConfigOptions = {}) {
   // Baseline security headers, strict Origin validation & Content-Type enforcement
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('X-DNS-Prefetch-Control', 'off');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
@@ -392,15 +394,16 @@ export function createApp(options: AppConfigOptions = {}) {
     next();
   });
 
-  // Strict JSON body limit (150kb max — well above 2 x 35,000 char inputs, blocks multi-MB DoS payloads)
-  app.use(express.json({ limit: '150kb' }));
+  // Bound raw JSON bytes while allowing the full 35,000-character CV and JD limits in UTF-8/escaped JSON.
+  // 512KB remains a hard ceiling for the complete request body, including requirement decisions.
+  app.use(express.json({ limit: '512kb' }));
 
   // Handle JSON parse errors and Payload Too Large (413) cleanly without leaking stack traces
   app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, next: NextFunction) => {
     if (err) {
       if (err.type === 'entity.too.large' || err.status === 413) {
         res.status(413).json({
-          error: 'Request payload is too large (maximum 150KB allowed). Please shorten your CV or job description.',
+          error: 'Request payload is too large (maximum 512KB allowed). Please shorten your CV or job description.',
           code: 'PAYLOAD_TOO_LARGE',
         });
         return;
@@ -431,6 +434,29 @@ export function createApp(options: AppConfigOptions = {}) {
     ? Math.max(1, Math.floor(requestedMaxTrackedClients))
     : 10_000;
   const REQUEST_TIMEOUT_MS = options.requestTimeoutMs ?? 90_000;
+  // Bound expensive in-flight pipelines across both endpoints within this Node process.
+  const requestedMaxConcurrentAnalyses = options.maxConcurrentAnalyses ?? 3;
+  const MAX_CONCURRENT_ANALYSES = Number.isFinite(requestedMaxConcurrentAnalyses)
+    ? Math.min(1000, Math.max(1, Math.floor(requestedMaxConcurrentAnalyses)))
+    : 3;
+  let activeAnalyses = 0;
+
+  function reserveAnalysisCapacity(res: Response): boolean {
+    if (activeAnalyses >= MAX_CONCURRENT_ANALYSES) {
+      res.setHeader('Retry-After', '5');
+      res.status(429).json({
+        error: 'Analysis capacity is temporarily full. Please wait a few seconds and retry.',
+        code: 'ANALYSIS_CAPACITY',
+      });
+      return false;
+    }
+    activeAnalyses += 1;
+    return true;
+  }
+
+  function releaseAnalysisCapacity(): void {
+    activeAnalyses = Math.max(0, activeAnalyses - 1);
+  }
 
   function getSafeClientIp(req: Request): string {
     if (trustProxyHops > 0) {
@@ -516,6 +542,8 @@ export function createApp(options: AppConfigOptions = {}) {
       return;
     }
 
+    if (!reserveAnalysisCapacity(res)) return;
+
     let generator: StructuredLLMGenerator;
     try {
       generator = options.customGeneratorFactory
@@ -527,6 +555,7 @@ export function createApp(options: AppConfigOptions = {}) {
         error: sanitized.userMessage,
         code: sanitized.code,
       });
+      releaseAnalysisCapacity();
       return;
     }
 
@@ -599,6 +628,7 @@ export function createApp(options: AppConfigOptions = {}) {
       res.end();
     } finally {
       clearTimeout(timeoutHandle);
+      releaseAnalysisCapacity();
     }
   });
 
@@ -629,6 +659,8 @@ export function createApp(options: AppConfigOptions = {}) {
       });
       return;
     }
+
+    if (!reserveAnalysisCapacity(res)) return;
 
     const abortController = new AbortController();
     // Standard Node.js http.IncomingMessage event is lowercase 'aborted'
@@ -676,6 +708,7 @@ export function createApp(options: AppConfigOptions = {}) {
       });
     } finally {
       clearTimeout(timeoutHandle);
+      releaseAnalysisCapacity();
     }
   });
 

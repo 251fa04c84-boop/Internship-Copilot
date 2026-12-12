@@ -16,7 +16,7 @@ const CSV_COLUMNS: Array<{ label: string; value: (item: TrackedApplication) => s
 function escapeCsvCell(value: string | number | undefined): string {
   const raw = String(value ?? '');
   // Prefix formula-like values so spreadsheet software treats untrusted text as text.
-  const safe = /^[\t\r ]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  const safe = /^[\t\r\n ]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 

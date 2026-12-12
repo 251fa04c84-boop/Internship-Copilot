@@ -18,9 +18,10 @@ import {
 interface TrackerViewProps {
   applications: TrackedApplication[];
   corruptedStorageError: string | null;
-  onAddApplication: (company: string, role: string, score: number, status: ApplicationStatus, details?: Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>) => void;
+  trackerActionError: string | null;
+  onAddApplication: (company: string, role: string, score: number, status: ApplicationStatus, details?: Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>) => boolean;
   onUpdateStatus: (id: string, status: ApplicationStatus) => void;
-  onUpdateDetails: (id: string, details: Partial<Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>>) => void;
+  onUpdateDetails: (id: string, details: Partial<Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>>) => boolean;
   onDeleteApplication: (id: string) => void;
   onResetCorruptedStorage: () => void;
   onNavigateAnalyze: () => void;
@@ -29,6 +30,7 @@ interface TrackerViewProps {
 export const TrackerView: React.FC<TrackerViewProps> = ({
   applications,
   corruptedStorageError,
+  trackerActionError,
   onAddApplication,
   onUpdateStatus,
   onUpdateDetails,
@@ -81,12 +83,13 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
       }
     }
 
-    onAddApplication(trimmedCompany, trimmedRole, Math.round(numScore), statusInput, {
+    const saved = onAddApplication(trimmedCompany, trimmedRole, Math.round(numScore), statusInput, {
       deadline: deadlineInput || undefined,
       followUpDate: followUpDateInput || undefined,
       jobLink: jobLinkInput.trim() || undefined,
       notes: notesInput.trim() || undefined,
     });
+    if (!saved) return;
     setCompanyInput('');
     setRoleInput('');
     setScoreInput('80');
@@ -121,12 +124,13 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
         return;
       }
     }
-    onUpdateDetails(id, {
+    const saved = onUpdateDetails(id, {
       deadline: detailDraft.deadline,
       followUpDate: detailDraft.followUpDate,
       jobLink: detailDraft.jobLink.trim(),
       notes: detailDraft.notes.trim(),
     });
+    if (!saved) return;
     setEditingDetailsId(null);
     setDetailsError(null);
   };
@@ -195,6 +199,13 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
           >
             Reset Tracker Storage
           </button>
+        </div>
+      )}
+
+      {trackerActionError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+          <strong className="block font-semibold">Tracker was not saved</strong>
+          <span>{trackerActionError}</span>
         </div>
       )}
 
