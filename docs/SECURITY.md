@@ -43,7 +43,7 @@ All `/api/*` requests pass through `validateRequestOrigin()` and `parseStrictSer
   - Unknown provider/server errors return a generic fallback rather than echoing arbitrary diagnostic text that might contain CV/JD fragments or unrecognized secrets.
   - Missing API keys return `503 API_KEY_MISSING`; unavailable models return `503 MODEL_UNAVAILABLE`; upstream rate limits return `429 QUOTA_EXCEEDED`.
 - **Request Deadlines & Cancellation:** Both analysis endpoints have a configurable request deadline (90 seconds by default). The JSON endpoint returns HTTP `504 REQUEST_TIMEOUT`; the streaming endpoint emits a terminal NDJSON timeout event. Client disconnects and timeout events abort the pipeline, and the Gemini SDK receives the `AbortSignal` for client-side transport cancellation. This cannot guarantee that provider-side processing stops or prevent charges for work already received.
-- **Baseline HTTP Security Headers:** Every response sets `X-Content-Type-Options: nosniff`, `X-DNS-Prefetch-Control: off`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()`, with `x-powered-by` disabled.
+- **Baseline HTTP Security Headers:** Every response sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` (prevents the app from being framed by other sites), `X-DNS-Prefetch-Control: off`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()`, with `x-powered-by` disabled.
 
 
 ## 5. Authentication, Rate-Limit Scope & Deployment Boundaries
