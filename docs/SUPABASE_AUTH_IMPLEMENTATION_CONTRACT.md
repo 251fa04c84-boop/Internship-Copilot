@@ -1,6 +1,6 @@
 # InternPilot Supabase Auth — Implementation Contract
 
-Status: implemented on the draft feature branch; production authentication is not yet enabled or verified. The application code now includes Supabase PKCE magic-link sign-in and server-side bearer-token verification. This document records the implementation contract and outstanding production release gates.
+Status: implemented on the draft feature branch; production authentication is not yet enabled or verified. The application code includes Supabase PKCE magic-link sign-in and server-side bearer-token verification. This document records the implementation contract and outstanding production release gates.
 
 ## Isolated provider project
 
@@ -13,9 +13,9 @@ Status: implemented on the draft feature branch; production authentication is no
 
 ## Architecture decision
 
-Use Supabase Auth with email magic-link / OTP sign-in through the official `@supabase/supabase-js` client. The official SDK should manage PKCE, session persistence, refresh, and sign-out; do not hand-roll JWT parsing or refresh-token handling.
+Use Supabase Auth with email magic-link / OTP sign-in through the official `@supabase/supabase-js` client. The official SDK manages PKCE, session persistence, refresh, and sign-out; do not hand-roll JWT parsing or refresh-token handling.
 
-The Node/Express API must independently verify each bearer token against Supabase Auth (for example, `auth.getUser(token)` / the documented verified-user endpoint). Never trust a decoded JWT or a client-side session object as authorization. Fail closed when provider configuration is absent or verification fails.
+The Node/Express API independently verifies each bearer token against Supabase Auth using `auth.getUser(token)`. Never trust a decoded JWT or a client-side session object as authorization. Fail closed when provider configuration is absent or verification fails.
 
 ## Authorization boundary
 
@@ -36,17 +36,21 @@ Render server:
 - `SUPABASE_URL`
 - `SUPABASE_PUBLISHABLE_KEY`
 
-The server must fail closed for analysis if its provider settings are missing. Do not set production values until the draft implementation has passed CI and the owner explicitly approves the Render change.
+The server fails closed for analysis if its provider settings are missing. Do not change production values or deploy the draft implementation until the owner explicitly approves the production change.
 
-## Dashboard setup still required
+## Dashboard configuration status
 
-Before a real sign-in can complete, configure Supabase Auth URL settings:
+The owner confirmed these Supabase Auth dashboard settings were saved:
 - Site URL: `https://internship-copilot-sz6x.onrender.com`.
-- Additional redirect URL: `https://internship-copilot-sz6x.onrender.com` (the client currently sets `emailRedirectTo` to `window.location.origin`).
-- Add the local development callback separately if needed.
-- Confirm the email provider and its delivery limits. For production reliability, configure a trusted SMTP sender rather than assuming the default shared mail service is suitable.
+- Additional redirect URL: `https://internship-copilot-sz6x.onrender.com` (the client sets `emailRedirectTo` to `window.location.origin`).
+- Email provider enabled.
+- Magic-link / email OTP option enabled and saved.
 
-Do not use wildcard redirect URLs.
+Still outstanding:
+- A real magic-link email has not yet been requested and received.
+- Successful PKCE callback/session establishment has not been verified in a browser.
+- Email delivery limits and production deliverability have not been validated. For production reliability, configure a trusted SMTP sender rather than assuming the default shared mail service is suitable.
+- Do not use wildcard redirect URLs.
 
 ## Required test coverage
 
@@ -60,10 +64,11 @@ Do not use wildcard redirect URLs.
 ## Release gates
 
 1. [x] Implement the SDK-backed sign-in UI and server verification middleware on the dedicated feature branch.
-2. [x] Pin the SDK dependency, update the lockfile, and pass typecheck, lint, deterministic/adversarial tests, production build, server readiness, and Playwright browser smoke CI. The latest run (#740) passed on commit `d213b96`.
-3. [ ] Verify the exact Supabase Site URL, redirect allowlist, email provider, and real magic-link delivery.
-4. [ ] Verify Render environment values match the intended Supabase project; do not expose or copy secret values into source control.
-5. [ ] After explicit production approval, apply any required Render configuration and run live authenticated acceptance tests.
-6. [ ] Keep the PR draft and unmerged until all release gates pass.
+2. [x] Pin the SDK dependency, update the lockfile, and pass typecheck, lint, deterministic/adversarial tests, production build, server readiness, and Playwright browser smoke CI. Latest verified run: #743, successful on commit `bc0fa0f5da1238c72f978a58dea5f11675c06117`.
+3. [x] Configure the Supabase Site URL, redirect allowlist, email provider, and magic-link / OTP option.
+4. [ ] Request and receive a real magic-link email; verify the PKCE callback and authenticated session.
+5. [ ] Verify that Render's four Supabase URL/key values match the intended project. The variable names are present; their hidden values have not been independently inspected by the assistant.
+6. [ ] After explicit production approval, apply any required Render configuration and run live authenticated acceptance tests.
+7. [ ] Keep the PR draft and unmerged until all release gates pass.
 
 No database schema, RLS policies, production environment variables, or live deployment changes are part of this initial authentication slice.
