@@ -64,7 +64,7 @@ Still outstanding:
 ## Release gates
 
 1. [x] Implement the SDK-backed sign-in UI and server verification middleware on the dedicated feature branch.
-2. [x] Pin the SDK dependency, update the lockfile, and pass typecheck, lint, deterministic/adversarial tests, production build, server readiness, and Playwright browser smoke CI. Latest verified run: #744, successful on commit `a54292bde147b89d8899e044017e6c81936e0ef8`.
+2. [x] Pin the SDK dependency, update the lockfile, and pass typecheck, lint, deterministic/adversarial tests, production build, server readiness, and Playwright browser smoke CI. Latest verified run: #747, successful on commit `66cd7bac0ebd86ec61d6167db541dfc9b2dbb531`.
 3. [x] Configure the Supabase Site URL, redirect allowlist, email provider, and magic-link / OTP option.
 4. [ ] Request and receive a real magic-link email; verify the PKCE callback and authenticated session.
 5. [ ] Verify that Render's four Supabase URL/key values match the intended project. The variable names are present; their hidden values have not been independently inspected by the assistant.
