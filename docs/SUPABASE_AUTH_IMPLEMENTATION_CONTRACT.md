@@ -41,8 +41,8 @@ The server must fail closed for analysis if its provider settings are missing. D
 ## Dashboard setup still required
 
 Before a real sign-in can complete, configure Supabase Auth URL settings:
-- Site URL: the exact production application origin.
-- Additional redirect URL: the exact production callback origin/path used by the application.
+- Site URL: `https://internship-copilot-sz6x.onrender.com`.
+- Additional redirect URL: `https://internship-copilot-sz6x.onrender.com` (the client currently sets `emailRedirectTo` to `window.location.origin`).
 - Add the local development callback separately if needed.
 - Confirm the email provider and its delivery limits. For production reliability, configure a trusted SMTP sender rather than assuming the default shared mail service is suitable.
 
@@ -60,7 +60,7 @@ Do not use wildcard redirect URLs.
 ## Release gates
 
 1. [x] Implement the SDK-backed sign-in UI and server verification middleware on the dedicated feature branch.
-2. [x] Pin the SDK dependency, update the lockfile, and pass typecheck, lint, deterministic/adversarial tests, production build, server readiness, and Playwright browser smoke CI. The latest run (#738) passed on commit `68264c2`.
+2. [x] Pin the SDK dependency, update the lockfile, and pass typecheck, lint, deterministic/adversarial tests, production build, server readiness, and Playwright browser smoke CI. The latest run (#740) passed on commit `d213b96`.
 3. [ ] Verify the exact Supabase Site URL, redirect allowlist, email provider, and real magic-link delivery.
 4. [ ] Verify Render environment values match the intended Supabase project; do not expose or copy secret values into source control.
 5. [ ] After explicit production approval, apply any required Render configuration and run live authenticated acceptance tests.
