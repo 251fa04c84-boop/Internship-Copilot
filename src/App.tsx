@@ -4,6 +4,8 @@
  */
 
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { AuthPanel } from './components/AuthPanel';
+import { supabaseClient } from './utils/supabase';
 import { Menu, Moon, Sun, X } from 'lucide-react';
 import {
   AgentTimelineEvent,
@@ -212,10 +214,20 @@ export default function App() {
     }, 5000);
 
     try {
+      if (!supabaseClient) {
+        throw new Error('Sign-in is not configured yet. Please try again later.');
+      }
+      const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+      if (sessionError || !sessionData.session?.access_token) {
+        throw new Error('Please sign in with your email before running an analysis.');
+      }
       const response = await fetch('/api/analyze/stream', {
         method: 'POST',
         signal: controller.signal,
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionData.session.access_token}`,
+        },
         body: JSON.stringify({
           cvText,
           jobDescriptionText,
@@ -411,6 +423,7 @@ export default function App() {
           </a>
         </nav>
 
+        <AuthPanel />
         {/* Single accessible theme control; analysis remains available in primary navigation and the home hero. */}
         <button
           type="button"

@@ -57,13 +57,27 @@ import {
 } from '../server/agents/orchestrator.ts';
 import {
   buildConfiguredTrustedOrigins,
-  createApp,
+  createApp as createServerApp,
   parseStrictSerializedOrigin,
   isValidJsonContentType,
   validateRequestOrigin,
   resolveTrustProxyHops,
   sanitizeErrorMessage,
 } from '../server.ts';
+
+// All ordinary API tests use synthetic identities; no Supabase network calls.
+function createApp(options: Parameters<typeof createServerApp>[0] = {}) {
+  return createServerApp({
+    ...options,
+    verifyAccessToken: options.verifyAccessToken ?? (async (token: string) => {
+      if (token === 'test-invalid') return null;
+      if (token === 'test-outage') throw new Error('synthetic provider outage');
+      if (!token.startsWith('test-user-')) return null;
+      return { userId: token.slice('test-user-'.length) };
+    }),
+  });
+}
+
 import { computeDeterministicFitScore, extractSkillsDeterministicallyFromJD } from '../src/utils/fitScoring.ts';
 import { formatReportAsTxt } from '../src/utils/exportTxt.ts';
 import { buildTrackerCsv } from '../src/utils/exportTrackerCsv.ts';
@@ -137,7 +151,14 @@ async function sendHttpRequest(
         port,
         path: options.path,
         method: options.method,
-        headers: options.headers || {},
+        headers: {
+          ...(options.path.startsWith('/api/analyze')
+            ? {
+                Authorization: `Bearer test-user-${options.headers?.['X-Forwarded-For'] || 'default'}`,
+              }
+            : {}),
+          ...(options.headers || {}),
+        },
       },
       (res) => {
         let data = '';
@@ -1731,6 +1752,106 @@ async function runAllTests() {
       assert.ok(missingKeyRes.body.includes('GEMINI_API_KEY is not configured'));
     } finally {
       process.env.GEMINI_API_KEY = savedKey;
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  await test('7.0 Supabase bearer authentication fails closed on both analysis endpoints', async () => {
+    const app = createApp({
+      verifyAccessToken: async (token: string) => {
+        if (token === 'auth-invalid') return null;
+        if (token === 'auth-outage') throw new Error('synthetic secret provider detail');
+        return { userId: token };
+      },
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
+    });
+    const payload = JSON.stringify({
+      cvText: SAMPLE_CV_TEXT,
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+    });
+
+    try {
+      for (const path of ['/api/analyze', '/api/analyze/stream']) {
+        const request = (authorization: string) => sendHttpRequest(server, {
+          method: 'POST',
+          path,
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'http://127.0.0.1:3000',
+            Authorization: authorization,
+          },
+          rawBody: payload,
+        });
+
+        const missing = await request('');
+        assert.equal(missing.status, 401);
+        assert.ok(missing.body.includes('AUTH_REQUIRED'));
+
+        const malformed = await request('Basic not-a-bearer-token');
+        assert.equal(malformed.status, 401);
+        assert.ok(malformed.body.includes('AUTH_REQUIRED'));
+
+        const invalid = await request('Bearer auth-invalid');
+        assert.equal(invalid.status, 401);
+        assert.ok(invalid.body.includes('AUTH_INVALID'));
+
+        const outage = await request('Bearer auth-outage');
+        assert.equal(outage.status, 503);
+        assert.ok(outage.body.includes('AUTH_SERVICE_UNAVAILABLE'));
+        assert.ok(!outage.body.includes('synthetic secret provider detail'));
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  await test('7.0a Authenticated-user quotas are isolated by verified identity', async () => {
+    const app = createApp({
+      trustProxyHops: 1,
+      maxRequestsPerWindow: 2,
+      rateWindowMs: 60000,
+      maxTrackedClients: 20,
+      verifyAccessToken: async (token: string) => {
+        if (!token.startsWith('auth-user-')) return null;
+        return { userId: token.slice('auth-user-'.length) };
+      },
+      customGeneratorFactory: () => createDeterministicMockGenerator(),
+    });
+    const server = await new Promise<http.Server>((resolve) => {
+      const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
+    });
+    let ipSequence = 1;
+    const sendAs = (user: string) => sendHttpRequest(server, {
+      method: 'POST',
+      path: '/api/analyze',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://127.0.0.1:3000',
+        Authorization: `Bearer auth-user-${user}`,
+        'X-Forwarded-For': `198.51.100.${ipSequence++}`,
+      },
+      rawBody: JSON.stringify({
+        cvText: SAMPLE_CV_TEXT,
+        jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+        userId: 'spoofed-admin',
+        role: 'admin',
+      }),
+    });
+
+    try {
+      assert.equal((await sendAs('alice')).status, 200);
+      assert.equal((await sendAs('alice')).status, 200);
+      assert.equal((await sendAs('bob')).status, 200);
+
+      const aliceLimited = await sendAs('alice');
+      assert.equal(aliceLimited.status, 429);
+      assert.ok(aliceLimited.body.includes('USER_RATE_LIMITED'));
+
+      assert.equal((await sendAs('bob')).status, 200);
+    } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
