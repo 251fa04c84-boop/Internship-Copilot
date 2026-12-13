@@ -51,7 +51,7 @@ Do not use wildcard redirect URLs.
 ## Required test coverage
 
 - No bearer token -> 401 on both analysis endpoints.
-- Malformed, expired, revoked, and invalid tokens -> 401; provider outage -> fail closed with a non-sensitive 503.
+- Missing/malformed/invalid bearer tokens -> 401 in deterministic API tests; the live Supabase verifier must also reject expired and revoked tokens -> 401. Provider outage -> fail closed with a non-sensitive 503.
 - Valid token -> request proceeds; client-supplied identity cannot override verified identity.
 - Two distinct verified users remain isolated in rate-limit/authorization identity.
 - No Gemini live call in tests; use deterministic generators and synthetic fixtures only.
@@ -59,10 +59,11 @@ Do not use wildcard redirect URLs.
 
 ## Release gates
 
-1. Implement the SDK-backed sign-in UI and server verification middleware on a dedicated feature branch.
-2. Pin the SDK dependency and update the lockfile with npm; run typecheck, full tests, production build, and CI.
-3. Review the exact Supabase redirect and email-delivery settings.
-4. Add Render environment values only after explicit production approval.
-5. Keep the PR draft and unmerged until all gates pass.
+1. [x] Implement the SDK-backed sign-in UI and server verification middleware on the dedicated feature branch.
+2. [x] Pin the SDK dependency, update the lockfile, and pass the initial typecheck, deterministic tests, production build, and browser CI (rerun CI after this documentation update is in progress).
+3. [ ] Verify the exact Supabase Site URL, redirect allowlist, email provider, and real magic-link delivery.
+4. [ ] Verify Render environment values match the intended Supabase project; do not expose or copy secret values into source control.
+5. [ ] After explicit production approval, apply any required Render configuration and run live authenticated acceptance tests.
+6. [ ] Keep the PR draft and unmerged until all release gates pass.
 
 No database schema, RLS policies, production environment variables, or live deployment changes are part of this initial authentication slice.
