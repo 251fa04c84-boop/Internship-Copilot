@@ -1,6 +1,6 @@
 # InternPilot Supabase Auth — Implementation Contract
 
-Status: project provisioned; application integration is not yet enabled.
+Status: implemented on the draft feature branch; production authentication is not yet enabled or verified. The application code now includes Supabase PKCE magic-link sign-in and server-side bearer-token verification. This document records the implementation contract and outstanding production release gates.
 
 ## Isolated provider project
 
