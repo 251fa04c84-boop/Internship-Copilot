@@ -1808,7 +1808,7 @@ async function runAllTests() {
     }
   });
 
-  await test('7.0a Authenticated-user quotas are isolated by verified identity', async () => {
+  await test('7.0a Authenticated-user quotas are isolated across JSON and streaming endpoints', async () => {
     const app = createApp({
       trustProxyHops: 1,
       maxRequestsPerWindow: 2,
@@ -1824,9 +1824,9 @@ async function runAllTests() {
       const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
     });
     let ipSequence = 1;
-    const sendAs = (user: string) => sendHttpRequest(server, {
+    const sendAs = (user: string, path = '/api/analyze') => sendHttpRequest(server, {
       method: 'POST',
-      path: '/api/analyze',
+      path,
       headers: {
         'Content-Type': 'application/json',
         Origin: 'http://127.0.0.1:3000',
@@ -1846,10 +1846,12 @@ async function runAllTests() {
       assert.equal((await sendAs('alice')).status, 200);
       assert.equal((await sendAs('bob')).status, 200);
 
-      const aliceLimited = await sendAs('alice');
-      assert.equal(aliceLimited.status, 429);
-      assert.ok(aliceLimited.body.includes('USER_RATE_LIMITED'));
+      // The same verified identity quota is shared across both API surfaces.
+      const aliceStreamingLimited = await sendAs('alice', '/api/analyze/stream');
+      assert.equal(aliceStreamingLimited.status, 429);
+      assert.ok(aliceStreamingLimited.body.includes('USER_RATE_LIMITED'));
 
+      // A separate verified user remains unaffected by Alice's quota.
       assert.equal((await sendAs('bob')).status, 200);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
