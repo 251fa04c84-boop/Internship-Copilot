@@ -53,14 +53,14 @@ Do not use wildcard redirect URLs.
 - No bearer token -> 401 on both analysis endpoints.
 - Missing/malformed/invalid bearer tokens -> 401 in deterministic API tests; the live Supabase verifier must also reject expired and revoked tokens -> 401. Provider outage -> fail closed with a non-sensitive 503.
 - Valid token -> request proceeds; client-supplied identity cannot override verified identity.
-- Two distinct verified users remain isolated in rate-limit/authorization identity.
+- Two distinct verified users remain isolated in rate-limit/authorization identity, including a regression check that the same user's quota is shared across `/api/analyze` and `/api/analyze/stream`.
 - No Gemini live call in tests; use deterministic generators and synthetic fixtures only.
 - Existing origin validation, request limits, stream cancellation, and privacy tests must continue passing.
 
 ## Release gates
 
 1. [x] Implement the SDK-backed sign-in UI and server verification middleware on the dedicated feature branch.
-2. [x] Pin the SDK dependency, update the lockfile, and pass the initial typecheck, deterministic tests, production build, and browser CI (rerun CI after this documentation update is in progress).
+2. [x] Pin the SDK dependency, update the lockfile, and pass typecheck, lint, deterministic/adversarial tests, production build, server readiness, and Playwright browser smoke CI. The latest run (#738) passed on commit `68264c2`.
 3. [ ] Verify the exact Supabase Site URL, redirect allowlist, email provider, and real magic-link delivery.
 4. [ ] Verify Render environment values match the intended Supabase project; do not expose or copy secret values into source control.
 5. [ ] After explicit production approval, apply any required Render configuration and run live authenticated acceptance tests.
