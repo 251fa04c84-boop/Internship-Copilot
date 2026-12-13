@@ -47,8 +47,23 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   );
   lines.push('');
 
-  // 2. TAILORED & VERIFIED CV BULLETS (POST-CRITIC FINAL PASS — ONLY FINAL APPROVED CONTENT)
-  lines.push('2. FINAL VERIFIED TAILORED CV BULLETS (POST-CRITIC PASS 2)');
+  // 2. CANDIDATE-REVIEWED JOB REQUIREMENT PROVENANCE
+  lines.push('2. JOB REQUIREMENT REVIEW LEDGER (SCORING ELIGIBILITY)');
+  lines.push(subDivider);
+  if (report.jobRequirementLedger) {
+    lines.push(`Verified source matches: ${report.jobRequirementLedger.verifiedCount} | Unverified proposals: ${report.jobRequirementLedger.unverifiedCount} | Accepted for skill scoring: ${report.jobRequirementLedger.scoringReadyCount}`);
+    lines.push('Only source-verified, candidate-accepted REQUIRED/PREFERRED entries are eligible for skill scoring.');
+    report.jobRequirementLedger.requirements.forEach((item) => {
+      lines.push(`[${item.reviewStatus}] [${item.category}] [Source: ${item.sourceStatus}] ${item.text}`);
+      if (item.sourceExcerpt) lines.push(`  JD source (line ${item.sourceLine ?? 'unknown'}): "${item.sourceExcerpt}"`);
+    });
+  } else {
+    lines.push('Requirement review ledger unavailable in this report; skill scoring review provenance cannot be confirmed from this export.');
+  }
+  lines.push('');
+
+  // 3. TAILORED & VERIFIED CV BULLETS (POST-CRITIC FINAL PASS — ONLY FINAL APPROVED CONTENT)
+  lines.push('3. FINAL VERIFIED TAILORED CV BULLETS (POST-CRITIC PASS 2)');
   lines.push(subDivider);
   lines.push(
     `Critic Scores: Relevance ${report.criticEvaluation.relevanceScoreBefore}/100 -> ${report.criticEvaluation.relevanceScoreAfter}/100 | Clarity ${report.criticEvaluation.clarityScoreBefore}/100 -> ${report.criticEvaluation.clarityScoreAfter}/100`
@@ -66,11 +81,29 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
     b.supportingCvLines.forEach((ev) => {
       lines.push(`    "${ev}"`);
     });
+    if (b.claimBreakdown && b.claimBreakdown.length > 0) {
+      lines.push('  Claim-Level Evidence Audit:');
+      b.claimBreakdown.forEach((claim, claimIdx) => {
+        lines.push(`    [${claim.claimId || `claim_${claimIdx + 1}`}] [${claim.verificationStatus}] ${claim.atomicClaimText || claim.claimText}`);
+        if (claim.exactSupportingCvLines.length > 0) {
+          claim.exactSupportingCvLines.forEach((sourceLine) => lines.push(`      Supporting CV line: "${sourceLine}"`));
+        } else {
+          lines.push('      No supporting CV lines retained.');
+        }
+        if (claim.exactSourceSpan) {
+          lines.push(`      Matched source span: "${claim.exactSourceSpan}"`);
+        } else {
+          lines.push('      No exact CV source span matched.');
+        }
+        claim.unsupportedPortions.forEach((portion) => lines.push(`      Unsupported: ${portion}`));
+        if (claim.finalAcceptedText !== undefined) lines.push(`      Accepted text: ${claim.finalAcceptedText || '[none retained]'}`);
+      });
+    }
     lines.push('');
   });
 
   // 3. PERSONALIZED APPLICATION EMAIL & LINKEDIN MESSAGE
-  lines.push('3. VERIFIED APPLICATION EMAIL & LINKEDIN OUTREACH');
+  lines.push('4. VERIFIED APPLICATION EMAIL & LINKEDIN OUTREACH');
   lines.push(subDivider);
   lines.push(`Verification Status: [${report.finalVerification.communication.status}]`);
   lines.push(`Email Subject: ${report.finalVerification.communication.emailSubject}`);
@@ -85,10 +118,28 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   report.finalVerification.communication.supportingCvLines.forEach((ev) => {
     lines.push(`  "${ev}"`);
   });
+  const appendCommunicationAudits = (label: string, audits: NonNullable<typeof report.finalVerification.communication.emailSentenceAudits>) => {
+    lines.push(`${label} Sentence Evidence Audit:`);
+    if (audits.length === 0) {
+      lines.push('  No sentence-level audit records available.');
+      return;
+    }
+    audits.forEach((audit, idx) => {
+      lines.push(`  [${idx + 1}] [${audit.status}] ${audit.sentenceText}`);
+      if (audit.finalSentenceText !== audit.sentenceText) {
+        lines.push(`    Accepted text: ${audit.finalSentenceText || '[none retained]'}`);
+      }
+      audit.exactSupportingCvLines.forEach((sourceLine) => lines.push(`    Supporting CV line: "${sourceLine}"`));
+      audit.unsupportedPortions.forEach((portion) => lines.push(`    Unsupported: ${portion}`));
+      if (audit.exactSourceSpan) lines.push(`    Matched source span: "${audit.exactSourceSpan}"`);
+    });
+  };
+  appendCommunicationAudits('Email', report.finalVerification.communication.emailSentenceAudits || []);
+  appendCommunicationAudits('LinkedIn', report.finalVerification.communication.linkedinSentenceAudits || []);
   lines.push('');
 
   // 4. FIVE ACTIONABLE IMPROVEMENT RECOMMENDATIONS
-  lines.push('4. FIVE ACTIONABLE GAP-CLOSURE RECOMMENDATIONS');
+  lines.push('5. FIVE ACTIONABLE GAP-CLOSURE RECOMMENDATIONS');
   lines.push(subDivider);
   report.improvements.forEach((rec, idx) => {
     lines.push(`${idx + 1}. [${rec.priority}] Gap Addressed: ${rec.gapAddressed}`);
@@ -99,7 +150,7 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
 
   lines.push(divider);
   lines.push(
-    'Data Flow & Privacy Notice: Browser -> Stateless Express Verification Proxy -> Google Gemini API. Zero server database or disk persistence.'
+    'Data Flow & Privacy Notice: The browser parses PDFs locally; extracted CV text and the job description are sent through the stateless Express verification proxy to the configured Google Gemini API. The application does not persist CV/JD content in browser storage, a server database, or server disk. The separate browser-based Tracker stores only application metadata (record ID, company, role, fit score, status, and timestamps) in localStorage; the theme preference is stored separately. Hosting and Gemini providers have separate retention policies; this application does not guarantee provider-side deletion or retention.'
   );
   lines.push(divider);
 

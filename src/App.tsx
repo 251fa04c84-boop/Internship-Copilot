@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Menu, Moon, Sun, X } from 'lucide-react';
 import {
   AgentTimelineEvent,
   ApplicationStatus,
@@ -12,18 +13,22 @@ import {
   TrackedApplication,
 } from './types/internpilot';
 import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT } from './data/sampleData';
+import { consumeAnalysisStream } from './utils/analysisStream';
 import {
   addTrackedApplication,
   deleteTrackedApplication,
   loadTrackedApplications,
   resetCorruptedTrackerStorage,
   updateTrackedApplicationStatus,
+  updateTrackedApplicationDetails,
 } from './utils/trackerStorage';
 import { HomeView } from './components/HomeView';
-import { AnalyzeView } from './components/AnalyzeView';
-import { TrackerView } from './components/TrackerView';
-import { AboutView } from './components/AboutView';
-import { buildDeterministicJudgeDemoReport } from './utils/judgeDemoProof';
+
+// Defer heavier screens until the user opens them to keep the mobile-first landing bundle small.
+const AnalyzeView = lazy(() => import('./components/AnalyzeView').then((module) => ({ default: module.AnalyzeView })));
+const TrackerView = lazy(() => import('./components/TrackerView').then((module) => ({ default: module.TrackerView })));
+const AboutView = lazy(() => import('./components/AboutView').then((module) => ({ default: module.AboutView })));
+import { buildDeterministicJudgeDemoReport, recalculateDeterministicJudgeDemoReport } from './utils/judgeDemoProof';
 
 type ScreenId = 'home' | 'analyze' | 'tracker' | 'about';
 
@@ -51,29 +56,37 @@ const DEFAULT_TIMELINE: AgentTimelineEvent[] = [
 
 export default function App() {
   const [activeScreen, setActiveScreen] = useState<ScreenId>('home');
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
-      const saved = window.localStorage.getItem('internpilot_theme');
-      if (saved === 'dark' || saved === 'light') return saved === 'dark';
+      try {
+        const saved = window.localStorage.getItem('internpilot_theme');
+        if (saved === 'dark' || saved === 'light') return saved === 'dark';
+      } catch {
+        // Use the default light theme when browser storage is blocked.
+      }
     }
     return false;
   });
 
-  // Analyze state
-  const [cvText, setCvText] = useState<string>(SAMPLE_CV_TEXT);
-  const [jobDescriptionText, setJobDescriptionText] = useState<string>(SAMPLE_JOB_DESCRIPTION_TEXT);
-  const [isSampleLoaded, setIsSampleLoaded] = useState<boolean>(true);
+  // Start with empty inputs so a normal analysis never silently submits demo data.
+  // The sample is available only when the user explicitly chooses the sample/demo action.
+  const [cvText, setCvText] = useState<string>('');
+  const [jobDescriptionText, setJobDescriptionText] = useState<string>('');
+  const [isSampleLoaded, setIsSampleLoaded] = useState<boolean>(false);
   const [communicationTone, setCommunicationTone] = useState<CommunicationTone>('Professional');
   const [timeline, setTimeline] = useState<AgentTimelineEvent[]>(DEFAULT_TIMELINE);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [isServerWaking, setIsServerWaking] = useState<boolean>(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [report, setReport] = useState<FullAnalysisReport | null>(null);
+  const activeAnalysisController = useRef<AbortController | null>(null);
   const [savedSuccessMessage, setSavedSuccessMessage] = useState<string | null>(null);
 
   // Tracker state
   const [trackedApplications, setTrackedApplications] = useState<TrackedApplication[]>([]);
   const [corruptedStorageError, setCorruptedStorageError] = useState<string | null>(null);
+  const [trackerActionError, setTrackerActionError] = useState<string | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -89,14 +102,66 @@ export default function App() {
     }
   }, [isDark]);
 
+  // Best-effort wake-up request for a sleeping service; never blocks initial rendering.
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 1800);
+    void fetch('/api/health', { method: 'GET', headers: { Accept: 'application/json' }, cache: 'no-store', signal: controller.signal })
+      .catch(() => undefined)
+      .finally(() => window.clearTimeout(timeoutId));
+    return () => { window.clearTimeout(timeoutId); controller.abort(); };
+  }, []);
+
   useEffect(() => {
     const loaded = loadTrackedApplications();
     setTrackedApplications(loaded.items);
     setCorruptedStorageError(loaded.corrupted ? loaded.errorMessage || 'Corrupted storage detected.' : null);
+    setTrackerActionError(!loaded.corrupted ? loaded.errorMessage || null : null);
   }, []);
 
+  useEffect(() => () => {
+    // Do not leave a network request running if the application root unmounts.
+    activeAnalysisController.current?.abort();
+    activeAnalysisController.current = null;
+  }, []);
+
+  const invalidateCurrentReport = () => {
+    // A report is only valid for the exact inputs and requirement decisions that produced it.
+    setReport(null);
+    setTimeline(DEFAULT_TIMELINE);
+    setAnalysisError(null);
+    setSavedSuccessMessage(null);
+  };
+
+  const handleCvTextChange = (nextText: string) => {
+    // Any input mutation makes an in-flight analysis stale; stop it before clearing its report.
+    activeAnalysisController.current?.abort();
+    activeAnalysisController.current = null;
+    setIsRunning(false);
+    setIsServerWaking(false);
+    setCvText(nextText);
+    invalidateCurrentReport();
+  };
+
+  const handleJobDescriptionTextChange = (nextText: string) => {
+    // CV/JD edits must never allow an older stream to repopulate a cleared report.
+    activeAnalysisController.current?.abort();
+    activeAnalysisController.current = null;
+    setIsRunning(false);
+    setIsServerWaking(false);
+    setJobDescriptionText(nextText);
+    invalidateCurrentReport();
+  };
+
   const handleNavigateAnalyze = (loadSample?: boolean) => {
+    setIsMenuOpen(false);
     if (loadSample) {
+      // Replacing both inputs invalidates any report tied to the previous CV/JD.
+      activeAnalysisController.current?.abort();
+      activeAnalysisController.current = null;
+      setIsRunning(false);
+      setIsServerWaking(false);
+      invalidateCurrentReport();
       setCvText(SAMPLE_CV_TEXT);
       setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
       setIsSampleLoaded(true);
@@ -106,13 +171,27 @@ export default function App() {
 
   const handleToneChange = (nextTone: CommunicationTone) => {
     setCommunicationTone(nextTone);
-    if (report && isSampleLoaded && report.cvExtraction.candidateName === 'Aarav Sharma') {
+    if (report?.isDeterministicDemo) {
       const updatedDemo = buildDeterministicJudgeDemoReport(nextTone);
       setReport(updatedDemo);
+    } else {
+      invalidateCurrentReport();
     }
   };
 
-  const handleRunAnalysis = async () => {
+  const handleCancelAnalysis = () => {
+    const controller = activeAnalysisController.current;
+    if (!controller) return;
+    setAnalysisError('Analysis cancelled. You can safely retry.');
+    controller.abort();
+  };
+
+  const handleRunAnalysis = async (requirementDecisions: Record<string, 'PENDING' | 'ACCEPTED' | 'REJECTED'> = {}) => {
+    activeAnalysisController.current?.abort();
+    const controller = new AbortController();
+    activeAnalysisController.current = controller;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+    setReport(null);
     setIsRunning(true);
     setIsServerWaking(false);
     setAnalysisError(null);
@@ -135,15 +214,18 @@ export default function App() {
     try {
       const response = await fetch('/api/analyze/stream', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           cvText,
           jobDescriptionText,
           tone: communicationTone,
+          requirementDecisions,
         }),
       });
 
       clearTimeout(wakingTimeout);
+      if (activeAnalysisController.current !== controller) return;
       setIsServerWaking(false);
 
       if (!response.ok) {
@@ -162,80 +244,98 @@ export default function App() {
         throw new Error('Streaming response body unavailable.');
       }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed) continue;
-          let eventData: {
-            type: 'timeline' | 'complete' | 'error';
-            timeline?: AgentTimelineEvent[];
-            report?: FullAnalysisReport;
-            error?: string;
-          };
-          try {
-            eventData = JSON.parse(trimmed);
-          } catch {
-            throw new Error('Received malformed JSON stream from analysis server.');
-          }
-
-          if (eventData.type === 'timeline' && Array.isArray(eventData.timeline)) {
-            setTimeline(eventData.timeline);
-          } else if (eventData.type === 'complete' && eventData.report) {
-            setReport(eventData.report);
-            setTimeline(eventData.report.timeline);
-          } else if (eventData.type === 'error') {
-            throw new Error(eventData.error || 'Analysis failed during agent execution.');
-          }
+      reader = response.body.getReader();
+      const finalReport = await consumeAnalysisStream(reader, (nextTimeline) => {
+        // A superseded stream must never overwrite the active run's timeline.
+        if (activeAnalysisController.current === controller) {
+          setTimeline(nextTimeline);
         }
-      }
+      });
+      if (activeAnalysisController.current !== controller) return;
+      setReport(finalReport);
+      setTimeline(finalReport.timeline);
     } catch (err) {
-      const message = (err as Error).message || 'Network or Gemini execution error occurred.';
-      setAnalysisError(message);
+      if (activeAnalysisController.current === controller && !controller.signal.aborted) {
+        const message = (err as Error).message || 'Network or Gemini execution error occurred.';
+        setAnalysisError(message);
+      }
+      try {
+        await reader?.cancel();
+      } catch {
+        // The stream may already be closed or errored.
+      }
     } finally {
       clearTimeout(wakingTimeout);
-      setIsServerWaking(false);
-      setIsRunning(false);
+      if (activeAnalysisController.current === controller) {
+        activeAnalysisController.current = null;
+        setIsServerWaking(false);
+        setIsRunning(false);
+      }
     }
   };
 
-  const handleSaveToTracker = (company: string, role: string, score: number, status: ApplicationStatus = 'Saved') => {
-    const updated = addTrackedApplication({ company, role, score, status });
-    setTrackedApplications(updated);
-    setCorruptedStorageError(null);
-    setSavedSuccessMessage(`Saved "${role}" at ${company} to Tracker`);
+  const handleSaveToTracker = (company: string, role: string, score: number, status: ApplicationStatus = 'Saved', details?: Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>) => {
+    try {
+      const updated = addTrackedApplication({ company, role, score, status, ...details });
+      setTrackedApplications(updated);
+      setCorruptedStorageError(null);
+      setTrackerActionError(null);
+      setSavedSuccessMessage(`Saved "${role}" at ${company} to Tracker`);
+      return true;
+    } catch (error) {
+      setSavedSuccessMessage(null);
+      setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
+      return false;
+    }
   };
 
   const handleUpdateTrackerStatus = (id: string, status: ApplicationStatus) => {
-    const updated = updateTrackedApplicationStatus(id, status);
-    setTrackedApplications(updated);
+    try {
+      setTrackedApplications(updateTrackedApplicationStatus(id, status));
+      setTrackerActionError(null);
+    } catch (error) {
+      setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
+    }
+  };
+
+  const handleUpdateTrackerDetails = (
+    id: string,
+    details: Partial<Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>>
+  ) => {
+    try {
+      setTrackedApplications(updateTrackedApplicationDetails(id, details));
+      setTrackerActionError(null);
+      return true;
+    } catch (error) {
+      setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
+      return false;
+    }
   };
 
   const handleDeleteTrackerApp = (id: string) => {
-    const updated = deleteTrackedApplication(id);
-    setTrackedApplications(updated);
+    try {
+      setTrackedApplications(deleteTrackedApplication(id));
+      setTrackerActionError(null);
+    } catch (error) {
+      setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
+    }
   };
 
   const handleResetCorruptedTracker = () => {
-    resetCorruptedTrackerStorage();
-    setTrackedApplications([]);
-    setCorruptedStorageError(null);
+    try {
+      resetCorruptedTrackerStorage();
+      setTrackedApplications([]);
+      setCorruptedStorageError(null);
+      setTrackerActionError(null);
+    } catch {
+      setTrackerActionError('Tracker storage could not be reset because browser storage is blocked or unavailable.');
+    }
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-8 px-4 sm:px-8 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
+      <header className="sticky top-0 z-30 relative flex items-center justify-between gap-3 px-4 py-3 sm:gap-8 sm:px-8 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
         {/* Zone 1: Single text element wordmark */}
         <a
           href="#home"
@@ -248,8 +348,11 @@ export default function App() {
           InternPilot AI
         </a>
 
-        {/* Zone 2: 4 concise single-line text navigation links */}
-        <nav aria-label="Primary Navigation" className="flex items-center gap-4 sm:gap-7 text-sm font-medium">
+        <button type="button" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300 sm:hidden" aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={isMenuOpen} aria-controls="primary-navigation" onClick={() => setIsMenuOpen((open) => !open)}>
+          {isMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+        </button>
+        {/* Compact mobile menu; full navigation remains inline on wider screens. */}
+        <nav id="primary-navigation" aria-label="Primary Navigation" onClick={() => setIsMenuOpen(false)} className={`${isMenuOpen ? 'flex' : 'hidden'} absolute left-0 right-0 top-full z-40 flex-col items-stretch gap-1 border-b border-slate-200 bg-white px-4 py-3 text-sm font-medium shadow-lg dark:border-slate-800 dark:bg-slate-900 sm:static sm:flex sm:w-auto sm:flex-row sm:items-center sm:gap-7 sm:border-0 sm:bg-transparent sm:p-0 sm:text-sm sm:shadow-none`}>
           <a
             href="#home"
             onClick={(e) => {
@@ -308,37 +411,37 @@ export default function App() {
           </a>
         </nav>
 
-        {/* Zone 3: 1 primary action */}
-        <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            onClick={() => handleNavigateAnalyze(false)}
-            className="px-4 py-2 text-xs sm:text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
-          >
-            New Analysis
-          </button>
-        </div>
+        {/* Single accessible theme control; analysis remains available in primary navigation and the home hero. */}
+        <button
+          type="button"
+          onClick={() => setIsDark(!isDark)}
+          aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+          title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+        >
+          {isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+        </button>
       </header>
 
       {/* Main Content Container (1440px baseline centered) */}
       <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-8 pt-6">
+        <Suspense
+          fallback={
+            <div role="status" aria-live="polite" className="min-h-[45vh] flex items-center justify-center text-sm text-slate-500 dark:text-slate-400">
+              Loading workspace…
+            </div>
+          }
+        >
         {activeScreen === 'home' && (
-          <HomeView
-            onNavigateAnalyze={handleNavigateAnalyze}
-            onNavigateAbout={() => setActiveScreen('about')}
-            onNavigateTracker={() => setActiveScreen('tracker')}
-            isDark={isDark}
-            onToggleTheme={() => setIsDark(!isDark)}
-            trackedCount={trackedApplications.length}
-          />
+          <HomeView onNavigateAnalyze={handleNavigateAnalyze} />
         )}
 
         {activeScreen === 'analyze' && (
           <AnalyzeView
             cvText={cvText}
-            setCvText={setCvText}
+            setCvText={handleCvTextChange}
             jobDescriptionText={jobDescriptionText}
-            setJobDescriptionText={setJobDescriptionText}
+            setJobDescriptionText={handleJobDescriptionTextChange}
             isSampleLoaded={isSampleLoaded}
             setIsSampleLoaded={setIsSampleLoaded}
             communicationTone={communicationTone}
@@ -349,7 +452,13 @@ export default function App() {
             error={analysisError}
             report={report}
             onRunAnalysis={handleRunAnalysis}
+            onCancelAnalysis={handleCancelAnalysis}
             onLoadJudgeDemoProof={() => {
+              // Prevent a live stream from racing with or overwriting the deterministic proof.
+              activeAnalysisController.current?.abort();
+              activeAnalysisController.current = null;
+              setIsRunning(false);
+              setIsServerWaking(false);
               setCvText(SAMPLE_CV_TEXT);
               setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
               setIsSampleLoaded(true);
@@ -357,6 +466,12 @@ export default function App() {
               const demoReport = buildDeterministicJudgeDemoReport(communicationTone);
               setReport(demoReport);
               setTimeline(demoReport.timeline);
+            }}
+            onRecalculateJudgeDemo={(decisions) => {
+              if (!report?.isDeterministicDemo) return;
+              const updatedDemo = recalculateDeterministicJudgeDemoReport(report, decisions);
+              setReport(updatedDemo);
+              setTimeline(updatedDemo.timeline);
             }}
             onSaveToTracker={(company, role, score) => handleSaveToTracker(company, role, score, 'Saved')}
             savedSuccessMessage={savedSuccessMessage}
@@ -367,10 +482,12 @@ export default function App() {
           <TrackerView
             applications={trackedApplications}
             corruptedStorageError={corruptedStorageError}
-            onAddApplication={(company, role, score, status) =>
-              handleSaveToTracker(company, role, score, status)
+            trackerActionError={trackerActionError}
+            onAddApplication={(company, role, score, status, details) =>
+              handleSaveToTracker(company, role, score, status, details)
             }
             onUpdateStatus={handleUpdateTrackerStatus}
+            onUpdateDetails={handleUpdateTrackerDetails}
             onDeleteApplication={handleDeleteTrackerApp}
             onResetCorruptedStorage={handleResetCorruptedTracker}
             onNavigateAnalyze={() => setActiveScreen('analyze')}
@@ -380,23 +497,16 @@ export default function App() {
         {activeScreen === 'about' && (
           <AboutView onNavigateAnalyze={handleNavigateAnalyze} />
         )}
+        </Suspense>
       </main>
 
-      {/* Quiet Footer with Privacy Guarantee & Theme Switcher */}
+      {/* Quiet Footer with Privacy and Methodology Link */}
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-6 px-4 sm:px-8 mt-auto">
         <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <div>
-            InternPilot AI · Your CV stays in your browser and is sent only to Gemini for analysis.
+            Your CV and job-description text are sent to our server and to Gemini to run the analysis. The tracker stores company, role, score, status, deadline and follow-up dates, job links, notes, and created/updated timestamps in your browser. CV and job-description text are not stored in the tracker.
           </div>
           <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => setIsDark(!isDark)}
-              className="hover:text-slate-900 dark:hover:text-slate-100 underline"
-            >
-              Switch to {isDark ? 'Light' : 'Dark'} Mode
-            </button>
-            <span aria-hidden="true">·</span>
             <button
               type="button"
               onClick={() => setActiveScreen('about')}

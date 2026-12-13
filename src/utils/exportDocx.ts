@@ -5,7 +5,7 @@ import {
   Paragraph,
   TextRun,
 } from 'docx';
-import type { FullAnalysisReport } from '../types/internpilot.ts';
+import type { FullAnalysisReport, SentenceVerificationAudit, StructuredClaimVerificationResult } from '../types/internpilot.ts';
 
 export interface VerifiedDocxDossierModel {
   title: string;
@@ -14,16 +14,21 @@ export interface VerifiedDocxDossierModel {
   roleTitle: string;
   overallScore: number;
   communicationTone: string;
+  requirementLedger: Array<{ text: string; category: string; sourceStatus: string; reviewStatus: string; sourceExcerpt: string | null; sourceLine: number | null }>;
+  requirementLedgerSummary: string;
   activeBullets: Array<{
     index: number;
     status: 'VERIFIED' | 'REWRITTEN';
     targetRequirement: string;
     finalBulletText: string;
     supportingCvLines: string[];
+    claimBreakdown: StructuredClaimVerificationResult[];
   }>;
   emailSubject: string;
   emailBody: string;
   linkedinMessage: string;
+  emailSentenceAudits: SentenceVerificationAudit[];
+  linkedinSentenceAudits: SentenceVerificationAudit[];
   improvements: Array<{
     index: number;
     priority: string;
@@ -48,6 +53,7 @@ export function buildVerifiedDocxDossierModel(
       targetRequirement: b.targetRequirement,
       finalBulletText: b.finalBulletText.trim(),
       supportingCvLines: b.supportingCvLines,
+      claimBreakdown: b.claimBreakdown || [],
     }));
 
   return {
@@ -57,10 +63,23 @@ export function buildVerifiedDocxDossierModel(
     roleTitle: report.jobAnalysis.roleTitle || 'Target Internship Role',
     overallScore: report.fitScore.overallScore,
     communicationTone: report.communicationTone || 'Professional',
+    requirementLedger: (report.jobRequirementLedger?.requirements || []).map((item) => ({
+      text: item.text,
+      category: item.category,
+      sourceStatus: item.sourceStatus,
+      reviewStatus: item.reviewStatus,
+      sourceExcerpt: item.sourceExcerpt,
+      sourceLine: item.sourceLine,
+    })),
+    requirementLedgerSummary: report.jobRequirementLedger
+      ? `Verified source matches: ${report.jobRequirementLedger.verifiedCount} | Unverified proposals: ${report.jobRequirementLedger.unverifiedCount} | Accepted for skill scoring: ${report.jobRequirementLedger.scoringReadyCount}`
+      : 'Requirement review ledger unavailable; skill scoring review provenance cannot be confirmed from this export.',
     activeBullets,
     emailSubject: report.finalVerification.communication.emailSubject,
     emailBody: report.finalVerification.communication.finalEmailBody,
     linkedinMessage: report.finalVerification.communication.finalLinkedinMessage,
+    emailSentenceAudits: report.finalVerification.communication.emailSentenceAudits || [],
+    linkedinSentenceAudits: report.finalVerification.communication.linkedinSentenceAudits || [],
     improvements: report.improvements.map((item, idx) => ({
       index: idx + 1,
       priority: item.priority,
@@ -107,13 +126,41 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
     metaLine
   );
 
-  // Section 1: Verified Tailored CV Bullets (REMOVED bullets excluded)
+  // Section 1: Candidate-reviewed JD requirement provenance
   pushParagraph(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      children: [new TextRun({ text: '1. Verified Tailored CV Bullets (Pass 2 Audited)', bold: true })],
+      children: [new TextRun({ text: '1. Job Requirement Review Ledger', bold: true })],
     }),
-    '1. Verified Tailored CV Bullets (Pass 2 Audited)'
+    '1. Job Requirement Review Ledger'
+  );
+  pushParagraph(
+    new Paragraph({ children: [new TextRun({ text: model.requirementLedgerSummary })] }),
+    model.requirementLedgerSummary
+  );
+  pushParagraph(
+    new Paragraph({ children: [new TextRun({ text: 'Only source-verified, candidate-accepted REQUIRED/PREFERRED entries are eligible for skill scoring.' })] }),
+    'Only source-verified, candidate-accepted REQUIRED/PREFERRED entries are eligible for skill scoring.'
+  );
+  if (model.requirementLedger.length === 0) {
+    pushParagraph(new Paragraph({ children: [new TextRun({ text: 'No requirement ledger entries are available.' })] }), 'No requirement ledger entries are available.');
+  }
+  for (const item of model.requirementLedger) {
+    const entry = `[${item.reviewStatus}] [${item.category}] [Source: ${item.sourceStatus}] ${item.text}`;
+    pushParagraph(new Paragraph({ children: [new TextRun({ text: entry, bold: true })] }), entry);
+    if (item.sourceExcerpt) {
+      const source = `JD source (line ${item.sourceLine ?? 'unknown'}): "${item.sourceExcerpt}"`;
+      pushParagraph(new Paragraph({ children: [new TextRun({ text: source, italics: true })] }), source);
+    }
+  }
+
+  // Section 2: Verified Tailored CV Bullets (REMOVED bullets excluded)
+  pushParagraph(
+    new Paragraph({
+      heading: HeadingLevel.HEADING_2,
+      children: [new TextRun({ text: '2. Verified Tailored CV Bullets (Pass 2 Audited)', bold: true })],
+    }),
+    '2. Verified Tailored CV Bullets (Pass 2 Audited)'
   );
 
   if (model.activeBullets.length === 0) {
@@ -150,6 +197,40 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
           evText
         );
       }
+
+      if (b.claimBreakdown.length > 0) {
+        const auditHeading = '   Claim-Level Evidence Audit:';
+        pushParagraph(new Paragraph({ children: [new TextRun({ text: auditHeading, bold: true })] }), auditHeading);
+        for (let claimIdx = 0; claimIdx < b.claimBreakdown.length; claimIdx++) {
+          const claim = b.claimBreakdown[claimIdx];
+          const claimLine = `   [${claim.claimId || `claim_${claimIdx + 1}`}] [${claim.verificationStatus}] ${claim.atomicClaimText || claim.claimText}`;
+          pushParagraph(new Paragraph({ children: [new TextRun({ text: claimLine, bold: true })] }), claimLine);
+          if (claim.exactSupportingCvLines.length > 0) {
+            for (const sourceLine of claim.exactSupportingCvLines) {
+              const sourceText = `      Claim CV Evidence: "${sourceLine}"`;
+              pushParagraph(new Paragraph({ children: [new TextRun({ text: sourceText, italics: true })] }), sourceText);
+            }
+          } else {
+            const missingEvidenceText = '      No supporting CV lines retained.';
+            pushParagraph(new Paragraph({ children: [new TextRun({ text: missingEvidenceText, color: '9A3412' })] }), missingEvidenceText);
+          }
+          if (claim.exactSourceSpan) {
+            const spanText = `      Matched source span: "${claim.exactSourceSpan}"`;
+            pushParagraph(new Paragraph({ children: [new TextRun({ text: spanText })] }), spanText);
+          } else {
+            const missingSpanText = '      No exact CV source span matched.';
+            pushParagraph(new Paragraph({ children: [new TextRun({ text: missingSpanText, color: '9A3412' })] }), missingSpanText);
+          }
+          for (const portion of claim.unsupportedPortions) {
+            const unsupportedText = `      Unsupported: ${portion}`;
+            pushParagraph(new Paragraph({ children: [new TextRun({ text: unsupportedText, color: '9A3412' })] }), unsupportedText);
+          }
+          if (claim.finalAcceptedText !== undefined) {
+            const acceptedText = `      Accepted text: ${claim.finalAcceptedText || '[none retained]'}`;
+            pushParagraph(new Paragraph({ children: [new TextRun({ text: acceptedText })] }), acceptedText);
+          }
+        }
+      }
     }
   }
 
@@ -157,9 +238,9 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
   pushParagraph(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      children: [new TextRun({ text: '2. Verified Internship Application Email', bold: true })],
+      children: [new TextRun({ text: '3. Verified Internship Application Email', bold: true })],
     }),
-    '2. Verified Internship Application Email'
+    '3. Verified Internship Application Email'
   );
 
   const subjText = `Subject: ${model.emailSubject}`;
@@ -181,13 +262,44 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
     );
   }
 
+  const appendSentenceAudits = (heading: string, audits: SentenceVerificationAudit[]) => {
+    const title = `   ${heading} Sentence Evidence Audit`;
+    pushParagraph(new Paragraph({ children: [new TextRun({ text: title, bold: true })] }), title);
+    if (audits.length === 0) {
+      const empty = '      No sentence-level audit records available.';
+      pushParagraph(new Paragraph({ children: [new TextRun({ text: empty })] }), empty);
+      return;
+    }
+    audits.forEach((audit, idx) => {
+      const sentence = `      [${idx + 1}] [${audit.status}] ${audit.sentenceText}`;
+      pushParagraph(new Paragraph({ children: [new TextRun({ text: sentence, bold: true })] }), sentence);
+      if (audit.finalSentenceText !== audit.sentenceText) {
+        const accepted = `         Accepted text: ${audit.finalSentenceText || '[none retained]'}`;
+        pushParagraph(new Paragraph({ children: [new TextRun({ text: accepted })] }), accepted);
+      }
+      for (const sourceLine of audit.exactSupportingCvLines) {
+        const evidence = `         Supporting CV line: "${sourceLine}"`;
+        pushParagraph(new Paragraph({ children: [new TextRun({ text: evidence, italics: true })] }), evidence);
+      }
+      for (const portion of audit.unsupportedPortions) {
+        const unsupported = `         Unsupported: ${portion}`;
+        pushParagraph(new Paragraph({ children: [new TextRun({ text: unsupported, color: '9A3412' })] }), unsupported);
+      }
+      if (audit.exactSourceSpan) {
+        const span = `         Matched source span: "${audit.exactSourceSpan}"`;
+        pushParagraph(new Paragraph({ children: [new TextRun({ text: span })] }), span);
+      }
+    });
+  };
+  appendSentenceAudits('Email', model.emailSentenceAudits);
+
   // Section 3: Verified LinkedIn Outreach Note
   pushParagraph(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      children: [new TextRun({ text: '3. Verified LinkedIn Outreach Note', bold: true })],
+      children: [new TextRun({ text: '4. Verified LinkedIn Outreach Note', bold: true })],
     }),
-    '3. Verified LinkedIn Outreach Note'
+    '4. Verified LinkedIn Outreach Note'
   );
 
   pushParagraph(
@@ -196,14 +308,15 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
     }),
     model.linkedinMessage
   );
+  appendSentenceAudits('LinkedIn', model.linkedinSentenceAudits);
 
   // Section 4: 5-Item Gap-Closure Checklist
   pushParagraph(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      children: [new TextRun({ text: '4. Actionable 5-Item Gap-Closure Checklist', bold: true })],
+      children: [new TextRun({ text: '5. Actionable 5-Item Gap-Closure Checklist', bold: true })],
     }),
-    '4. Actionable 5-Item Gap-Closure Checklist'
+    '5. Actionable 5-Item Gap-Closure Checklist'
   );
 
   for (const item of model.improvements) {
@@ -223,6 +336,14 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
       actionLine
     );
   }
+
+  const privacyNotice = 'Data Flow & Privacy Notice: PDFs are parsed in the browser. Extracted CV text and the job description are sent through the stateless Express verification proxy to the configured Google Gemini API. The application does not persist CV/JD content in browser storage, a server database, or server disk. The separate browser-based Tracker stores only application metadata (record ID, company, role, fit score, status, and timestamps) in localStorage; the theme preference is stored separately. Hosting and Gemini providers have separate retention policies; this application does not guarantee provider-side deletion or retention.';
+  pushParagraph(
+    new Paragraph({
+      children: [new TextRun({ text: privacyNotice, italics: true, color: '475569' })],
+    }),
+    privacyNotice
+  );
 
   const doc = new Document({
     sections: [

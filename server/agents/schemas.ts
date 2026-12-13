@@ -1,15 +1,16 @@
 import { type Schema, Type } from '@google/genai';
+import { computeDeterministicFitScore } from '../../src/utils/fitScoring.ts';
 import type {
   CVExtractionResult,
   JobAnalysisResult,
   FitScoreResult,
+  SkillMatchDetail,
   TailoredBulletDraft,
   CommunicationDraft,
   ImprovementRecommendation,
   VerificationPassResult,
   CriticEvaluationResult,
   VerifiedBullet,
-  SkillMatchDetail,
 } from '../../src/types/internpilot.ts';
 import {
   KNOWN_TECH_AND_DOMAIN_TERMS,
@@ -459,38 +460,160 @@ export function parseAndValidateJson<T>(rawText: string | undefined, agentName: 
 }
 
 export function validateCVExtractionRuntime(data: unknown, originalCvText?: string): CVExtractionResult {
-  const d = data as CVExtractionResult;
-  if (!d || typeof d !== 'object' || !Array.isArray(d.skills) || !Array.isArray(d.education)) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('CV Extractor response failed runtime schema validation.');
   }
+
+  const d = data as Record<string, unknown>;
+  const readText = (value: unknown, field: string, maxLength: number, allowEmpty = true): string => {
+    if (typeof value !== 'string') {
+      throw new Error(`CV Extractor ${field} must be a string.`);
+    }
+    const clean = value.trim();
+    if (!allowEmpty && !clean) {
+      throw new Error(`CV Extractor ${field} must not be empty.`);
+    }
+    if (clean.length > maxLength) {
+      throw new Error(`CV Extractor ${field} exceeds the ${maxLength}-character limit.`);
+    }
+    return clean;
+  };
+  const readRecord = (value: unknown, field: string): Record<string, unknown> => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      throw new Error(`CV Extractor ${field} must be an object.`);
+    }
+    return value as Record<string, unknown>;
+  };
+  const readArray = (value: unknown, field: string, maxItems: number): unknown[] => {
+    if (!Array.isArray(value)) {
+      throw new Error(`CV Extractor ${field} must be an array.`);
+    }
+    if (value.length > maxItems) {
+      throw new Error(`CV Extractor ${field} exceeds the ${maxItems}-item limit.`);
+    }
+    return value;
+  };
+  const readTextArray = (value: unknown, field: string, maxItems: number, maxLength: number): string[] =>
+    readArray(value, field, maxItems).map((item, index) =>
+      readText(item, `${field} item ${index + 1}`, maxLength, false)
+    );
+
+  const skills = readArray(d.skills, 'skills', 100).map((raw, index) => {
+    const item = readRecord(raw, `skill ${index + 1}`);
+    const skill = readText(item.skill, `skill ${index + 1} name`, 160, false);
+    const category = readText(item.category, `skill ${index + 1} category`, 120);
+    const evidenceLine = readText(item.evidenceLine, `skill ${index + 1} evidence line`, 4000);
+    return {
+      skill,
+      category,
+      evidenceLine,
+      evidenceTier: originalCvText ? classifySkillEvidenceTier(skill, originalCvText).tier : item.evidenceTier as CVExtractionResult['skills'][number]['evidenceTier'],
+    };
+  });
+
+  const education = readArray(d.education, 'education', 30).map((raw, index) => {
+    const item = readRecord(raw, `education entry ${index + 1}`);
+    return {
+      institution: readText(item.institution, `education entry ${index + 1} institution`, 300),
+      degree: readText(item.degree, `education entry ${index + 1} degree`, 240),
+      duration: readText(item.duration, `education entry ${index + 1} duration`, 160),
+      details: readText(item.details, `education entry ${index + 1} details`, 2000),
+      evidenceLine: readText(item.evidenceLine, `education entry ${index + 1} evidence line`, 4000),
+    };
+  });
+
+  const projects = readArray(d.projects ?? [], 'projects', 50).map((raw, index) => {
+    const item = readRecord(raw, `project ${index + 1}`);
+    return {
+      name: readText(item.name, `project ${index + 1} name`, 240),
+      technologies: readTextArray(item.technologies, `project ${index + 1} technologies`, 40, 120),
+      summary: readText(item.summary, `project ${index + 1} summary`, 3000),
+      metricsOrOutcomes: readTextArray(item.metricsOrOutcomes, `project ${index + 1} metrics`, 30, 500),
+      evidenceLines: readTextArray(item.evidenceLines, `project ${index + 1} evidence lines`, 30, 4000),
+    };
+  });
+
+  const experience = readArray(d.experience ?? [], 'experience', 50).map((raw, index) => {
+    const item = readRecord(raw, `experience entry ${index + 1}`);
+    return {
+      organization: readText(item.organization, `experience entry ${index + 1} organization`, 240),
+      role: readText(item.role, `experience entry ${index + 1} role`, 240),
+      duration: readText(item.duration, `experience entry ${index + 1} duration`, 160),
+      highlights: readTextArray(item.highlights, `experience entry ${index + 1} highlights`, 40, 2000),
+      evidenceLines: readTextArray(item.evidenceLines, `experience entry ${index + 1} evidence lines`, 40, 4000),
+    };
+  });
+
+  const certifications = readArray(d.certifications ?? [], 'certifications', 50).map((raw, index) => {
+    const item = readRecord(raw, `certification ${index + 1}`);
+    return {
+      name: readText(item.name, `certification ${index + 1} name`, 240),
+      issuer: readText(item.issuer, `certification ${index + 1} issuer`, 240),
+      evidenceLine: readText(item.evidenceLine, `certification ${index + 1} evidence line`, 4000),
+    };
+  });
+
+  const achievements = readArray(d.achievements ?? [], 'achievements', 50).map((raw, index) => {
+    const item = readRecord(raw, `achievement ${index + 1}`);
+    return {
+      title: readText(item.title, `achievement ${index + 1} title`, 300),
+      evidenceLine: readText(item.evidenceLine, `achievement ${index + 1} evidence line`, 4000),
+    };
+  });
+
   return {
-    candidateName: typeof d.candidateName === 'string' && d.candidateName.trim() ? d.candidateName.trim() : 'Candidate',
-    skills: d.skills.map((s) => ({
-      ...s,
-      evidenceTier: originalCvText ? classifySkillEvidenceTier(s.skill, originalCvText).tier : s.evidenceTier,
-    })),
-    education: d.education,
-    projects: Array.isArray(d.projects) ? d.projects : [],
-    experience: Array.isArray(d.experience) ? d.experience : [],
-    certifications: Array.isArray(d.certifications) ? d.certifications : [],
-    achievements: Array.isArray(d.achievements) ? d.achievements : [],
+    candidateName: typeof d.candidateName === 'string' && d.candidateName.trim()
+      ? readText(d.candidateName, 'candidate name', 240, false)
+      : 'Candidate',
+    skills,
+    education,
+    projects,
+    experience,
+    certifications,
+    achievements,
   };
 }
 
 export function validateJobAnalysisRuntime(data: unknown): JobAnalysisResult {
-  const d = data as JobAnalysisResult;
-  if (!d || typeof d !== 'object' || !Array.isArray(d.requiredSkills)) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Job Analyst response failed runtime schema validation.');
+  }
+  const d = data as Record<string, unknown>;
+  const readText = (value: unknown, field: string, maxLength: number): string => {
+    if (typeof value !== 'string') {
+      throw new Error(`Job Analyst ${field} must be a string.`);
+    }
+    const clean = value.trim();
+    if (clean.length > maxLength) {
+      throw new Error(`Job Analyst ${field} exceeds the ${maxLength}-character limit.`);
+    }
+    return clean;
+  };
+  const readStringArray = (value: unknown, field: string, maxItems: number, maxLength: number): string[] => {
+    if (!Array.isArray(value)) {
+      throw new Error(`Job Analyst ${field} must be an array.`);
+    }
+    if (value.length > maxItems) {
+      throw new Error(`Job Analyst ${field} exceeds the ${maxItems}-item limit.`);
+    }
+    return value.map((item, index) => readText(item, `${field} item ${index + 1}`, maxLength));
+  };
+  if (!Array.isArray(d.requiredSkills)) {
     throw new Error('Job Analyst response failed runtime schema validation.');
   }
   return {
-    companyName: typeof d.companyName === 'string' && d.companyName.trim() ? d.companyName.trim() : 'Target Company',
-    roleTitle: typeof d.roleTitle === 'string' && d.roleTitle.trim() ? d.roleTitle.trim() : 'Internship Role',
-    requiredSkills: d.requiredSkills,
-    preferredSkills: Array.isArray(d.preferredSkills) ? d.preferredSkills : [],
-    educationRequirements: Array.isArray(d.educationRequirements) ? d.educationRequirements : [],
-    experienceRequirements: Array.isArray(d.experienceRequirements) ? d.experienceRequirements : [],
-    responsibilities: Array.isArray(d.responsibilities) ? d.responsibilities : [],
-    keywords: Array.isArray(d.keywords) ? d.keywords : [],
+    companyName: typeof d.companyName === 'string' && d.companyName.trim()
+      ? readText(d.companyName, 'company name', 240)
+      : 'Target Company',
+    roleTitle: typeof d.roleTitle === 'string' && d.roleTitle.trim()
+      ? readText(d.roleTitle, 'role title', 240)
+      : 'Internship Role',
+    requiredSkills: readStringArray(d.requiredSkills, 'required skills', 100, 240),
+    preferredSkills: d.preferredSkills === undefined ? [] : readStringArray(d.preferredSkills, 'preferred skills', 100, 240),
+    educationRequirements: d.educationRequirements === undefined ? [] : readStringArray(d.educationRequirements, 'education requirements', 60, 500),
+    experienceRequirements: d.experienceRequirements === undefined ? [] : readStringArray(d.experienceRequirements, 'experience requirements', 60, 500),
+    responsibilities: d.responsibilities === undefined ? [] : readStringArray(d.responsibilities, 'responsibilities', 100, 1000),
+    keywords: d.keywords === undefined ? [] : readStringArray(d.keywords, 'keywords', 150, 160),
   };
 }
 
@@ -560,563 +683,216 @@ export function extractSkillsDeterministicallyFromJD(jobDescriptionText: string)
   return { requiredSkills, preferredSkills };
 }
 
-function canonicalSkillKey(rawSkill: string): string {
-  const norm = normalizeForEvidenceCheck(rawSkill);
-  if (norm === 'apache kafka' || norm === 'kafka') return 'kafka';
-  if (norm === 'express.js' || norm === 'express') return 'express';
-  if (norm === 'node.js' || norm === 'nodejs') return 'node.js';
-  if (norm === 'next.js' || norm === 'nextjs') return 'next.js';
-  if (norm === 'postgres' || norm === 'postgresql') return 'postgresql';
-  if (norm === 'k8s' || norm === 'kubernetes') return 'kubernetes';
-  return norm;
-}
-
-/**
- * Deterministic Fit Score Engine (Part 6).
- *
- * Rubric Weights:
- * - Required skills: 45 points
- * - Projects and practical experience: 25 points
- * - Preferred skills: 15 points
- * - Education and foundations: 15 points
- *
- * Guarantees:
- * 1. Required and preferred skills are extracted from the actual job description.
- * 2. Model-generated explanations cannot alter the deterministic score.
- * 3. Distinguishes exact (MATCHED: 1.0), partial (PARTIAL: 0.55 skills-list-only or 0.5 partial-token), and missing (MISSING: 0.0).
- * 4. Skills-list-only matches never receive project-experience credit.
- * 5. Repeated CV lines (keyed by normalizedLine) never generate duplicate credit.
- * 6. Project/employment credit requires meaningful technical supporting evidence.
- * 7. Explains every awarded point and every deduction.
- */
-export function computeDeterministicFitScore(params: {
-  originalCvText: string;
-  jobDescriptionText: string;
-  cvExtraction?: CVExtractionResult;
-  jobAnalysis?: JobAnalysisResult;
-  llmExplanationDraft?: Partial<FitScoreResult>;
-}): FitScoreResult {
-  const { originalCvText, jobDescriptionText, jobAnalysis, llmExplanationDraft } = params;
-  const trimmedCv = (originalCvText || '').trim();
-  const trimmedJd = (jobDescriptionText || '').trim();
-
-  const DISCLAIMER =
-    'This Fit Score is a deterministic 0–100 rubric calculated in application code measuring evidence-backed alignment with job requirements. It is NOT a hiring probability or automated rejection prediction.';
-
-  // Edge Case 1: Empty CV
-  if (!trimmedCv) {
-    return {
-      overallScore: 0,
-      scoreBreakdown: {
-        requiredSkillsScore: 0,
-        preferredSkillsScore: 0,
-        projectsAndExperienceScore: 0,
-        educationAndFoundationsScore: 0,
-      },
-      matchedSkills: [],
-      partiallyMatchedSkills: [],
-      missingSkills: [],
-      strengths: [],
-      gaps: ['CV text is empty; no skills, projects, experience, or education evidence could be verified.'],
-      awardedExplanations: [],
-      deductionExplanations: [
-        'Candidate CV is empty (-45 pts Required Skills, -25 pts Projects & Experience, -15 pts Preferred Skills, -15 pts Education).',
-      ],
-      scoreExplanation: 'Deterministic Rubric Score: 0/100. No CV text provided.',
-      disclaimer: DISCLAIMER,
-    };
-  }
-
-  const cvLines = parseCVLines(trimmedCv);
-  const employmentLines = cvLines.filter((l) => l.section === 'EXPERIENCE');
-  const projectLines = cvLines.filter((l) => l.section === 'PROJECTS');
-  const skillSectionLines = cvLines.filter((l) => l.section === 'SKILLS');
-  const educationLines = cvLines.filter((l) => l.section === 'EDUCATION');
-
-  // Extract required and preferred skills from jobAnalysis OR deterministically from jobDescriptionText
-  const fallbackFromJd = extractSkillsDeterministicallyFromJD(trimmedJd);
-  const rawRequired =
-    jobAnalysis && Array.isArray(jobAnalysis.requiredSkills) && jobAnalysis.requiredSkills.length > 0
-      ? jobAnalysis.requiredSkills
-      : fallbackFromJd.requiredSkills;
-  const rawPreferred =
-    jobAnalysis && Array.isArray(jobAnalysis.preferredSkills) && jobAnalysis.preferredSkills.length > 0
-      ? jobAnalysis.preferredSkills
-      : fallbackFromJd.preferredSkills;
-
-  // Deduplicate skill lists case-insensitively and across canonical aliases while preserving order
-  const dedupeSkills = (list: string[], excludeSet = new Set<string>()): string[] => {
-    const out: string[] = [];
-    for (const item of list) {
-      const clean = (item || '').trim();
-      if (!clean) continue;
-      const key = canonicalSkillKey(clean);
-      if (!key || excludeSet.has(key)) continue;
-      excludeSet.add(key);
-      out.push(clean);
-    }
-    return out;
-  };
-
-  const seenSkillKeys = new Set<string>();
-  const requiredSkills = dedupeSkills(rawRequired, seenSkillKeys);
-  const preferredSkills = dedupeSkills(rawPreferred, seenSkillKeys);
-
-  const matchedSkills: SkillMatchDetail[] = [];
-  const partiallyMatchedSkills: SkillMatchDetail[] = [];
-  const missingSkills: SkillMatchDetail[] = [];
-  const awardedExplanations: string[] = [];
-  const deductionExplanations: string[] = [];
-
-  const isAccomplishmentVerbPresent = (normLine: string): boolean =>
-    /\b(?:built|engineered|implemented|developed|processed|created|designed|migrated|wrote|collaborated|optimized|reduced|reducing|deployed|configured|integrated|verified|automated|architected|tested|refactored)\b/i.test(
-      normLine
-    );
-
-  const isMeaningfulTechnicalEvidenceLine = (normLine: string): boolean => {
-    const uniqueTokens = Array.from(new Set(normLine.split(' ').filter((t) => t.length > 2)));
-    if (uniqueTokens.length < 4) return false;
-    if (!isAccomplishmentVerbPresent(normLine)) return false;
-    const hasTech = KNOWN_TECH_AND_DOMAIN_TERMS.some((term) => {
-      if (term.length < 2) return false;
-      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i').test(` ${normLine} `);
-    });
-    const hasEngArtifact =
-      /\b(?:api|endpoint|backend|frontend|service|database|pipeline|test|latency|deployment|algorithm|architecture|server|web|app|application|system|code|schema|query|component|dashboard|microservice|authentication)\b/i.test(
-        normLine
-      );
-    return hasTech || hasEngArtifact;
-  };
-
-  // Identify which project and employment entityGroups actually contain at least one meaningful accomplishment bullet
-  const validProjectEntityGroups = new Set(
-    projectLines.filter((l) => isMeaningfulTechnicalEvidenceLine(l.normalizedLine)).map((l) => l.entityGroup)
-  );
-  const validEmploymentEntityGroups = new Set(
-    employmentLines.filter((l) => isMeaningfulTechnicalEvidenceLine(l.normalizedLine)).map((l) => l.entityGroup)
-  );
-
-  const entityHasQuantifiedOutcome = (entityGroup: string): boolean =>
-    cvLines
-      .filter((l) => l.entityGroup === entityGroup && isMeaningfulTechnicalEvidenceLine(l.normalizedLine))
-      .some((l) => extractNumericMentionsWithContext(l.cleanLine).some((m) => m.unitCategory !== 'YEAR_DATE'));
-
-  function evaluateSkillAgainstCV(skillName: string, isRequired: boolean): { credit: number; detail: SkillMatchDetail } {
-    const normSkill = normalizeForEvidenceCheck(skillName);
-    const skillTokens = normSkill.split(' ').filter((t) => t.length >= 2 && t !== 'and' && t !== 'or' && t !== 'with');
-
-    const matchesLineFull = (normLine: string): boolean => {
-      if (normLine.includes(normSkill)) return true;
-      if (normSkill.includes('test') && /\b(?:pytest|jest|unit test|regression)\b/.test(normLine)) return true;
-      if (normSkill.includes('rest api') && /\b(?:rest|endpoint|api)\b/.test(normLine)) return true;
-      if (normSkill.includes('ci/cd') && /\b(?:github actions|ci|pull request)\b/.test(normLine)) return true;
-      if (skillTokens.length >= 2 && skillTokens.every((t) => normLine.includes(t))) return true;
-      return false;
-    };
-
-    const matchesLinePartialTokens = (normLine: string): boolean => {
-      if (skillTokens.length < 2) return false;
-      const matchedCount = skillTokens.filter((t) => normLine.includes(t)).length;
-      return matchedCount > 0 && matchedCount < skillTokens.length;
-    };
-
-    // 1. Check Employment Experience lines (only inside employment entities with real accomplishment evidence)
-    const empMatch = employmentLines.find(
-      (l) => validEmploymentEntityGroups.has(l.entityGroup) && matchesLineFull(l.normalizedLine)
-    );
-    if (empMatch) {
-      const hasMetrics =
-        extractNumericMentionsWithContext(empMatch.cleanLine).some((m) => m.unitCategory !== 'YEAR_DATE') ||
-        entityHasQuantifiedOutcome(empMatch.entityGroup);
-      const credit = hasMetrics ? 1.0 : 0.95;
-      const tier = hasMetrics ? 'QUANTIFIED_EVIDENCE' : 'EMPLOYMENT_EVIDENCE';
-      awardedExplanations.push(
-        `Awarded ${Math.round(credit * 100)}% credit (${tier}) for ${isRequired ? 'required' : 'preferred'} skill "${skillName}" via employment evidence: "${empMatch.cleanLine}"`
-      );
-      if (!hasMetrics) {
-        deductionExplanations.push(
-          `${isRequired ? 'Required' : 'Preferred'} skill "${skillName}" is used in employment without a quantified outcome metric (awarded 95% employment credit, -5% vs quantified evidence).`
-        );
-      }
-      return {
-        credit,
-        detail: {
-          skill: skillName,
-          status: 'MATCHED',
-          evidenceSource: 'EMPLOYMENT',
-          evidenceTier: tier,
-          rationale: hasMetrics
-            ? `Demonstrated in employment experience with measurable evidence: "${empMatch.cleanLine}"`
-            : `Demonstrated in employment experience (unquantified): "${empMatch.cleanLine}"`,
-          evidenceLine: empMatch.cleanLine,
-        },
-      };
-    }
-
-    // 2. Check Project lines (only inside project entities with real accomplishment evidence, never bare keyword headers)
-    const projMatch = projectLines.find(
-      (l) => validProjectEntityGroups.has(l.entityGroup) && matchesLineFull(l.normalizedLine)
-    );
-    if (projMatch) {
-      const hasMetrics =
-        extractNumericMentionsWithContext(projMatch.cleanLine).some((m) => m.unitCategory !== 'YEAR_DATE') ||
-        entityHasQuantifiedOutcome(projMatch.entityGroup);
-      const credit = hasMetrics ? 1.0 : 0.9;
-      const tier = hasMetrics ? 'QUANTIFIED_EVIDENCE' : 'PROJECT_EVIDENCE';
-      awardedExplanations.push(
-        `Awarded ${Math.round(credit * 100)}% credit (${tier}) for ${isRequired ? 'required' : 'preferred'} skill "${skillName}" via project evidence: "${projMatch.cleanLine}"`
-      );
-      if (!hasMetrics) {
-        deductionExplanations.push(
-          `${isRequired ? 'Required' : 'Preferred'} skill "${skillName}" is used in a project without a quantified outcome metric (awarded 90% project credit, -10% vs quantified evidence).`
-        );
-      }
-      return {
-        credit,
-        detail: {
-          skill: skillName,
-          status: 'MATCHED',
-          evidenceSource: 'PROJECT',
-          evidenceTier: tier,
-          rationale: hasMetrics
-            ? `Demonstrated in project evidence with measurable outcome: "${projMatch.cleanLine}"`
-            : `Demonstrated in project evidence (unquantified): "${projMatch.cleanLine}"`,
-          evidenceLine: projMatch.cleanLine,
-        },
-      };
-    }
-
-    // 3. Check Skills list only (or bare keyword mention without accomplishment evidence -> Partial credit 0.55)
-    const skillListMatch =
-      skillSectionLines.find((l) => matchesLineFull(l.normalizedLine)) ||
-      cvLines.find((l) => matchesLineFull(l.normalizedLine));
-    if (skillListMatch) {
-      awardedExplanations.push(
-        `Awarded partial credit (55%) for ${isRequired ? 'required' : 'preferred'} skill "${skillName}" (skills-list-only entry).`
-      );
-      deductionExplanations.push(
-        `${isRequired ? 'Required' : 'Preferred'} skill "${skillName}" is listed as a keyword without a dedicated project or internship accomplishment bullet (awarded 55% partial skill credit, -45% deducted).`
-      );
-      return {
-        credit: 0.55,
-        detail: {
-          skill: skillName,
-          status: 'PARTIAL',
-          evidenceSource: 'SKILLS_LIST_ONLY',
-          evidenceTier: 'SKILLS_LIST_ONLY',
-          rationale: `Listed as keyword without project/employment accomplishment proof: "${skillListMatch.cleanLine}"`,
-          evidenceLine: skillListMatch.cleanLine,
-        },
-      };
-    }
-
-    // 4. Check composite partial-token match (e.g. "PostgreSQL and Redis" where CV has PostgreSQL)
-    const partialTokenLine = [...employmentLines, ...projectLines, ...skillSectionLines].find((l) =>
-      matchesLinePartialTokens(l.normalizedLine)
-    );
-    if (partialTokenLine) {
-      awardedExplanations.push(
-        `Awarded partial credit (50%) for composite requirement "${skillName}" partially matched in "${partialTokenLine.cleanLine}".`
-      );
-      deductionExplanations.push(
-        `${isRequired ? 'Required' : 'Preferred'} requirement "${skillName}" is only partially matched in CV evidence (awarded 50% partial credit).`
-      );
-      return {
-        credit: 0.5,
-        detail: {
-          skill: skillName,
-          status: 'PARTIAL',
-          evidenceSource: 'PARTIAL_TOKEN',
-          rationale: `Partially matched composite requirement in CV line: "${partialTokenLine.cleanLine}"`,
-          evidenceLine: partialTokenLine.cleanLine,
-        },
-      };
-    }
-
-    // 5. Absent from CV
-    deductionExplanations.push(
-      `${isRequired ? 'Required' : 'Preferred'} skill "${skillName}" has no supporting evidence in the CV (0 points awarded).`
-    );
-    return {
-      credit: 0,
-      detail: {
-        skill: skillName,
-        status: 'MISSING',
-        evidenceSource: 'ABSENT',
-        evidenceTier: 'ABSENT',
-        rationale: `Not found in candidate CV skills, projects, or experience.`,
-      },
-    };
-  }
-
-  // Category 1: Required Skills (45 points max)
-  let reqCreditSum = 0;
-  for (const reqSkill of requiredSkills) {
-    const res = evaluateSkillAgainstCV(reqSkill, true);
-    reqCreditSum += res.credit;
-    if (res.detail.status === 'MATCHED') matchedSkills.push(res.detail);
-    else if (res.detail.status === 'PARTIAL') partiallyMatchedSkills.push(res.detail);
-    else missingSkills.push(res.detail);
-  }
-  const requiredSkillsScore =
-    requiredSkills.length > 0
-      ? Math.min(45, Math.max(0, Math.round((reqCreditSum / requiredSkills.length) * 45)))
-      : 0;
-  if (requiredSkills.length === 0) {
-    deductionExplanations.push('No required skills found in job description (0/45 points awarded for Required Skills).');
-  } else {
-    awardedExplanations.push(`Required Skills category: ${requiredSkillsScore}/45 points awarded across ${requiredSkills.length} unique requirement(s).`);
-  }
-
-  // Category 2: Preferred Skills (15 points max)
-  let prefCreditSum = 0;
-  for (const prefSkill of preferredSkills) {
-    const res = evaluateSkillAgainstCV(prefSkill, false);
-    prefCreditSum += res.credit;
-    if (res.detail.status === 'MATCHED') matchedSkills.push(res.detail);
-    else if (res.detail.status === 'PARTIAL') partiallyMatchedSkills.push(res.detail);
-    else missingSkills.push(res.detail);
-  }
-  const preferredSkillsScore =
-    preferredSkills.length > 0
-      ? Math.min(15, Math.max(0, Math.round((prefCreditSum / preferredSkills.length) * 15)))
-      : 0;
-  if (preferredSkills.length === 0) {
-    deductionExplanations.push('No preferred skills found in job description (0/15 points awarded for Preferred Skills).');
-  } else {
-    awardedExplanations.push(`Preferred Skills category: ${preferredSkillsScore}/15 points awarded across ${preferredSkills.length} unique preferred skill(s).`);
-  }
-
-  // Category 3: Projects & Practical Experience Depth (25 points max)
-  // Deduplicate by canonicalized unique token signature so duplicate CV lines or repeated keywords never inflate the score.
-  const CONNECTOR_STOP_WORDS = new Set(['and', 'the', 'for', 'with', 'using', 'via', 'from', 'into']);
-  const canonicalizeEvidenceSignature = (normLine: string): string =>
-    Array.from(
-      new Set(normLine.split(' ').filter((t) => t.length > 0 && !CONNECTOR_STOP_WORDS.has(t)))
-    ).join(' ');
-
-  const uniqueProjectEvidence = new Set(
-    projectLines
-      .filter((l) => isMeaningfulTechnicalEvidenceLine(l.normalizedLine))
-      .map((l) => canonicalizeEvidenceSignature(l.normalizedLine))
-  );
-  const uniqueEmploymentEvidence = new Set(
-    employmentLines
-      .filter((l) => isMeaningfulTechnicalEvidenceLine(l.normalizedLine))
-      .map((l) => canonicalizeEvidenceSignature(l.normalizedLine))
-  );
-  const uniqueMetricLines = new Set(
-    cvLines
-      .filter(
-        (l) =>
-          (l.section === 'PROJECTS' || l.section === 'EXPERIENCE') &&
-          isMeaningfulTechnicalEvidenceLine(l.normalizedLine) &&
-          extractNumericMentionsWithContext(l.cleanLine).some((m) => m.unitCategory !== 'YEAR_DATE')
-      )
-      .map((l) => canonicalizeEvidenceSignature(l.normalizedLine))
-  );
-
-  const projPts = Math.min(10, Math.round((Math.min(4, uniqueProjectEvidence.size) / 4) * 10));
-  const empPts = Math.min(10, Math.round((Math.min(3, uniqueEmploymentEvidence.size) / 3) * 10));
-  const metricPts = Math.min(5, Math.round((Math.min(2, uniqueMetricLines.size) / 2) * 5));
-  const projectsAndExperienceScore = projPts + empPts + metricPts;
-
-  if (projPts > 0) {
-    awardedExplanations.push(`Project Evidence Depth: +${projPts}/10 pts from ${uniqueProjectEvidence.size} unique relevant technical project line(s).`);
-  } else {
-    deductionExplanations.push('No relevant technical project evidence lines detected (-10 pts from Projects & Experience).');
-  }
-  if (empPts > 0) {
-    awardedExplanations.push(`Employment Experience Depth: +${empPts}/10 pts from ${uniqueEmploymentEvidence.size} unique relevant internship/employment line(s).`);
-  } else {
-    deductionExplanations.push('No prior internship or work experience section lines detected (-10 pts from Projects & Experience).');
-  }
-  if (metricPts > 0) {
-    awardedExplanations.push(`Quantified Technical Outcomes: +${metricPts}/5 pts from ${uniqueMetricLines.size} unique metric-bearing project/experience line(s).`);
-  } else {
-    deductionExplanations.push('No quantified technical outcomes or latency/accuracy metrics detected in project/experience lines (-5 pts).');
-  }
-
-  // Category 4: Education & Technical Foundations (15 points max)
-  let educationAndFoundationsScore = 0;
-  const normEdu = educationLines.map((l) => l.normalizedLine).join(' ');
-  if (educationLines.length > 0) {
-    educationAndFoundationsScore += 7;
-    awardedExplanations.push('Formal Education Entry: +7/7 pts for documented university degree entry.');
-  } else {
-    deductionExplanations.push('No formal education entry detected (-7 pts).');
-  }
-  if (/\b(?:computer science|information technology|software|engineering|b\.tech|b\.e|bachelor)\b/i.test(normEdu)) {
-    educationAndFoundationsScore += 5;
-    awardedExplanations.push('Degree Field Alignment: +5/5 pts for CS/Engineering degree alignment.');
-  } else {
-    deductionExplanations.push('CS/Engineering degree field alignment not explicitly confirmed in education section (-5 pts).');
-  }
-  if (
-    /\b(?:data structures|algorithms|operating systems|database|networks|cgpa|leetcode)\b/i.test(
-      normalizeForEvidenceCheck(trimmedCv)
-    )
-  ) {
-    educationAndFoundationsScore += 3;
-    awardedExplanations.push('CS Foundations & Coursework: +3/3 pts for verified core CS foundations/coursework.');
-  } else {
-    deductionExplanations.push('Core CS coursework or algorithmic foundation keywords not detected (-3 pts).');
-  }
-
-  const overallScore = Math.min(
-    100,
-    Math.max(0, requiredSkillsScore + preferredSkillsScore + projectsAndExperienceScore + educationAndFoundationsScore)
-  );
-
-  // Sanitize any LLM-drafted strengths/gaps so fabricated model explanations cannot leak unsupported metrics or technologies
-  const sanitizeExplanationList = (items: string[] | undefined): string[] => {
-    if (!Array.isArray(items)) return [];
-    return items.filter((item) => {
-      if (typeof item !== 'string' || !item.trim()) return false;
-      const badNums = findUnverifiedNumbersInText(item, trimmedCv);
-      const badTerms = findUnsupportedTermsInText(item, trimmedCv, {
-        companyName: jobAnalysis?.companyName,
-        roleTitle: jobAnalysis?.roleTitle,
-      });
-      return badNums.length === 0 && badTerms.length === 0;
-    });
-  };
-
-  const safeLlmStrengths = sanitizeExplanationList(llmExplanationDraft?.strengths);
-  const strengths =
-    safeLlmStrengths.length > 0
-      ? safeLlmStrengths
-      : [
-          `Demonstrated ${matchedSkills.length} target skills with direct project or internship evidence.`,
-          `Verified ${uniqueProjectEvidence.size} unique project evidence lines and ${uniqueEmploymentEvidence.size} unique employment lines.`,
-        ];
-
-  const deterministicGaps = [
-    ...missingSkills.map((m) => `Missing evidence for ${m.skill}.`),
-    ...partiallyMatchedSkills.map((p) => `${p.skill} is only partially matched (${p.evidenceSource === 'SKILLS_LIST_ONLY' ? 'listed in skills without project/internship proof' : 'partial composite match'}).`),
-  ];
-
-  const safeLlmGaps = sanitizeExplanationList(llmExplanationDraft?.gaps);
-  const gaps = Array.from(new Set([...deterministicGaps, ...safeLlmGaps])).slice(0, 8);
-
-  return {
-    overallScore,
-    scoreBreakdown: {
-      requiredSkillsScore,
-      preferredSkillsScore,
-      projectsAndExperienceScore,
-      educationAndFoundationsScore,
-    },
-    matchedSkills,
-    partiallyMatchedSkills,
-    missingSkills,
-    strengths,
-    gaps,
-    awardedExplanations,
-    deductionExplanations,
-    scoreExplanation: `Deterministic Rubric Score: ${overallScore}/100 (Required Skills: ${requiredSkillsScore}/45, Projects & Experience: ${projectsAndExperienceScore}/25, Preferred Skills: ${preferredSkillsScore}/15, Education & Foundations: ${educationAndFoundationsScore}/15). Calculated directly from verified CV line evidence.`,
-    disclaimer: DISCLAIMER,
-  };
-}
-
 export function validateFitScoreRuntime(
   data: unknown,
   context?: { originalCvText?: string; jobDescriptionText?: string; jobAnalysis?: JobAnalysisResult; cvExtraction?: CVExtractionResult }
 ): FitScoreResult {
-  const d = data as Partial<FitScoreResult>;
-  if (!d || typeof d !== 'object') {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('Fit Scorer response failed runtime schema validation.');
   }
-
+  const d = data as Record<string, unknown>;
   if (context && typeof context.originalCvText === 'string') {
     return computeDeterministicFitScore({
       originalCvText: context.originalCvText,
       jobDescriptionText: context.jobDescriptionText || '',
       cvExtraction: context.cvExtraction,
       jobAnalysis: context.jobAnalysis,
-      llmExplanationDraft: d,
+      llmExplanationDraft: d as Partial<FitScoreResult>,
     });
   }
-
-  if (typeof d.overallScore !== 'number' || !d.scoreBreakdown) {
+  const breakdown = d.scoreBreakdown;
+  if (!Number.isFinite(d.overallScore) || typeof d.overallScore !== 'number' ||
+      !breakdown || typeof breakdown !== 'object' || Array.isArray(breakdown)) {
     throw new Error('Fit Scorer response failed runtime schema validation.');
   }
-  const reqScore = Math.min(45, Math.max(0, Math.round(d.scoreBreakdown.requiredSkillsScore || 0)));
-  const prefScore = Math.min(15, Math.max(0, Math.round(d.scoreBreakdown.preferredSkillsScore || 0)));
-  const projScore = Math.min(25, Math.max(0, Math.round(d.scoreBreakdown.projectsAndExperienceScore || 0)));
-  const eduScore = Math.min(15, Math.max(0, Math.round(d.scoreBreakdown.educationAndFoundationsScore || 0)));
-  const computedSum = reqScore + prefScore + projScore + eduScore;
-
+  const scores = breakdown as Record<string, unknown>;
+  const scoreFields = [
+    ['requiredSkillsScore', 45],
+    ['preferredSkillsScore', 15],
+    ['projectsAndExperienceScore', 25],
+    ['educationAndFoundationsScore', 15],
+  ] as const;
+  const normalizedScores = {} as Record<(typeof scoreFields)[number][0], number>;
+  for (const [field, maximum] of scoreFields) {
+    const value = scores[field];
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > maximum) {
+      throw new Error(`Fit Scorer ${field} must be a finite number between 0 and ${maximum}.`);
+    }
+    normalizedScores[field] = Math.round(value);
+  }
+  if (d.overallScore < 0 || d.overallScore > 100) {
+    throw new Error('Fit Scorer overallScore must be between 0 and 100.');
+  }
+  const readTextArray = (value: unknown, field: string, maxItems = 100, maxLength = 1200): string[] => {
+    if (value === undefined) return [];
+    if (!Array.isArray(value) || value.length > maxItems) {
+      throw new Error(`Fit Scorer ${field} must be an array with at most ${maxItems} entries.`);
+    }
+    return value.map((item, index) => {
+      if (typeof item !== 'string' || !item.trim() || item.length > maxLength) {
+        throw new Error(`Fit Scorer ${field} entry ${index + 1} must be non-empty text within ${maxLength} characters.`);
+      }
+      return item.trim();
+    });
+  };
+  const readSkillArray = (value: unknown, field: string, status: 'MATCHED' | 'PARTIAL' | 'MISSING'): SkillMatchDetail[] => {
+    if (value === undefined) return [];
+    if (!Array.isArray(value) || value.length > 100) {
+      throw new Error(`Fit Scorer ${field} must be an array with at most 100 entries.`);
+    }
+    return value.map((raw, index) => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new Error(`Fit Scorer ${field} entry ${index + 1} must be an object.`);
+      }
+      const item = raw as Record<string, unknown>;
+      if (typeof item.skill !== 'string' || !item.skill.trim() || item.skill.length > 160 ||
+          typeof item.rationale !== 'string' || !item.rationale.trim() || item.rationale.length > 1200) {
+        throw new Error(`Fit Scorer ${field} entry ${index + 1} has invalid skill or rationale text.`);
+      }
+      for (const optionalField of ['evidenceSource', 'evidenceTier', 'evidenceLine']) {
+        if (item[optionalField] !== undefined && item[optionalField] !== null && typeof item[optionalField] !== 'string') {
+          throw new Error(`Fit Scorer ${field} entry ${index + 1} ${optionalField} must be a string.`);
+        }
+      }
+      if (typeof item.evidenceLine === 'string' && item.evidenceLine.length > 4000) {
+        throw new Error(`Fit Scorer ${field} entry ${index + 1} evidenceLine exceeds the 4000-character limit.`);
+      }
+      return { ...item, skill: item.skill.trim(), rationale: item.rationale.trim(), status } as unknown as SkillMatchDetail;
+    });
+  };
+  const computedSum = scoreFields.reduce((sum, [field]) => sum + normalizedScores[field], 0);
   return {
-    overallScore: Math.min(100, Math.max(0, computedSum)),
+    overallScore: computedSum,
     scoreBreakdown: {
-      requiredSkillsScore: reqScore,
-      preferredSkillsScore: prefScore,
-      projectsAndExperienceScore: projScore,
-      educationAndFoundationsScore: eduScore,
+      requiredSkillsScore: normalizedScores.requiredSkillsScore,
+      preferredSkillsScore: normalizedScores.preferredSkillsScore,
+      projectsAndExperienceScore: normalizedScores.projectsAndExperienceScore,
+      educationAndFoundationsScore: normalizedScores.educationAndFoundationsScore,
     },
-    matchedSkills: Array.isArray(d.matchedSkills)
-      ? d.matchedSkills.map((s) => ({ ...s, status: 'MATCHED' as const }))
-      : [],
-    partiallyMatchedSkills: Array.isArray(d.partiallyMatchedSkills)
-      ? d.partiallyMatchedSkills.map((s) => ({ ...s, status: 'PARTIAL' as const }))
-      : [],
-    missingSkills: Array.isArray(d.missingSkills)
-      ? d.missingSkills.map((s) => ({ ...s, status: 'MISSING' as const }))
-      : [],
-    strengths: Array.isArray(d.strengths) ? d.strengths : [],
-    gaps: Array.isArray(d.gaps) ? d.gaps : [],
-    awardedExplanations: Array.isArray(d.awardedExplanations) ? d.awardedExplanations : [],
-    deductionExplanations: Array.isArray(d.deductionExplanations) ? d.deductionExplanations : [],
-    scoreExplanation: typeof d.scoreExplanation === 'string' ? d.scoreExplanation : '',
+    matchedSkills: readSkillArray(d.matchedSkills, 'matchedSkills', 'MATCHED'),
+    partiallyMatchedSkills: readSkillArray(d.partiallyMatchedSkills, 'partiallyMatchedSkills', 'PARTIAL'),
+    missingSkills: readSkillArray(d.missingSkills, 'missingSkills', 'MISSING'),
+    strengths: readTextArray(d.strengths, 'strengths'),
+    gaps: readTextArray(d.gaps, 'gaps'),
+    awardedExplanations: readTextArray(d.awardedExplanations, 'awardedExplanations'),
+    deductionExplanations: readTextArray(d.deductionExplanations, 'deductionExplanations'),
+    scoreExplanation: typeof d.scoreExplanation === 'string' ? d.scoreExplanation.slice(0, 4000) : '',
     disclaimer:
       'This Fit Score is a deterministic 0–100 rubric calculated in application code measuring evidence-backed alignment with job requirements. It is NOT a hiring probability or automated rejection prediction.',
   };
 }
 
 export function validateResumeBulletsRuntime(data: unknown): TailoredBulletDraft[] {
-  const d = data as { bullets?: TailoredBulletDraft[] };
+  const d = data as { bullets?: unknown[] } | null;
   if (!d || !Array.isArray(d.bullets) || d.bullets.length < 4 || d.bullets.length > 6) {
     throw new Error(
       `Resume Writer must generate between 4 and 6 bullets (received ${d && Array.isArray(d.bullets) ? d.bullets.length : 0}).`
     );
   }
-  return d.bullets.map((b, idx) => ({
-    id: b.id || `bullet_${idx + 1}`,
-    bulletText: String(b.bulletText || '').trim(),
-    targetRequirement: String(b.targetRequirement || '').trim(),
-    claimedEvidenceLine: String(b.claimedEvidenceLine || '').trim(),
-  }));
+
+  const readRequiredText = (value: unknown, field: string, maxLength: number): string => {
+    if (typeof value !== 'string') {
+      throw new Error(`Resume Writer bullet ${field} must be a string.`);
+    }
+    const clean = value.trim();
+    if (!clean) throw new Error(`Resume Writer bullet ${field} must not be empty.`);
+    if (clean.length > maxLength) {
+      throw new Error(`Resume Writer bullet ${field} exceeds the ${maxLength}-character limit.`);
+    }
+    return clean;
+  };
+
+  const seenIds = new Set<string>();
+  return d.bullets.map((rawBullet, idx) => {
+    if (!rawBullet || typeof rawBullet !== 'object' || Array.isArray(rawBullet)) {
+      throw new Error(`Resume Writer bullet ${idx + 1} must be an object.`);
+    }
+    const bullet = rawBullet as Record<string, unknown>;
+    const id = bullet.id === undefined || bullet.id === null || bullet.id === ''
+      ? `bullet_${idx + 1}`
+      : readRequiredText(bullet.id, 'id', 128);
+    if (seenIds.has(id)) {
+      throw new Error(`Resume Writer bullet IDs must be unique (duplicate ID: ${id}).`);
+    }
+    seenIds.add(id);
+    return {
+      id,
+      bulletText: readRequiredText(bullet.bulletText, 'text', 2000),
+      targetRequirement: readRequiredText(bullet.targetRequirement, 'target requirement', 240),
+      claimedEvidenceLine: readRequiredText(bullet.claimedEvidenceLine, 'claimed evidence line', 4000),
+    };
+  });
 }
 
 export function validateCommunicationRuntime(data: unknown): CommunicationDraft {
-  const d = data as CommunicationDraft;
-  if (!d || typeof d.emailSubject !== 'string' || typeof d.emailBody !== 'string' || typeof d.linkedinMessage !== 'string') {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('Communication Writer response failed runtime schema validation.');
   }
+  const d = data as Record<string, unknown>;
+  const readText = (value: unknown, field: string, maxLength: number): string => {
+    if (typeof value !== 'string') throw new Error(`Communication Writer ${field} must be a string.`);
+    const clean = value.trim();
+    if (!clean) throw new Error(`Communication Writer ${field} must not be empty.`);
+    if (clean.length > maxLength) throw new Error(`Communication Writer ${field} exceeds the ${maxLength}-character limit.`);
+    return clean;
+  };
+  const claimedEvidenceLines = d.claimedEvidenceLines === undefined
+    ? []
+    : (() => {
+        if (!Array.isArray(d.claimedEvidenceLines) || d.claimedEvidenceLines.length > 50) {
+          throw new Error('Communication Writer claimedEvidenceLines must be an array of at most 50 items.');
+        }
+        return d.claimedEvidenceLines.map((line, index) =>
+          readText(line, `claimedEvidenceLines item ${index + 1}`, 4000)
+        );
+      })();
   return {
-    emailSubject: d.emailSubject.trim(),
-    emailBody: d.emailBody.trim(),
-    linkedinMessage: d.linkedinMessage.trim(),
-    claimedEvidenceLines: Array.isArray(d.claimedEvidenceLines) ? d.claimedEvidenceLines : [],
+    emailSubject: readText(d.emailSubject, 'emailSubject', 500),
+    emailBody: readText(d.emailBody, 'emailBody', 12000),
+    linkedinMessage: readText(d.linkedinMessage, 'linkedinMessage', 2000),
+    claimedEvidenceLines,
   };
 }
 
 export function validateImprovementsRuntime(data: unknown): ImprovementRecommendation[] {
-  const d = data as { recommendations?: ImprovementRecommendation[] };
-  if (!d || !Array.isArray(d.recommendations) || d.recommendations.length !== 5) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Improvement Advisor response failed runtime schema validation.');
+  }
+  const d = data as Record<string, unknown>;
+  if (!Array.isArray(d.recommendations) || d.recommendations.length !== 5) {
     throw new Error(
-      `Improvement Advisor must return exactly 5 recommendations (received ${d && Array.isArray(d.recommendations) ? d.recommendations.length : 0}).`
+      `Improvement Advisor must return exactly 5 recommendations (received ${Array.isArray(d.recommendations) ? d.recommendations.length : 0}).`
     );
   }
-  return d.recommendations.map((rec, idx) => ({
-    id: rec.id || `rec_${idx + 1}`,
-    gapAddressed: String(rec.gapAddressed || '').trim(),
-    recommendation: String(rec.recommendation || '').trim(),
-    concreteAction: String(rec.concreteAction || '').trim(),
-    priority: rec.priority === 'MEDIUM' ? 'MEDIUM' : 'HIGH',
-  }));
+  const readText = (value: unknown, field: string, maxLength: number): string => {
+    if (typeof value !== 'string') throw new Error(`Improvement Advisor ${field} must be a string.`);
+    const clean = value.trim();
+    if (!clean) throw new Error(`Improvement Advisor ${field} must not be empty.`);
+    if (clean.length > maxLength) throw new Error(`Improvement Advisor ${field} exceeds the ${maxLength}-character limit.`);
+    return clean;
+  };
+  const seenIds = new Set<string>();
+  return d.recommendations.map((raw, idx) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new Error(`Improvement Advisor recommendation ${idx + 1} must be an object.`);
+    }
+    const rec = raw as Record<string, unknown>;
+    const id = rec.id === undefined || rec.id === null || rec.id === ''
+      ? `rec_${idx + 1}`
+      : readText(rec.id, `recommendation ${idx + 1} id`, 128);
+    if (seenIds.has(id)) throw new Error(`Improvement Advisor recommendation IDs must be unique (duplicate ID: ${id}).`);
+    seenIds.add(id);
+    if (rec.priority !== 'HIGH' && rec.priority !== 'MEDIUM') {
+      throw new Error(`Improvement Advisor recommendation ${idx + 1} priority must be HIGH or MEDIUM.`);
+    }
+    return {
+      id,
+      gapAddressed: readText(rec.gapAddressed, `recommendation ${idx + 1} gapAddressed`, 500),
+      recommendation: readText(rec.recommendation, `recommendation ${idx + 1} recommendation`, 2000),
+      concreteAction: readText(rec.concreteAction, `recommendation ${idx + 1} concreteAction`, 2000),
+      priority: rec.priority as 'HIGH' | 'MEDIUM',
+    };
+  });
 }
 
 /**
@@ -1129,8 +905,58 @@ export function enforceDeterministicVerificationGate(
   jobContext: { companyName?: string; roleTitle?: string } = {}
 ): VerificationPassResult {
   const d = rawResult as Omit<VerificationPassResult, 'passNumber'>;
-  if (!d || !Array.isArray(d.bullets) || !d.communication) {
-    throw new Error(`Independent Verifier (Pass ${passNumber}) failed runtime schema validation.`);
+  if (!d || typeof d !== 'object' || !Array.isArray(d.bullets) || d.bullets.length > 20) {
+    throw new Error(`Independent Verifier (Pass ${passNumber}) failed runtime schema validation: bullets must be an array of at most 20 items.`);
+  }
+
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+  const optionalTextFields = [
+    'id', 'originalBulletText', 'finalBulletText', 'targetRequirement',
+    'status', 'verificationNote',
+  ];
+  d.bullets.forEach((bullet, index) => {
+    if (!isRecord(bullet)) {
+      throw new Error(`Independent Verifier bullet ${index + 1} must be an object.`);
+    }
+    for (const field of optionalTextFields) {
+      if (bullet[field] !== undefined && bullet[field] !== null && typeof bullet[field] !== 'string') {
+        throw new Error(`Independent Verifier bullet ${index + 1} field "${field}" must be text.`);
+      }
+    }
+    if (bullet.supportingCvLines !== undefined &&
+        (!Array.isArray(bullet.supportingCvLines) || bullet.supportingCvLines.length > 20 ||
+         bullet.supportingCvLines.some((line: unknown) => typeof line !== 'string' || line.length > 4000))) {
+      throw new Error(`Independent Verifier bullet ${index + 1} supportingCvLines must contain only text lines up to 4000 characters.`);
+    }
+    if (bullet.unsupportedClaimsFound !== undefined &&
+        (!Array.isArray(bullet.unsupportedClaimsFound) || bullet.unsupportedClaimsFound.length > 50 ||
+         bullet.unsupportedClaimsFound.some((claim: unknown) => typeof claim !== 'string' || claim.length > 2000))) {
+      throw new Error(`Independent Verifier bullet ${index + 1} unsupportedClaimsFound must contain only text up to 2000 characters.`);
+    }
+  });
+  if (!isRecord(d.communication)) {
+    throw new Error('Independent Verifier communication must be an object.');
+  }
+  const communicationTextFields = [
+    'emailSubject', 'originalEmailBody', 'finalEmailBody',
+    'originalLinkedinMessage', 'finalLinkedinMessage', 'status', 'verificationNote',
+  ];
+  for (const field of communicationTextFields) {
+    const value = d.communication[field];
+    if (value !== undefined && value !== null && typeof value !== 'string') {
+      throw new Error(`Independent Verifier communication field "${field}" must be text.`);
+    }
+  }
+  if (d.communication.supportingCvLines !== undefined &&
+      (!Array.isArray(d.communication.supportingCvLines) || d.communication.supportingCvLines.length > 20 ||
+       d.communication.supportingCvLines.some((line: unknown) => typeof line !== 'string' || line.length > 4000))) {
+    throw new Error('Independent Verifier communication supportingCvLines must contain only text lines up to 4000 characters.');
+  }
+  if (d.communication.unsupportedClaimsRemoved !== undefined &&
+      (!Array.isArray(d.communication.unsupportedClaimsRemoved) || d.communication.unsupportedClaimsRemoved.length > 50 ||
+       d.communication.unsupportedClaimsRemoved.some((claim: unknown) => typeof claim !== 'string' || claim.length > 2000))) {
+    throw new Error('Independent Verifier communication unsupportedClaimsRemoved must contain only text up to 2000 characters.');
   }
 
   let verifiedBulletsCount = 0;
@@ -1238,12 +1064,8 @@ export function enforceDeterministicVerificationGate(
     ...emailAudit.supportingCvLines,
     ...linkedinAudit.supportingCvLines,
   ]);
-  for (const line of d.communication.supportingCvLines || []) {
-    const check = verifySupportingLineAgainstCV(line, originalCvText);
-    if (check.matched && check.exactCvLine) {
-      verifiedCommLines.add(check.exactCvLine);
-    }
-  }
+  // Communication evidence is sourced only from sentence audits. A model-supplied
+  // exact CV line is not proof that the line supports any claim in the message.
 
   const commUnsupported = Array.from(
     new Set([
@@ -1263,9 +1085,10 @@ export function enforceDeterministicVerificationGate(
 
   const commStatus: 'VERIFIED' | 'REWRITTEN' = commAllVerified ? 'VERIFIED' : 'REWRITTEN';
 
+  const modelMarkedCommunicationRewritten = d.communication.status === 'REWRITTEN';
   const verifiedCommItemsCount =
-    (subjectAudit.verified && emailAudit.allVerified && commUnsupported.length === 0 ? 1 : 0) +
-    (linkedinAudit.allVerified && commUnsupported.length === 0 ? 1 : 0);
+    (!modelMarkedCommunicationRewritten && subjectAudit.verified && emailAudit.allVerified && commUnsupported.length === 0 ? 1 : 0) +
+    (!modelMarkedCommunicationRewritten && linkedinAudit.allVerified && commUnsupported.length === 0 ? 1 : 0);
   const rewrittenCommItemsCount = 2 - verifiedCommItemsCount;
 
   const totalClaimsChecked = processedBullets.length + 2;
@@ -1300,39 +1123,78 @@ export function enforceDeterministicVerificationGate(
 }
 
 export function validateCriticRuntime(data: unknown): CriticEvaluationResult {
-  const d = data as CriticEvaluationResult;
-  if (
-    !d ||
-    typeof d.relevanceScoreBefore !== 'number' ||
-    typeof d.clarityScoreBefore !== 'number' ||
-    typeof d.relevanceScoreAfter !== 'number' ||
-    typeof d.clarityScoreAfter !== 'number' ||
-    !Array.isArray(d.revisedBullets) ||
-    !d.revisedCommunication
-  ) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('Critic response failed runtime schema validation.');
   }
-
+  const d = data as Record<string, unknown>;
+  const readText = (value: unknown, field: string, maxLength: number, allowEmpty = true): string => {
+    if (typeof value !== 'string') throw new Error(`Critic ${field} must be a string.`);
+    const clean = value.trim();
+    if (!allowEmpty && !clean) throw new Error(`Critic ${field} must not be empty.`);
+    if (clean.length > maxLength) throw new Error(`Critic ${field} exceeds the ${maxLength}-character limit.`);
+    return clean;
+  };
+  const readTextArray = (value: unknown, field: string, maxItems: number, maxLength: number): string[] => {
+    if (!Array.isArray(value) || value.length > maxItems) {
+      throw new Error(`Critic ${field} must be an array of at most ${maxItems} items.`);
+    }
+    return value.map((item, index) => readText(item, `${field} item ${index + 1}`, maxLength, false));
+  };
+  const scoreFields = ['relevanceScoreBefore', 'clarityScoreBefore', 'relevanceScoreAfter', 'clarityScoreAfter'];
+  for (const field of scoreFields) {
+    if (typeof d[field] !== 'number') throw new Error(`Critic ${field} must be a number.`);
+  }
+  if (!Array.isArray(d.revisedBullets) || d.revisedBullets.length > 20) {
+    throw new Error('Critic revisedBullets must be an array of at most 20 items.');
+  }
+  if (!d.revisedCommunication || typeof d.revisedCommunication !== 'object' || Array.isArray(d.revisedCommunication)) {
+    throw new Error('Critic revisedCommunication must be an object.');
+  }
+  const communication = d.revisedCommunication as Record<string, unknown>;
+  const weaknessesIdentified = readTextArray(d.weaknessesIdentified, 'weaknessesIdentified', 50, 1000);
+  const revisionSummary = readText(d.revisionSummary, 'revisionSummary', 4000);
+  const normalizeScore = (value: number): number =>
+    Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : 0;
+  const usedBulletIds = new Set<string>();
+  const revisedBullets = d.revisedBullets.map((raw, i) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new Error(`Critic revised bullet ${i + 1} must be an object.`);
+    }
+    const bullet = raw as Record<string, unknown>;
+    const requestedId = bullet.id === undefined || bullet.id === null ? '' : readText(bullet.id, `revised bullet ${i + 1} id`, 128);
+    let id = requestedId || `rev_bullet_${i + 1}`;
+    if (usedBulletIds.has(id)) {
+      id = `rev_bullet_${i + 1}`;
+      let suffix = 2;
+      while (usedBulletIds.has(id)) {
+        id = `rev_bullet_${i + 1}_${suffix}`;
+        suffix += 1;
+      }
+    }
+    usedBulletIds.add(id);
+    return {
+      id,
+      bulletText: readText(bullet.bulletText, `revised bullet ${i + 1} text`, 2000),
+      targetRequirement: readText(bullet.targetRequirement, `revised bullet ${i + 1} target requirement`, 240),
+      claimedEvidenceLine: readText(bullet.claimedEvidenceLine, `revised bullet ${i + 1} claimed evidence line`, 4000),
+    };
+  });
+  const revisedCommunication = {
+    emailSubject: readText(communication.emailSubject, 'revised communication email subject', 500),
+    emailBody: readText(communication.emailBody, 'revised communication email body', 12000),
+    linkedinMessage: readText(communication.linkedinMessage, 'revised communication LinkedIn message', 2000),
+    claimedEvidenceLines: communication.claimedEvidenceLines === undefined
+      ? []
+      : readTextArray(communication.claimedEvidenceLines, 'revised communication claimedEvidenceLines', 50, 4000),
+  };
   return {
-    relevanceScoreBefore: Math.min(100, Math.max(0, Math.round(d.relevanceScoreBefore))),
-    clarityScoreBefore: Math.min(100, Math.max(0, Math.round(d.clarityScoreBefore))),
-    relevanceScoreAfter: Math.min(100, Math.max(0, Math.round(d.relevanceScoreAfter))),
-    clarityScoreAfter: Math.min(100, Math.max(0, Math.round(d.clarityScoreAfter))),
-    weaknessesIdentified: Array.isArray(d.weaknessesIdentified) ? d.weaknessesIdentified : [],
-    revisionSummary: String(d.revisionSummary || '').trim(),
-    revisedBullets: d.revisedBullets.map((b, i) => ({
-      id: b.id || `rev_bullet_${i + 1}`,
-      bulletText: String(b.bulletText || '').trim(),
-      targetRequirement: String(b.targetRequirement || '').trim(),
-      claimedEvidenceLine: String(b.claimedEvidenceLine || '').trim(),
-    })),
-    revisedCommunication: {
-      emailSubject: String(d.revisedCommunication.emailSubject || '').trim(),
-      emailBody: String(d.revisedCommunication.emailBody || '').trim(),
-      linkedinMessage: String(d.revisedCommunication.linkedinMessage || '').trim(),
-      claimedEvidenceLines: Array.isArray(d.revisedCommunication.claimedEvidenceLines)
-        ? d.revisedCommunication.claimedEvidenceLines
-        : [],
-    },
+    relevanceScoreBefore: normalizeScore(d.relevanceScoreBefore as number),
+    clarityScoreBefore: normalizeScore(d.clarityScoreBefore as number),
+    relevanceScoreAfter: normalizeScore(d.relevanceScoreAfter as number),
+    clarityScoreAfter: normalizeScore(d.clarityScoreAfter as number),
+    weaknessesIdentified,
+    revisionSummary,
+    revisedBullets,
+    revisedCommunication,
   };
 }

@@ -1,12 +1,12 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookmarkPlus,
   Check,
   CheckCircle2,
+  Clock,
   ChevronDown,
   ChevronUp,
-  Clock,
   Copy,
   Download,
   FileSpreadsheet,
@@ -28,9 +28,9 @@ import {
 import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT, SAMPLE_LABEL } from '../data/sampleData.ts';
 import { validateAnalysisInputs } from '../utils/validation.ts';
 import { formatReportAsTxt, triggerTxtDownload } from '../utils/exportTxt.ts';
-import { triggerDocxDownload } from '../utils/exportDocx.ts';
-import { extractTextFromPdfFile } from '../utils/pdfParser.ts';
-import { buildDeterministicJudgeDemoReport } from '../utils/judgeDemoProof.ts';
+import { requirementDecisionKey, type RequirementReviewStatus } from '../utils/jobRequirementLedger.ts';
+import { InputPanel, ResultsSummary, BulletsPanel, EmailPanel, AgentTimelinePanel } from './AnalysisPanels.tsx';
+import { buildPlainLanguageSummary } from '../utils/plainLanguageSummary.ts';
 
 interface AnalyzeViewProps {
   cvText: string;
@@ -46,8 +46,10 @@ interface AnalyzeViewProps {
   isServerWaking?: boolean;
   error: string | null;
   report: FullAnalysisReport | null;
-  onRunAnalysis: () => void;
+  onRunAnalysis: (decisions?: Record<string, RequirementReviewStatus>) => void;
+  onCancelAnalysis: () => void;
   onLoadJudgeDemoProof?: () => void;
+  onRecalculateJudgeDemo: (decisions: Record<string, RequirementReviewStatus>) => void;
   onSaveToTracker: (company: string, role: string, score: number) => void;
   savedSuccessMessage: string | null;
 }
@@ -55,70 +57,6 @@ interface AnalyzeViewProps {
 type ResultTab = 'fit_score' | 'tailored_bullets' | 'email_message' | 'checklist';
 
 const TONE_OPTIONS: CommunicationTone[] = ['Professional', 'Technical', 'Friendly'];
-
-export function buildPlainLanguageSummary(report: FullAnalysisReport): {
-  headline: string;
-  explanationSentence: string;
-  verifiedCount: number;
-  rewrittenCount: number;
-  removedCount: number;
-} {
-  const finalBullets = report.finalVerification.bullets;
-  const pass1Bullets = report.initialVerification.bullets;
-
-  let verifiedCount = 0;
-  let rewrittenCount = 0;
-  let removedCount = 0;
-  const interceptedDetails: string[] = [];
-
-  finalBullets.forEach((b, idx) => {
-    const pass1Match = pass1Bullets[idx];
-    const wasRewrittenInPass1 = pass1Match?.status === 'REWRITTEN';
-    if (b.status === 'REMOVED') {
-      removedCount += 1;
-    } else if (b.status === 'REWRITTEN' || wasRewrittenInPass1) {
-      rewrittenCount += 1;
-    } else {
-      verifiedCount += 1;
-    }
-
-    const combinedUnsupported = [
-      ...(pass1Match?.unsupportedClaimsFound || []),
-      ...(b.unsupportedClaimsFound || []),
-    ];
-    for (const item of combinedUnsupported) {
-      if (!interceptedDetails.includes(item)) {
-        interceptedDetails.push(item);
-      }
-    }
-  });
-
-  const headline = `${verifiedCount} bullets verified, ${rewrittenCount} rewritten, ${removedCount} removed, fit score ${report.fitScore.overallScore}/100`;
-
-  let explanationSentence =
-    'Every generated bullet and outreach sentence matched your verbatim CV lines with zero unsupported claims or numbers.';
-
-  if (rewrittenCount > 0 || removedCount > 0) {
-    const conciseReasons = interceptedDetails
-      .slice(0, 3)
-      .map((r) => r.replace(/^[^:]+:\s*/, ''))
-      .join('; ');
-    explanationSentence =
-      rewrittenCount > 0 && removedCount > 0
-        ? `${rewrittenCount} bullet(s) were rewritten to verbatim CV facts and ${removedCount} unsupported bullet(s) were removed because the verifier caught ungrounded additions (${conciseReasons || 'unsupported tools or metrics not present in the original CV'}).`
-        : rewrittenCount > 0
-        ? `${rewrittenCount} bullet(s) were automatically rewritten to your exact CV evidence lines after the verifier stripped ungrounded claims (${conciseReasons || 'invented tools or mismatched metrics'}).`
-        : `${removedCount} bullet(s) were removed because they lacked supporting project or employment evidence in your original CV (${conciseReasons || 'unverified claim'}).`;
-  }
-
-  return {
-    headline,
-    explanationSentence,
-    verifiedCount,
-    rewrittenCount,
-    removedCount,
-  };
-}
 
 export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   cvText,
@@ -135,12 +73,30 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   error,
   report,
   onRunAnalysis,
+  onCancelAnalysis,
   onLoadJudgeDemoProof,
+  onRecalculateJudgeDemo,
   onSaveToTracker,
   savedSuccessMessage,
 }) => {
   const [activeTab, setActiveTab] = useState<ResultTab>('fit_score');
-  const [showWhyDifferentDemo, setShowWhyDifferentDemo] = useState<boolean>(true);
+  const [requirementReviews, setRequirementReviews] = useState<Record<string, RequirementReviewStatus>>({});
+  const [hasPendingRequirementChanges, setHasPendingRequirementChanges] = useState(false);
+
+  // The server-returned ledger is authoritative after every completed analysis.
+  // This prevents decisions from a previous JD/run lingering in the review controls.
+  useEffect(() => {
+    const requirements = report?.jobRequirementLedger?.requirements ?? [];
+    setRequirementReviews(
+      Object.fromEntries(
+        requirements.map((item) => [
+          requirementDecisionKey(item.text, item.category),
+          item.reviewStatus,
+        ])
+      )
+    );
+    setHasPendingRequirementChanges(false);
+  }, [report?.generatedAt]);
   const [expandedEvidenceIds, setExpandedEvidenceIds] = useState<Record<string, boolean>>({
     bullet_1: true,
     v_bullet_1: true,
@@ -160,25 +116,20 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
 
   // Browser PDF upload states
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
+  const pdfParseRequestIdRef = useRef(0);
+  useEffect(() => () => { pdfParseRequestIdRef.current += 1; }, []);
   const [isParsingPdf, setIsParsingPdf] = useState(false);
   const [pdfNotice, setPdfNotice] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [uploadedPdfName, setUploadedPdfName] = useState<string | null>(null);
 
-  // Reuse real judge-proof report data for the 30-second "Why this is different" comparison
-  const judgeComparisonData = useMemo(() => {
-    const demo = buildDeterministicJudgeDemoReport(communicationTone);
-    const pass1Intercepted = demo.initialVerification.bullets.find((b) => b.id === 'demo_b2') || demo.initialVerification.bullets[1];
-    const pass2Intercepted = demo.finalVerification.bullets.find((b) => b.id === 'demo_b1') || demo.finalVerification.bullets[0];
-    return {
-      pass1Intercepted,
-      pass2Intercepted,
-    };
-  }, [communicationTone]);
-
   const plainSummary = useMemo(() => (report ? buildPlainLanguageSummary(report) : null), [report]);
 
   const handleLoadSample = () => {
+    pdfParseRequestIdRef.current += 1;
+    setIsParsingPdf(false);
+    if (pdfInputRef.current) pdfInputRef.current.value = '';
+    setUploadedPdfName(null);
     setCvText(SAMPLE_CV_TEXT);
     setJobDescriptionText(SAMPLE_JOB_DESCRIPTION_TEXT);
     setIsSampleLoaded(true);
@@ -189,6 +140,10 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   };
 
   const handleClearInputs = () => {
+    pdfParseRequestIdRef.current += 1;
+    setIsParsingPdf(false);
+    if (pdfInputRef.current) pdfInputRef.current.value = '';
+    setUploadedPdfName(null);
     setCvText('');
     setJobDescriptionText('');
     setIsSampleLoaded(false);
@@ -201,13 +156,18 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   const handlePdfFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const requestId = ++pdfParseRequestIdRef.current;
     setIsParsingPdf(true);
     setPdfNotice(null);
     setPdfError(null);
     setUploadedPdfName(file.name);
 
     try {
+      // PDF.js and its worker are loaded only when a candidate uploads a PDF.
+      const { extractTextFromPdfFile } = await import('../utils/pdfParser.ts');
       const result = await extractTextFromPdfFile(file);
+      // A newer upload, manual edit, sample load, clear, or unmount supersedes this parse.
+      if (requestId !== pdfParseRequestIdRef.current) return;
       if (result.success) {
         setCvText(result.extractedText);
         setIsSampleLoaded(false);
@@ -215,16 +175,19 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
         setLocalValidationErrors((prev) => ({ ...prev, cv: undefined }));
       } else {
         setPdfError(
-          result.error ||
-            'No selectable text found in this PDF. It may be a scanned image—please paste your CV text directly.'
+          `${result.error || 'No selectable text found in this PDF. It may be a scanned image—please paste your CV text directly.'} Your existing CV text was left unchanged.`
         );
       }
     } catch {
-      setPdfError('Could not parse this PDF in the browser. Please paste your CV text directly.');
+      if (requestId === pdfParseRequestIdRef.current) {
+        setPdfError('Could not parse this PDF in the browser. Your existing CV text was left unchanged; please paste your CV text directly if needed.');
+      }
     } finally {
-      setIsParsingPdf(false);
-      if (pdfInputRef.current) {
-        pdfInputRef.current.value = '';
+      if (requestId === pdfParseRequestIdRef.current) {
+        setIsParsingPdf(false);
+        if (pdfInputRef.current) {
+          pdfInputRef.current.value = '';
+        }
       }
     }
   };
@@ -264,6 +227,19 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
     setExpandedEvidenceIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const handleDownloadText = (filename: string, content: string) => {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
   const handleExportTxt = () => {
     if (!report) return;
     const content = formatReportAsTxt(report);
@@ -276,48 +252,44 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   const handleExportDocx = async () => {
     if (!report) return;
     const safeCompany = report.jobAnalysis.companyName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    // The DOCX generator is loaded only when the user explicitly exports a Word dossier.
+    const { triggerDocxDownload } = await import('../utils/exportDocx.ts');
     await triggerDocxDownload(`internpilot-dossier-${safeCompany || 'report'}.docx`, report);
     setExportedDocxFeedback(true);
     setTimeout(() => setExportedDocxFeedback(false), 2500);
   };
 
-  const completedSteps = timeline.filter((t) => t.status === 'completed').length;
-  const isCvReady = cvText.trim().length >= 80;
-  const isJdReady = jobDescriptionText.trim().length >= 60;
 
   return (
-    <div className="space-y-8 pb-16">
+    <div className="ip-analyze space-y-8 pb-16">
       {/* Header & Privacy Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100">
-            Analyze Internship Fit & Generate Verified Materials
+            Build your application with confidence
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-            <span>
-              Your CV stays in your browser (PDFs are parsed 100% locally) and text is sent only to Gemini for analysis.
-            </span>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Add your CV and a target role. Get an evidence-backed fit review and application materials.
           </p>
+          <details className="mt-2 max-w-2xl text-xs text-slate-500 dark:text-slate-400">
+            <summary className="inline-flex cursor-pointer items-center gap-1 font-medium text-blue-700 dark:text-blue-300 hover:underline">
+              <ShieldCheck className="h-3.5 w-3.5" /> How your data is handled
+            </summary>
+            <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 leading-5 dark:border-slate-800 dark:bg-slate-950">
+              PDFs are parsed in your browser. CV text and the job description are sent to the InternPilot server and configured Google Gemini model for analysis. The app does not save CV/JD text in browser storage. The Tracker separately stores application metadata (company, role, fit score, status, optional deadline, follow-up date, job link and notes) in your browser's local storage.
+            </p>
+          </details>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setShowWhyDifferentDemo((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50/80 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-xs font-medium text-blue-900 dark:text-blue-200 transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
-          >
-            <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            <span>{showWhyDifferentDemo ? 'Hide 30s Demo Comparison' : '30s "Why This Is Different" Demo'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleLoadSample}
+            onClick={onLoadJudgeDemoProof || handleLoadSample}
             disabled={isRunning}
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0 min-h-[44px] disabled:opacity-50"
           >
             <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            <span>Load SAMPLE Data</span>
+            <span>Try with a sample CV</span>
           </button>
           <button
             type="button"
@@ -328,6 +300,17 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Clear</span>
           </button>
+          {isRunning && (
+            <button
+              type="button"
+              onClick={onCancelAnalysis}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-700 dark:text-red-300 text-sm font-medium transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
+              aria-label="Cancel current analysis"
+            >
+              <span aria-hidden="true">■</span>
+              <span>Cancel Analysis</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleValidateAndRun}
@@ -337,127 +320,17 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             {isRunning ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Running 8-Agent Pipeline...</span>
+                <span>Analyzing...</span>
               </>
             ) : (
               <>
                 <Play className="w-4 h-4" />
-                <span>Run 8-Agent Analysis</span>
+                <span>Analyze my fit</span>
               </>
             )}
           </button>
         </div>
       </div>
-
-      {/* Three Clear Steps Progress Bar (Step 1: Add CV -> Step 2: Add Job -> Step 3: Results) */}
-      <nav aria-label="Three-Step Analysis Workflow" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <a
-          href="#step-1-cv"
-          className={`flex items-center justify-between p-3.5 rounded-xl border text-xs sm:text-sm font-medium transition-colors min-h-[48px] ${
-            isCvReady
-              ? 'bg-emerald-50/50 dark:bg-emerald-950/25 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200'
-          }`}
-        >
-          <span className="font-display font-semibold">Step 1: Add CV</span>
-          <span className="font-mono text-xs">
-            {isCvReady ? 'Ready (PDF or Paste)' : 'Paste or Upload PDF'}
-          </span>
-        </a>
-        <a
-          href="#step-2-job"
-          className={`flex items-center justify-between p-3.5 rounded-xl border text-xs sm:text-sm font-medium transition-colors min-h-[48px] ${
-            isJdReady
-              ? 'bg-emerald-50/50 dark:bg-emerald-950/25 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200'
-          }`}
-        >
-          <span className="font-display font-semibold">Step 2: Add Job</span>
-          <span className="font-mono text-xs">
-            {isJdReady ? `Ready · ${communicationTone} Tone` : 'Paste JD & Pick Tone'}
-          </span>
-        </a>
-        <a
-          href="#step-3-results"
-          className={`flex items-center justify-between p-3.5 rounded-xl border text-xs sm:text-sm font-medium transition-colors min-h-[48px] ${
-            report
-              ? 'bg-blue-50/70 dark:bg-blue-950/40 border-blue-300 dark:border-blue-800 text-blue-900 dark:text-blue-200'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
-          }`}
-        >
-          <span className="font-display font-semibold">Step 3: Results</span>
-          <span className="font-mono text-xs">
-            {report ? `Fit Score ${report.fitScore.overallScore}/100` : isRunning ? 'Running...' : 'Awaiting Run'}
-          </span>
-        </a>
-      </nav>
-
-      {/* 30-Second "Why this is different" Demo Mode (Reuses real judge-proof data) */}
-      {showWhyDifferentDemo && (
-        <section
-          aria-label="30-Second Why This Is Different Comparison"
-          className="bg-white dark:bg-slate-900 border-2 border-blue-200 dark:border-blue-900/80 rounded-xl p-5 sm:p-6 space-y-4"
-        >
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
-            <div className="space-y-1">
-              <div className="text-xs font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider">
-                30-Second Judge Proof · Why InternPilot AI Is Different
-              </div>
-              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
-                Typical AI Resume Rewriters Invent Tools & Numbers — InternPilot AI Catches and Strips Them
-              </h2>
-            </div>
-            {onLoadJudgeDemoProof && (
-              <button
-                type="button"
-                onClick={onLoadJudgeDemoProof}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>Open Full Judge Proof in Step 3 Results</span>
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs sm:text-sm">
-            {/* Normal AI Bullet with Invented Tool & Distorted Metric */}
-            <div className="p-4 rounded-xl bg-red-50/60 dark:bg-red-950/25 border border-red-200 dark:border-red-900/70 space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-semibold text-red-700 dark:text-red-400">
-                <span>1. Typical AI Resume Tool (Unverified Draft)</span>
-                <span className="font-mono">Hallucinated Tool + Metric</span>
-              </div>
-              <p className="text-slate-900 dark:text-slate-100 font-medium leading-relaxed">
-                &ldquo;{judgeComparisonData.pass1Intercepted.originalBulletText}&rdquo;
-              </p>
-              <div className="text-xs text-red-800 dark:text-red-300 space-y-1 pt-1 border-t border-red-200/70 dark:border-red-900/60">
-                <div>
-                  <strong>What went wrong:</strong> The job description asked for <code>Kubernetes</code>, and the candidate&apos;s CV contained the number <code>420</code> (from <code>420ms</code> query latency)—so a standard AI bullet invented <code>Kubernetes</code> and turned <code>420ms</code> into <code>420% enterprise revenue</code>.
-                </div>
-              </div>
-            </div>
-
-            {/* InternPilot AI Deterministic Verifier Catching It */}
-            <div className="p-4 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-900/70 space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-                <span>2. InternPilot AI Verifier (Status: {judgeComparisonData.pass1Intercepted.status})</span>
-                <span className="font-mono">Bound to Exact CV Line</span>
-              </div>
-              <p className="text-slate-900 dark:text-slate-100 font-medium leading-relaxed">
-                &ldquo;{judgeComparisonData.pass1Intercepted.finalBulletText}&rdquo;
-              </p>
-              <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1 pt-1 border-t border-emerald-200/70 dark:border-emerald-900/60">
-                <div>
-                  <strong className="text-amber-800 dark:text-amber-300">Caught & Stripped:</strong>{' '}
-                  {judgeComparisonData.pass1Intercepted.unsupportedClaimsFound.join('; ')}
-                </div>
-                <div className="font-mono text-[11px] text-emerald-900 dark:text-emerald-200">
-                  <strong>Exact CV Evidence Line:</strong> &ldquo;{judgeComparisonData.pass1Intercepted.supportingCvLines[0]}&rdquo;
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* Clearly labeled SAMPLE banner when sample data is loaded */}
       {isSampleLoaded && (
@@ -469,18 +342,15 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
             <span>{SAMPLE_LABEL}</span>
           </div>
-          <span className="font-mono text-blue-700 dark:text-blue-300">
-            Fictional Candidate: Aarav Sharma (IIIT Pune) → Veridian Cloud Systems India
-          </span>
         </div>
       )}
 
       {/* Step 1 & Step 2 Dual Input Forms: CV Text (with Browser PDF Upload) & Job Description Text (with Tone Selector) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <InputPanel><div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* STEP 1: ADD CV */}
         <div
           id="step-1-cv"
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
+          className="ip-input-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -521,7 +391,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                 ) : (
                   <>
                     <FileUp className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                    <span>Upload PDF CV</span>
+                    <span>Upload CV PDF</span>
                   </>
                 )}
               </button>
@@ -555,6 +425,11 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             rows={11}
             value={cvText}
             onChange={(e) => {
+              // Manual edits take precedence over any PDF extraction still in flight.
+              pdfParseRequestIdRef.current += 1;
+              setIsParsingPdf(false);
+              setUploadedPdfName(null);
+              if (pdfInputRef.current) pdfInputRef.current.value = '';
               setCvText(e.target.value);
               if (isSampleLoaded) setIsSampleLoaded(false);
               if (localValidationErrors.cv) {
@@ -563,7 +438,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             }}
             disabled={isRunning}
             placeholder="Upload a PDF above or paste your complete CV text here (Education, Technical Skills, Projects with metrics, Internships, Certifications)..."
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-3 text-xs sm:text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-60 leading-relaxed"
+            className="ip-textarea w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-3 text-xs sm:text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-60 leading-relaxed"
           />
           {localValidationErrors.cv && (
             <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1.5">
@@ -576,7 +451,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
         {/* STEP 2: ADD JOB & SELECT TONE */}
         <div
           id="step-2-job"
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
+          className="ip-input-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -651,7 +526,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             </p>
           )}
         </div>
-      </div>
+      </div></InputPanel>
 
       {/* Render Free-Plan Cold-Start Waking State (> 5s initial wait) */}
       {isRunning && isServerWaking && (
@@ -696,77 +571,9 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
         </div>
       )}
 
-      {/* Eight-Agent Live Execution Timeline */}
-      {(isRunning || report || timeline.some((t) => t.status !== 'pending')) && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-            <div>
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-                Eight-Agent Live Execution Timeline
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Real-time structured JSON verification workflow with post-critic Pass 2 re-verification
-              </p>
-            </div>
-            <div className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
-              {completedSteps} / {timeline.length} stages completed
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {timeline.map((step, idx) => {
-              const isCompleted = step.status === 'completed';
-              const isStepRunning = step.status === 'running';
-              const isFailed = step.status === 'failed';
-
-              return (
-                <div
-                  key={step.agentId}
-                  className={`p-3.5 rounded-lg border text-xs transition-colors ${
-                    isCompleted
-                      ? 'border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/40 dark:bg-emerald-950/20'
-                      : isStepRunning
-                      ? 'border-blue-400 dark:border-blue-600 bg-blue-50/50 dark:bg-blue-950/30'
-                      : isFailed
-                      ? 'border-red-300 dark:border-red-800 bg-red-50/50 dark:bg-red-950/30'
-                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
-                      0{idx + 1}. {step.agentCode}
-                    </span>
-                    <span className="font-mono text-[11px] tabular-nums">
-                      {isCompleted && (
-                        <span className="text-emerald-700 dark:text-emerald-400 font-medium">
-                          DONE {step.durationMs ? `(${(step.durationMs / 1000).toFixed(1)}s)` : ''}
-                        </span>
-                      )}
-                      {isStepRunning && (
-                        <span className="text-blue-600 dark:text-blue-400 font-medium inline-flex items-center gap-1">
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                          RUNNING
-                        </span>
-                      )}
-                      {isFailed && <span className="text-red-600 dark:text-red-400 font-medium">FAILED</span>}
-                      {step.status === 'pending' && (
-                        <span className="text-slate-400 dark:text-slate-600">QUEUED</span>
-                      )}
-                    </span>
-                  </div>
-                  <div className="font-medium text-slate-900 dark:text-slate-100 mb-1">
-                    {step.agentName}
-                  </div>
-                  {step.summary && (
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
-                      {step.summary}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
+      {/* Keep live progress visible before results; completed-run details live in the audit disclosure below. */}
+      {!report && (isRunning || timeline.some((t) => t.status !== 'pending')) && (
+        <AgentTimelinePanel timeline={timeline} isRunning={isRunning} />
       )}
 
       {/* Empty State when no report is active */}
@@ -774,38 +581,34 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center space-y-4">
           <div className="max-w-lg mx-auto space-y-2">
             <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-              Step 3: Results Ready to Run
+              Your results will appear here
             </h3>
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              Complete Step 1 (Add CV) and Step 2 (Add Job) above, then click &ldquo;Run 8-Agent Analysis&rdquo;—or load the instant 12-Point Judge Adversarial Proof below to inspect the full verified dossier immediately.
+              Add your CV and job post, then start your analysis. Or use “Try with a sample CV” above to inspect a prepared example.
             </p>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={handleLoadSample}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
-            >
-              <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              <span>Load SAMPLE CV & Job Description</span>
-            </button>
-            {onLoadJudgeDemoProof && (
-              <button
-                type="button"
-                onClick={onLoadJudgeDemoProof}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-xs font-medium text-blue-900 dark:text-blue-200 transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
-              >
-                <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                <span>Load 12-Point Judge Adversarial Proof</span>
-              </button>
-            )}
-          </div>
+
         </div>
       )}
 
       {/* STEP 3: RESULTS DASHBOARD WITH PLAIN-LANGUAGE SUMMARY CARD & FOUR TABS */}
       {report && plainSummary && (
         <section id="step-3-results" className="space-y-6">
+          {report.isDeterministicDemo && (
+            <div role="status" aria-live="polite" className="rounded-xl border border-blue-300 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200">
+              <strong className="font-semibold">Sample result:</strong> a pre-written example, not generated from your CV.
+            </div>
+          )}
+          <ResultsSummary report={report} />
+          <details className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <summary className="cursor-pointer text-sm font-semibold text-slate-900 dark:text-slate-100">How this was checked</summary>
+            <div className="mt-4"><AgentTimelinePanel timeline={timeline} isRunning={isRunning} /></div>
+          </details>
+          {hasPendingRequirementChanges && (
+            <div role="status" aria-live="polite" className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
+              Requirement decisions changed. Run the analysis again to recalculate the fit score and refresh verified materials. Copying, exports, and tracker saving are disabled until the report is refreshed.
+            </div>
+          )}
           {/* Plain-Language Summary Card (Priority 2 Item 8) */}
           <div className="bg-blue-50/70 dark:bg-blue-950/35 border border-blue-200 dark:border-blue-900 rounded-xl p-5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -823,6 +626,62 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               {plainSummary.explanationSentence}
             </p>
           </div>
+
+          {/* Job Description Evidence Ledger */}
+          {report.jobRequirementLedger && (
+            <details className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"><summary className="cursor-pointer text-sm font-semibold text-slate-900 dark:text-slate-100">Review job requirements and scoring decisions</summary><div className="mt-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold text-sm text-slate-900 dark:text-slate-100">Job Description Evidence Ledger</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Each proposed skill is checked against the original job-description text. Only accepted, source-verified skills enter the required/preferred skill components; project/experience and education dimensions are scored separately.
+                  </p>
+                </div>
+                <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                  {report.jobRequirementLedger.verifiedCount} source-verified · {report.jobRequirementLedger.unverifiedCount} unverified · {report.jobRequirementLedger.scoringReadyCount} approved for scoring
+                </div>
+              </div>
+              {report.jobRequirementLedger.requirements.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400">No skill requirements were extracted for evidence review.</p>
+              ) : (
+                <div className="space-y-3">
+                  {report.jobRequirementLedger.requirements.map((item) => {
+                    const reviewKey = requirementDecisionKey(item.text, item.category);
+                    const review = requirementReviews[reviewKey] ?? item.reviewStatus ?? 'PENDING';
+                    const verified = item.sourceStatus === 'VERIFIED';
+                    return (
+                      <div key={item.id} className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <strong className="text-sm text-slate-900 dark:text-slate-100">{item.text}</strong>
+                            <span className="text-[10px] uppercase tracking-wide rounded-full px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">{item.category}</span>
+                          </div>
+                          <span className={`text-[10px] font-semibold uppercase ${verified ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                            {item.category === 'INFERRED' && verified ? `Exact JD text · inferred category · line ${item.sourceLine}` : verified ? `Source verified · line ${item.sourceLine}` : 'No exact source line'}
+                          </span>
+                        </div>
+                        {item.sourceExcerpt ? (
+                          <blockquote className="text-xs text-slate-600 dark:text-slate-300 border-l-2 border-emerald-400 pl-3">“{item.sourceExcerpt}”</blockquote>
+                        ) : (
+                          <p className="text-xs text-amber-700 dark:text-amber-400">The Job Analyst proposed this skill, but it could not be matched to an exact JD line. It is excluded from source-verified requirements.</p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400">Your review: {review}</span>
+                          <button type="button" disabled={isRunning || !verified || item.category === 'INFERRED'} onClick={() => { setRequirementReviews((current) => ({ ...current, [reviewKey]: 'ACCEPTED' })); setHasPendingRequirementChanges(true); }} className="text-xs px-3 py-1.5 rounded-md border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 disabled:opacity-40">Accept</button>
+                          <button type="button" disabled={isRunning} onClick={() => { setRequirementReviews((current) => ({ ...current, [reviewKey]: 'REJECTED' })); setHasPendingRequirementChanges(true); }} className="text-xs px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300">Reject</button>
+                          <button type="button" disabled={isRunning || review === 'PENDING'} onClick={() => { setRequirementReviews((current) => ({ ...current, [reviewKey]: 'PENDING' })); setHasPendingRequirementChanges(true); }} className="text-xs px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-40">Reset</button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 pt-4">
+                <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Only accepted, source-verified skills affect the required/preferred skill components. Inferred-category items cannot be accepted. Project/experience and education components remain separately scored. {report.isDeterministicDemo ? 'The synthetic Judge Demo recalculates its score locally with the same deterministic scoring function; other agent outputs remain the prepared sample.' : 'Recalculating reruns the full analysis pipeline.'}</p>
+                <button type="button" disabled={isRunning || report.jobRequirementLedger.requirements.length === 0} onClick={() => report.isDeterministicDemo ? onRecalculateJudgeDemo(requirementReviews) : onRunAnalysis(requirementReviews)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50">{report.isDeterministicDemo ? 'Recalculate sample score' : 'Recalculate using my reviews'}</button>
+              </div>
+            </div></details>
+          )}
 
           {/* Action & Export Toolbar */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -853,6 +712,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               ) : (
                 <button
                   type="button"
+                  disabled={hasPendingRequirementChanges}
                   onClick={() =>
                     onSaveToTracker(
                       report.jobAnalysis.companyName,
@@ -870,6 +730,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               <button
                 type="button"
                 onClick={handleExportDocx}
+                disabled={hasPendingRequirementChanges}
                 aria-label="Export Verified Dossier as Word DOCX file"
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
@@ -889,6 +750,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               <button
                 type="button"
                 onClick={handleExportTxt}
+                disabled={hasPendingRequirementChanges}
                 aria-label="Export Verified Dossier as plain text file"
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-900 text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
@@ -1059,6 +921,28 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                     </div>
                   </div>
 
+                  <div className="rounded-lg border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/20 p-3 space-y-2 text-[11px] text-slate-700 dark:text-slate-300">
+                    <div className="font-semibold text-blue-900 dark:text-blue-200">What is allowed to affect this score?</div>
+                    {report.jobRequirementLedger ? (
+                      <>
+                        <p>
+                          <strong>{report.jobRequirementLedger.scoringReadyCount}</strong> of{' '}
+                          <strong>{report.jobRequirementLedger.requirements.length}</strong> extracted JD requirements are currently eligible for skill scoring
+                          (source-verified, explicit required/preferred items that you accepted).
+                        </p>
+                        <p>
+                          Pending, rejected, inferred, and source-unverified requirements are excluded from the required/preferred skill inputs.
+                        </p>
+                      </>
+                    ) : (
+                      <p>The requirement-review ledger is not available for this report, so the approved JD-skill input count cannot be displayed.</p>
+                    )}
+                    <p>
+                      The <strong>45 required-skill points</strong> and <strong>15 preferred-skill points</strong> use those reviewed skill inputs.
+                      <strong> Projects &amp; practical experience (25 points)</strong> and <strong>education &amp; foundations (15 points)</strong> are evaluated separately from CV evidence; they are not approved through the JD-skill review ledger.
+                    </p>
+                  </div>
+
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pt-2 border-t border-slate-200 dark:border-slate-800">
                     {report.fitScore.scoreExplanation}
                   </p>
@@ -1210,38 +1094,23 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
 
           {/* TAB 2: TAILORED BULLETS (With VERIFIED badges, Claim-Level Breakdown, Expandable Evidence, Critic Scores, Copy) */}
           {activeTab === 'tailored_bullets' && (
-            <div className="space-y-6">
+            <BulletsPanel><div className="space-y-6">
               {/* Critic Before/After Impact Banner */}
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
                   <div>
                     <div className="text-xs text-blue-600 dark:text-blue-400 font-medium">
-                      Agent H (Critic) + Agent G (Pass 2 Post-Critic Fail-Closed Re-Verification)
+                      Reviewed for relevance, then checked against your CV
                     </div>
                     <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-                      Claim-Level Verified CV Bullets & Critic Quality Audit
+                      Resume bullets checked against your CV
                     </h3>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-6 font-mono text-xs tabular-nums">
-                    <div>
-                      <span className="text-slate-500 dark:text-slate-400 block">Critic Relevance</span>
-                      <span className="text-base font-bold text-slate-900 dark:text-slate-100">
-                        {report.criticEvaluation.relevanceScoreBefore} →{' '}
-                        <span className="text-emerald-600 dark:text-emerald-400">
-                          {report.criticEvaluation.relevanceScoreAfter}/100
-                        </span>
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 dark:text-slate-400 block">Critic Clarity</span>
-                      <span className="text-base font-bold text-slate-900 dark:text-slate-100">
-                        {report.criticEvaluation.clarityScoreBefore} →{' '}
-                        <span className="text-emerald-600 dark:text-emerald-400">
-                          {report.criticEvaluation.clarityScoreAfter}/100
-                        </span>
-                      </span>
-                    </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="max-w-sm text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    The draft is reviewed for relevance and clarity. Any unsupported detail is rewritten or removed, and the revised bullets are checked against the original CV before display.
+                  </div>
                     <button
                       type="button"
                       onClick={() =>
@@ -1266,6 +1135,11 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                           <span>Copy All Verified Bullets</span>
                         </>
                       )}
+                    </button>
+                    <button type="button" disabled={hasPendingRequirementChanges}
+                      onClick={() => handleDownloadText('internpilot-tailored-bullets.txt', report.finalVerification.bullets.filter((b) => b.status !== 'REMOVED').map((b) => `- ${b.finalBulletText}`).join('\n'))}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800">
+                      <Download className="h-3.5 w-3.5" /> Download Bullets
                     </button>
                   </div>
                 </div>
@@ -1310,7 +1184,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                   return (
                     <div
                       key={bullet.id}
-                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
+                      className="ip-input-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div className="flex flex-wrap items-center gap-2">
@@ -1345,6 +1219,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                           {bullet.status !== 'REMOVED' && (
                             <button
                               type="button"
+                              disabled={hasPendingRequirementChanges}
                               onClick={() => handleCopyText(bullet.id, bullet.finalBulletText)}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors whitespace-nowrap shrink-0"
                             >
@@ -1456,9 +1331,42 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                                     <div className="text-slate-800 dark:text-slate-200 font-medium">
                                       {cb.atomicClaimText || cb.claimText}
                                     </div>
-                                    {cb.exactSourceSpan && (
+                                    {cb.exactSourceSpan ? (
                                       <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                                         Matched CV Span: &quot;{cb.exactSourceSpan}&quot;
+                                      </div>
+                                    ) : (
+                                      <div className="text-[11px] text-amber-700 dark:text-amber-400">
+                                        No exact CV source span matched for this claim.
+                                      </div>
+                                    )}
+                                    {cb.exactSupportingCvLines && cb.exactSupportingCvLines.length > 0 ? (
+                                      <div className="space-y-1">
+                                        <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">Claim-specific CV evidence:</div>
+                                        <ul className="space-y-1">
+                                          {cb.exactSupportingCvLines.map((sourceLine, sourceIdx) => (
+                                            <li key={sourceIdx} className="rounded border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/20 p-2 font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                                              &quot;{sourceLine}&quot;
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      </div>
+                                    ) : (
+                                      <div className="text-[11px] text-amber-700 dark:text-amber-400">
+                                        No supporting CV lines retained for this claim.
+                                      </div>
+                                    )}
+                                    {cb.unsupportedPortions && cb.unsupportedPortions.length > 0 && (
+                                      <div className="rounded border border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/20 p-2 space-y-1">
+                                        <div className="font-semibold text-amber-800 dark:text-amber-300">Unsupported portions / reasons:</div>
+                                        <ul className="list-disc list-inside text-amber-800 dark:text-amber-300">
+                                          {cb.unsupportedPortions.map((portion, portionIdx) => <li key={portionIdx}>{portion}</li>)}
+                                        </ul>
+                                      </div>
+                                    )}
+                                    {cb.finalAcceptedText !== undefined && (
+                                      <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                                        Accepted claim text: <span className="font-medium text-slate-800 dark:text-slate-200">{cb.finalAcceptedText || 'No portion retained'}</span>
                                       </div>
                                     )}
                                     {cb.extractedFactualTerms && cb.extractedFactualTerms.length > 0 && (
@@ -1544,12 +1452,12 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                   );
                 })}
               </div>
-            </div>
+            </div></BulletsPanel>
           )}
 
           {/* TAB 3: EMAIL / LINKEDIN MESSAGE */}
           {activeTab === 'email_message' && (
-            <div className="space-y-4">
+            <EmailPanel><div className="space-y-4">
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="text-xs sm:text-sm">
                   <span className="font-semibold text-slate-900 dark:text-slate-100">Communication Tone: </span>
@@ -1615,6 +1523,11 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                         <span>Copy Email</span>
                       </>
                     )}
+                  </button>
+                  <button type="button"
+                    onClick={() => handleDownloadText('internpilot-application-email.txt', `Subject: ${report.finalVerification.communication.emailSubject}\n\n${report.finalVerification.communication.finalEmailBody}`)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800">
+                    <Download className="h-3.5 w-3.5" /> Download Email
                   </button>
                 </div>
 
@@ -1781,7 +1694,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
                 </div>
               </div>
               </div>
-            </div>
+            </div></EmailPanel>
           )}
 
           {/* TAB 4: CHECKLIST (EXACTLY 5 IMPROVEMENT RECOMMENDATIONS) */}

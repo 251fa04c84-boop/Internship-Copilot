@@ -1,9 +1,10 @@
 # InternPilot AI — Evidence-First Multi-Agent Internship Application Copilot
 
-**What it is:** InternPilot AI is an 8-agent internship application co-pilot that scores candidate-to-role fit deterministically (`0–100`), tailors resume bullets, drafts outreach in three selectable tones (`Professional`, `Technical`, `Friendly`), and exports a verified `.docx` or `.txt` dossier.  
-**Live Deployment URL:** [https://internship-copilot-sz6x.onrender.com](https://internship-copilot-sz6x.onrender.com)  
-**How to test in 60 seconds:** Open the live URL → click **Analyze** → review the **30-Second "Why This Is Different" Demo** at the top or click **"Load 12-Point Judge Adversarial Proof"** to inspect instant side-by-side hallucination interception, or upload a PDF CV (parsed 100% in your browser) and click **"Run 8-Agent Analysis"**.  
-**The Honest-AI Promise:** InternPilot AI never invents skills, employers, or metrics—every generated resume claim and outreach sentence is bound to verbatim lines from your CV, and any unverified addition (even from the Critic agent) is deterministically rewritten or removed before export.  
+**What it is:** InternPilot AI is an 8-agent internship application co-pilot that calculates an explainable `0–100` fit score using a deterministic code-side rubric over extracted job requirements and candidate evidence, tailors resume bullets, drafts outreach in three selectable tones (`Professional`, `Technical`, `Friendly`), and exports an evidence-checked `.docx` or `.txt` dossier for candidate review.
+**Live Deployment URL:** [https://internship-copilot-sz6x.onrender.com](https://internship-copilot-sz6x.onrender.com)
+**Release note:** The live Render service currently tracks `main`; the open draft PR changes described here are not live until the dependent PRs are reviewed, approved, and merged.
+**How to test in 60 seconds:** Open the app → choose **Try with a sample CV** to inspect a clearly labelled prepared sample result, or add your own CV and job description and run an analysis. Sample output is a fixture, not a live Gemini response. PDF text extraction runs in your browser; scanned/image-only PDFs need pasted text or separate OCR.
+**Evidence-integrity approach:** InternPilot AI checks generated resume claims and outreach against the original CV using claim-level evidence matching, numeric/context rules, and a second verification pass after Critic revision. Unsupported details detected by these checks are flagged, rewritten, or removed before export. These deterministic checks are guardrails, not a mathematical guarantee that every possible statement is true; candidates must review all generated material before submitting.
 **Hackathon Track:** BuildWithBold India 2026 National Hackathon — *Agentic AI + Full-Stack Product Engineering*.
 
 ---
@@ -11,11 +12,13 @@
 ## 1. Key Capabilities (Round 2 & Round 3 Improvements)
 
 - **Three-Step Mobile-First Workflow (`Step 1: Add CV` → `Step 2: Add Job` → `Step 3: Results`):**
-  - **Step 1 (Browser PDF Upload or Paste):** Upload a `.pdf` CV parsed purely in the browser via `pdfjs-dist` (never uploaded as a file to the server), review the extracted text in the editable box, or paste CV text directly. Detects scanned/image-only PDFs and displays a clear prompt to paste text.
-  - **Step 2 (Job Description & Outreach Tone Selector):** Paste the target internship posting and select **Professional**, **Technical**, or **Friendly** outreach tone. Tone changes wording style only—every sentence still passes the deterministic CV verification gate.
+  - **Step 1 (Browser PDF Upload or Paste):** Upload a `.pdf` CV whose binary is parsed in the browser via `pdfjs-dist` (the extracted text is sent to the server for analysis), review the extracted text in the editable box, or paste CV text directly. Detects scanned/image-only PDFs and displays a clear prompt to paste text. PDF uploads are limited to `10 MB` and `100` pages; extracted text must fit the `35,000`-character CV limit.
+  - **Step 2 (Job Description & Outreach Tone Selector):** Paste the target internship posting and select **Professional**, **Technical**, or **Friendly** outreach tone. Tone changes wording style only; each sentence is checked against CV evidence, and unsupported details detected by the rules are flagged or removed. Candidates should review the final message before sending.
   - **Step 3 (Plain-Language Summary Card, Evidence Drawer & `.DOCX` / `.TXT` Export):** Displays a plain-language summary card at the top of results (`"X bullets verified, Y rewritten, Z removed, fit score N/100"` plus a one-sentence explanation), expandable 5-part claim provenance drawers, and one-click `.DOCX` (`src/utils/exportDocx.ts`) and `.TXT` (`src/utils/exportTxt.ts`) exports that exclude all `REMOVED` claims.
 - **30-Second "Why This Is Different" Judge Demo Mode:** Side-by-side comparison on the Analyze screen showing a typical AI resume bullet with an invented tool (`Kubernetes`) and distorted metric (`420% enterprise revenue`) next to InternPilot AI catching and stripping both against the exact CV evidence line (`420ms to 145ms`).
+- **Candidate-Controlled Job Requirement Ledger:** Job Analyst proposals are reconciled to exact job-description excerpts, source line numbers, and explicit/inferred categories. Candidates can accept, reject, or leave verified proposals pending; only accepted, source-verified, explicit required/preferred skills enter those Fit Score components. Inferred, unverified, pending, and rejected requirements are excluded. Education and project/experience scoring remain separate.
 - **Cold-Start Resilience for Render Free Tier:** If the initial request takes `> 5s` while a sleeping Render instance spins up, the UI automatically displays `"Waking the server, this can take up to 60 s"`.
+- **Privacy & Local Storage:** CV/JD text is sent to the server and configured Gemini API only when analysis runs; the app does not write CV/JD text or uploaded PDF binaries to browser localStorage, a server database, or server disk. The local Tracker stores application metadata only: company, role, fit score, status, optional deadline, follow-up date, job link, notes, and timestamps. It does not store CV/JD text or uploaded PDF binaries; the theme preference is stored separately. Provider retention policies remain separate.
 
 ---
 
@@ -94,6 +97,8 @@
                          +--------------------------------------------+
 ```
 
+**Scoring gate:** Agent B's required/preferred proposals pass through the candidate-controlled requirement ledger before Agent C calculates the score. CV evidence from Agent A is evaluated against the approved scoring inputs; unverified or unapproved JD proposals do not silently become scoring requirements.
+
 ---
 
 ## 3. Environment Configuration & Local Setup
@@ -107,7 +112,7 @@
 |---|---|---|
 | `GEMINI_API_KEY` | *(Required for live LLM calls)* | Server-side Google Gemini API key (`@google/genai`). Never exposed to the browser. |
 | `GEMINI_MODEL` | `gemini-4-hydrogen` | Configurable Gemini model name. Shown in `GET /api/health`. If the configured model is not found (`404` / `NOT_FOUND`), the server returns HTTP `503` with error code `MODEL_UNAVAILABLE`. |
-| `TRUST_PROXY_HOPS` | `0` | Number of reverse-proxy hops to trust for rate limiting. Default `0` ignores `X-Forwarded-For` and uses `req.socket.remoteAddress`. Set `TRUST_PROXY_HOPS=1` on Render so rate limiting uses the proxy-supplied client IP (`req.ip`). |
+| `TRUST_PROXY_HOPS` | `0` | Number of reverse-proxy hops to trust for rate limiting. Default `0` ignores `X-Forwarded-For` and uses `req.socket.remoteAddress`. Set a non-zero value only after verifying the complete proxy chain for the deployed service; do not assume Render is exactly one hop. |
 | `APP_URL` | *(Optional in dev)* | Canonical serialized origin of the deployed application (e.g., `https://internship-copilot-sz6x.onrender.com`). |
 | `TRUSTED_ORIGINS` | *(Optional)* | Comma-separated list of additional strict serialized origins (`scheme://host[:port]`) allowed to call `/api/*`. |
 
@@ -135,7 +140,10 @@ npm run dev
 ## 4. Security, Privacy & Competitive Engineering Documentation
 
 - **[Security & Privacy Architecture (`docs/SECURITY.md`)](docs/SECURITY.md):** Detailed specification of browser-local PDF parsing, RFC 6454 serialized `Origin` validation, `TRUST_PROXY_HOPS` rate-limiting behavior, RFC 9110 `Content-Type` enforcement, and API key redaction.
-- **[Competitive Engineering Matrix (`docs/COMPETITIVE_ENGINEERING_MATRIX.md`)](docs/COMPETITIVE_ENGINEERING_MATRIX.md):** Source-code comparison across 12 reference repositories and technical benchmarks.
+- **[Competitive Engineering Matrix (`docs/COMPETITIVE_ENGINEERING_MATRIX.md`)](docs/COMPETITIVE_ENGINEERING_MATRIX.md):** Historical engineering benchmark; not an exhaustive or current claim about competitor capabilities.
+- **[Competitive Strategy & Evidence Roadmap (`docs/COMPETITIVE_STRATEGY_2026-12-06.md`)](docs/COMPETITIVE_STRATEGY_2026-12-06.md):** Dated public competitor review, product positioning, three proposed improvements, and judge-demo strategy.
+- **[Judge Demo Runbook](docs/JUDGE-DEMO-RUNBOOK.md):** Three-minute evidence-first walkthrough, safe fallback, claim boundaries, and judge Q&A.
+- **[Competitive Research & Execution Strategy (`docs/competitive-research-and-execution-strategy.md`)](docs/competitive-research-and-execution-strategy.md):** User-supplied competitor references, source-pattern review, license-review limits, and prioritized technical/product roadmap.
 - **[Judge Demonstration Guide (`docs/JUDGE_DEMO_GUIDE.md`)](docs/JUDGE_DEMO_GUIDE.md):** Step-by-step walkthrough of the 12 judge checkpoints and CLI verification.
 
 ---
@@ -147,6 +155,8 @@ Only capabilities that are deterministically tested and verified in this reposit
 | Capability | Verification Status | How It Is Verified |
 |---|---|---|
 | Claim-level CV provenance & exact source spans | **VERIFIED** | `src/utils/validation.ts` (`findExactSourceSpan`, `decomposeAndVerifyBulletClaims`) tested in `tests/runTests.ts` |
+| Candidate-controlled JD requirement approval gate | **VERIFIED** | Requirement source offsets, explicit/inferred classification, accept/reject decisions, and scoring eligibility are covered by adversarial tests in `tests/runTests.ts` |
+| Browser layout, navigation, cancellation, and retry smoke | **VERIFIED** | Playwright Chromium CI checks 320/375/768/1280px widths, primary navigation, cancellation, and retry against a mocked API |
 | Context-aware numeric & unit/subject verification | **VERIFIED** | `src/utils/validation.ts` (`extractNumericMentionsWithContext`, `findUnverifiedNumbersInText`) tested across CS, ECE, and Data Analytics fixture CVs in `tests/runTests.ts` |
 | Post-Critic Pass 2 fail-closed re-verification | **VERIFIED** | `server/agents/orchestrator.ts` & `server/agents/schemas.ts` tested with adversarial Critic injections in `tests/runTests.ts` |
 | Deterministic `0–100` Fit Score rubric | **VERIFIED** | `server/agents/schemas.ts` (`computeDeterministicFitScore`) tested for repeatability and 4 evidence tiers in `tests/runTests.ts` |
@@ -162,4 +172,4 @@ Only capabilities that are deterministically tested and verified in this reposit
 
 Apply these topics in GitHub (**About → Settings gear icon → Topics**):
 
-`agentic-ai` `gemini-api` `typescript` `react` `resume-tailoring` `hallucination-prevention` `internship-copilot` `buildwithbold-2026`
+`agentic-ai` `gemini-api` `typescript` `react` `resume-tailoring` `evidence-checking` `internship-copilot` `buildwithbold-2026`

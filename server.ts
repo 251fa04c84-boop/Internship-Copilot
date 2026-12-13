@@ -18,6 +18,8 @@ const __dirname = path.dirname(__filename);
 export interface AppConfigOptions {
   maxRequestsPerWindow?: number;
   rateWindowMs?: number;
+  maxTrackedClients?: number;
+  maxConcurrentAnalyses?: number;
   requestTimeoutMs?: number;
   trustedOrigins?: string[];
   productionMode?: boolean;
@@ -32,8 +34,10 @@ export function resolveTrustProxyHops(options: AppConfigOptions = {}): number {
   }
   const rawEnv = (process.env.TRUST_PROXY_HOPS || '').trim();
   if (!rawEnv) return 0;
-  const parsed = Number.parseInt(rawEnv, 10);
-  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+  // Fail closed: do not let parseInt silently accept values such as "1abc" or "1.5".
+  if (!/^\d+$/.test(rawEnv)) return 0;
+  const parsed = Number(rawEnv);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return 0;
   return parsed;
 }
 
@@ -64,7 +68,7 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
       status: 503,
     };
   }
-  if (scrubbed.includes('PERMISSION_DENIED') || scrubbed.includes('API_KEY_INVALID') || scrubbed.includes('403')) {
+  if (/PERMISSION_DENIED|API_KEY_INVALID|\b403\b/i.test(scrubbed)) {
     return {
       userMessage:
         'Gemini API authentication failed. Please verify or select a valid API key in the Settings > Secrets panel.',
@@ -72,7 +76,7 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
       status: 503,
     };
   }
-  if (scrubbed.includes('RESOURCE_EXHAUSTED') || scrubbed.includes('429')) {
+  if (/RESOURCE_EXHAUSTED|\b429\b/i.test(scrubbed)) {
     return {
       userMessage:
         'Gemini API rate limit or quota reached (429). Please wait a moment and retry, or upgrade your API key quota in Settings > Secrets.',
@@ -80,14 +84,14 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
       status: 429,
     };
   }
-  if (scrubbed.includes('timed out')) {
+  if (/timed out/i.test(scrubbed)) {
     return {
       userMessage: 'Analysis request timed out. Please retry.',
       code: 'REQUEST_TIMEOUT',
       status: 504,
     };
   }
-  if (scrubbed.includes('cancelled by client')) {
+  if (/cancelled by client/i.test(scrubbed)) {
     return {
       userMessage: 'Analysis request was cancelled.',
       code: 'REQUEST_CANCELLED',
@@ -95,8 +99,11 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
     };
   }
 
+  // Unknown upstream errors may contain prompt fragments, CV/JD excerpts, provider
+  // diagnostics, or credentials that do not match known token formats. Never echo
+  // arbitrary provider text to the browser; keep the public response deliberately generic.
   return {
-    userMessage: scrubbed,
+    userMessage: 'Analysis could not be completed due to an unexpected server or provider error. Please retry.',
     code: 'ANALYSIS_ERROR',
     status: 500,
   };
@@ -352,6 +359,7 @@ export function createApp(options: AppConfigOptions = {}) {
   // Baseline security headers, strict Origin validation & Content-Type enforcement
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('X-DNS-Prefetch-Control', 'off');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
@@ -386,15 +394,16 @@ export function createApp(options: AppConfigOptions = {}) {
     next();
   });
 
-  // Strict JSON body limit (150kb max — well above 2 x 35,000 char inputs, blocks multi-MB DoS payloads)
-  app.use(express.json({ limit: '150kb' }));
+  // Bound raw JSON bytes while allowing the full 35,000-character CV and JD limits in UTF-8/escaped JSON.
+  // 512KB remains a hard ceiling for the complete request body, including requirement decisions.
+  app.use(express.json({ limit: '512kb' }));
 
   // Handle JSON parse errors and Payload Too Large (413) cleanly without leaking stack traces
   app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, next: NextFunction) => {
     if (err) {
       if (err.type === 'entity.too.large' || err.status === 413) {
         res.status(413).json({
-          error: 'Request payload is too large (maximum 150KB allowed). Please shorten your CV or job description.',
+          error: 'Request payload is too large (maximum 512KB allowed). Please shorten your CV or job description.',
           code: 'PAYLOAD_TOO_LARGE',
         });
         return;
@@ -419,7 +428,35 @@ export function createApp(options: AppConfigOptions = {}) {
   const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
   const RATE_WINDOW_MS = options.rateWindowMs ?? 5 * 60 * 1000;
   const MAX_REQUESTS_PER_WINDOW = options.maxRequestsPerWindow ?? 30;
+  // Hard cap prevents unique-IP churn from growing the process-local limiter without bound.
+  const requestedMaxTrackedClients = options.maxTrackedClients ?? 10_000;
+  const MAX_TRACKED_CLIENTS = Number.isFinite(requestedMaxTrackedClients)
+    ? Math.max(1, Math.floor(requestedMaxTrackedClients))
+    : 10_000;
   const REQUEST_TIMEOUT_MS = options.requestTimeoutMs ?? 90_000;
+  // Bound expensive in-flight pipelines across both endpoints within this Node process.
+  const requestedMaxConcurrentAnalyses = options.maxConcurrentAnalyses ?? 3;
+  const MAX_CONCURRENT_ANALYSES = Number.isFinite(requestedMaxConcurrentAnalyses)
+    ? Math.min(1000, Math.max(1, Math.floor(requestedMaxConcurrentAnalyses)))
+    : 3;
+  let activeAnalyses = 0;
+
+  function reserveAnalysisCapacity(res: Response): boolean {
+    if (activeAnalyses >= MAX_CONCURRENT_ANALYSES) {
+      res.setHeader('Retry-After', '5');
+      res.status(429).json({
+        error: 'Analysis capacity is temporarily full. Please wait a few seconds and retry.',
+        code: 'ANALYSIS_CAPACITY',
+      });
+      return false;
+    }
+    activeAnalyses += 1;
+    return true;
+  }
+
+  function releaseAnalysisCapacity(): void {
+    activeAnalyses = Math.max(0, activeAnalyses - 1);
+  }
 
   function getSafeClientIp(req: Request): string {
     if (trustProxyHops > 0) {
@@ -438,6 +475,20 @@ export function createApp(options: AppConfigOptions = {}) {
     }
     const record = rateLimitMap.get(ip);
     if (!record || now > record.resetAt) {
+      if (!record && rateLimitMap.size >= MAX_TRACKED_CLIENTS) {
+        // Sweep expired entries before refusing a new key. Never evict an active
+        // client's counter: that would let IP churn reset another client's quota.
+        for (const [key, value] of rateLimitMap.entries()) {
+          if (now > value.resetAt) rateLimitMap.delete(key);
+        }
+        if (rateLimitMap.size >= MAX_TRACKED_CLIENTS) {
+          const earliestResetAt = Math.min(...Array.from(rateLimitMap.values(), (entry) => entry.resetAt));
+          return {
+            allowed: false,
+            retryAfterSec: Math.max(1, Math.ceil((earliestResetAt - now) / 1000)),
+          };
+        }
+      }
       rateLimitMap.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
       return { allowed: true };
     }
@@ -476,7 +527,7 @@ export function createApp(options: AppConfigOptions = {}) {
       return;
     }
 
-    const { cvText, jobDescriptionText, tone } = req.body || {};
+    const { cvText, jobDescriptionText, tone, requirementDecisions } = req.body || {};
     const validation = validateAnalysisInputs(
       typeof cvText === 'string' ? cvText : '',
       typeof jobDescriptionText === 'string' ? jobDescriptionText : ''
@@ -491,6 +542,8 @@ export function createApp(options: AppConfigOptions = {}) {
       return;
     }
 
+    if (!reserveAnalysisCapacity(res)) return;
+
     let generator: StructuredLLMGenerator;
     try {
       generator = options.customGeneratorFactory
@@ -502,21 +555,31 @@ export function createApp(options: AppConfigOptions = {}) {
         error: sanitized.userMessage,
         code: sanitized.code,
       });
+      releaseAnalysisCapacity();
       return;
     }
 
     const abortController = new AbortController();
     // Standard Node.js http.IncomingMessage event is lowercase 'aborted'
     req.on('aborted', () => abortController.abort());
+    const timeoutHandle = setTimeout(() => {
+      abortController.abort();
+      if (!res.writableEnded) {
+        res.write(JSON.stringify({
+          type: 'error',
+          error: 'Analysis request timed out. Please retry.',
+          code: 'REQUEST_TIMEOUT',
+        }) + '\n');
+        res.end();
+      }
+    }, REQUEST_TIMEOUT_MS);
+
     res.on('close', () => {
+      clearTimeout(timeoutHandle);
       if (!res.writableEnded) {
         abortController.abort();
       }
     });
-
-    const timeoutHandle = setTimeout(() => {
-      abortController.abort();
-    }, REQUEST_TIMEOUT_MS);
 
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -534,6 +597,7 @@ export function createApp(options: AppConfigOptions = {}) {
         jobDescriptionText: jobDescriptionText.trim(),
         generator,
         tone: normalizeCommunicationTone(tone),
+        requirementDecisions: requirementDecisions && typeof requirementDecisions === 'object' && !Array.isArray(requirementDecisions) ? requirementDecisions : {},
         abortSignal: abortController.signal,
         onTimelineUpdate: (stepEvent, fullTimeline) => {
           writeEvent({
@@ -564,6 +628,7 @@ export function createApp(options: AppConfigOptions = {}) {
       res.end();
     } finally {
       clearTimeout(timeoutHandle);
+      releaseAnalysisCapacity();
     }
   });
 
@@ -580,7 +645,7 @@ export function createApp(options: AppConfigOptions = {}) {
       return;
     }
 
-    const { cvText, jobDescriptionText, tone } = req.body || {};
+    const { cvText, jobDescriptionText, tone, requirementDecisions } = req.body || {};
     const validation = validateAnalysisInputs(
       typeof cvText === 'string' ? cvText : '',
       typeof jobDescriptionText === 'string' ? jobDescriptionText : ''
@@ -595,18 +660,27 @@ export function createApp(options: AppConfigOptions = {}) {
       return;
     }
 
+    if (!reserveAnalysisCapacity(res)) return;
+
     const abortController = new AbortController();
     // Standard Node.js http.IncomingMessage event is lowercase 'aborted'
     req.on('aborted', () => abortController.abort());
+    const timeoutHandle = setTimeout(() => {
+      abortController.abort();
+      if (!res.writableEnded) {
+        res.status(504).json({
+          error: 'Analysis request timed out. Please retry.',
+          code: 'REQUEST_TIMEOUT',
+        });
+      }
+    }, REQUEST_TIMEOUT_MS);
+
     res.on('close', () => {
+      clearTimeout(timeoutHandle);
       if (!res.writableEnded) {
         abortController.abort();
       }
     });
-
-    const timeoutHandle = setTimeout(() => {
-      abortController.abort();
-    }, REQUEST_TIMEOUT_MS);
 
     try {
       const generator = options.customGeneratorFactory
@@ -617,13 +691,16 @@ export function createApp(options: AppConfigOptions = {}) {
         jobDescriptionText: jobDescriptionText.trim(),
         generator,
         tone: normalizeCommunicationTone(tone),
+        requirementDecisions: requirementDecisions && typeof requirementDecisions === 'object' && !Array.isArray(requirementDecisions) ? requirementDecisions : {},
         abortSignal: abortController.signal,
       });
       if (!res.writableEnded) {
         res.json(report);
       }
     } catch (err) {
-      if (res.writableEnded) return;
+      // A disconnected client aborts the request without necessarily setting writableEnded.
+      // Do not attempt to write a JSON error to a destroyed response socket.
+      if (abortController.signal.aborted || res.writableEnded || res.destroyed) return;
       const sanitized = sanitizeErrorMessage(String((err as Error)?.message || err));
       res.status(sanitized.status).json({
         error: sanitized.userMessage,
@@ -631,6 +708,7 @@ export function createApp(options: AppConfigOptions = {}) {
       });
     } finally {
       clearTimeout(timeoutHandle);
+      releaseAnalysisCapacity();
     }
   });
 
