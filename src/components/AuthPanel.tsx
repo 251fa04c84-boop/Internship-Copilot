@@ -75,7 +75,7 @@ export function AuthPanel() {
   };
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="order-3 flex w-full flex-wrap items-center justify-end gap-2 sm:order-none sm:w-auto">
       {signedInEmail ? (
         <>
           <span className="max-w-36 truncate text-xs text-slate-600 dark:text-slate-300"
@@ -93,7 +93,7 @@ export function AuthPanel() {
           <input id="internpilot-auth-email" type="email" autoComplete="email"
             value={email} onChange={(event) => setEmail(event.target.value)}
             placeholder="Email for sign-in"
-            className="w-36 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 sm:w-44" />
+            className="w-32 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 sm:w-44" />
           <button type="button" onClick={() => void sendLink()} disabled={busy}
             className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-50">
             {busy ? 'Please wait…' : 'Email me a link'}
