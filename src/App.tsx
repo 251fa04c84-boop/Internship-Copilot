@@ -18,6 +18,7 @@ import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT } from './data/sampleData';
 import { consumeAnalysisStream } from './utils/analysisStream';
 import {
   addTrackedApplication,
+  createUserScopedTrackerStorage,
   deleteTrackedApplication,
   loadTrackedApplications,
   resetCorruptedTrackerStorage,
@@ -87,6 +88,8 @@ export default function App() {
 
   // Tracker state
   const [trackedApplications, setTrackedApplications] = useState<TrackedApplication[]>([]);
+  const [trackerUserId, setTrackerUserId] = useState<string | null>(null);
+  const trackerUserIdRef = useRef<string | null>(null);
   const [corruptedStorageError, setCorruptedStorageError] = useState<string | null>(null);
   const [trackerActionError, setTrackerActionError] = useState<string | null>(null);
 
@@ -114,12 +117,46 @@ export default function App() {
     return () => { window.clearTimeout(timeoutId); controller.abort(); };
   }, []);
 
+  // Track the verified Supabase identity. Never expose tracker state before an identity is known.
   useEffect(() => {
-    const loaded = loadTrackedApplications();
+    if (!supabaseClient) return;
+    const { data } = supabaseClient.auth.onAuthStateChange((_event, session) => {
+      const nextUserId = session?.user.id ?? null;
+      if (trackerUserIdRef.current === nextUserId) return;
+      trackerUserIdRef.current = nextUserId;
+      // Clear prior-account tracker and transient analysis data before the next identity is rendered.
+      activeAnalysisController.current?.abort();
+      activeAnalysisController.current = null;
+      setIsRunning(false);
+      setIsServerWaking(false);
+      setCvText('');
+      setJobDescriptionText('');
+      setIsSampleLoaded(false);
+      setReport(null);
+      setTimeline(DEFAULT_TIMELINE);
+      setAnalysisError(null);
+      setSavedSuccessMessage(null);
+      setTrackedApplications([]);
+      setCorruptedStorageError(null);
+      setTrackerActionError(null);
+      setTrackerUserId(nextUserId);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!trackerUserId) {
+      setTrackedApplications([]);
+      setCorruptedStorageError(null);
+      setTrackerActionError(null);
+      return;
+    }
+    const scopedStorage = createUserScopedTrackerStorage(trackerUserId);
+    const loaded = loadTrackedApplications(scopedStorage);
     setTrackedApplications(loaded.items);
     setCorruptedStorageError(loaded.corrupted ? loaded.errorMessage || 'Corrupted storage detected.' : null);
     setTrackerActionError(!loaded.corrupted ? loaded.errorMessage || null : null);
-  }, []);
+  }, [trackerUserId]);
 
   useEffect(() => () => {
     // Do not leave a network request running if the application root unmounts.
@@ -287,8 +324,9 @@ export default function App() {
   };
 
   const handleSaveToTracker = (company: string, role: string, score: number, status: ApplicationStatus = 'Saved', details?: Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>) => {
+    if (!trackerUserId) { setTrackerActionError('Sign in to save applications to your private tracker.'); return false; }
     try {
-      const updated = addTrackedApplication({ company, role, score, status, ...details });
+      const updated = addTrackedApplication({ company, role, score, status, ...details }, createUserScopedTrackerStorage(trackerUserId));
       setTrackedApplications(updated);
       setCorruptedStorageError(null);
       setTrackerActionError(null);
@@ -302,8 +340,9 @@ export default function App() {
   };
 
   const handleUpdateTrackerStatus = (id: string, status: ApplicationStatus) => {
+    if (!trackerUserId) { setTrackerActionError('Sign in to manage your private tracker.'); return; }
     try {
-      setTrackedApplications(updateTrackedApplicationStatus(id, status));
+      setTrackedApplications(updateTrackedApplicationStatus(id, status, createUserScopedTrackerStorage(trackerUserId)));
       setTrackerActionError(null);
     } catch (error) {
       setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
@@ -314,8 +353,9 @@ export default function App() {
     id: string,
     details: Partial<Pick<TrackedApplication, 'deadline' | 'followUpDate' | 'jobLink' | 'notes'>>
   ) => {
+    if (!trackerUserId) { setTrackerActionError('Sign in to manage your private tracker.'); return false; }
     try {
-      setTrackedApplications(updateTrackedApplicationDetails(id, details));
+      setTrackedApplications(updateTrackedApplicationDetails(id, details, createUserScopedTrackerStorage(trackerUserId)));
       setTrackerActionError(null);
       return true;
     } catch (error) {
@@ -325,8 +365,9 @@ export default function App() {
   };
 
   const handleDeleteTrackerApp = (id: string) => {
+    if (!trackerUserId) { setTrackerActionError('Sign in to manage your private tracker.'); return; }
     try {
-      setTrackedApplications(deleteTrackedApplication(id));
+      setTrackedApplications(deleteTrackedApplication(id, createUserScopedTrackerStorage(trackerUserId)));
       setTrackerActionError(null);
     } catch (error) {
       setTrackerActionError(error instanceof Error ? error.message : 'Tracker storage failed. Your changes were not saved.');
@@ -334,8 +375,9 @@ export default function App() {
   };
 
   const handleResetCorruptedTracker = () => {
+    if (!trackerUserId) { setTrackerActionError('Sign in to manage your private tracker.'); return; }
     try {
-      resetCorruptedTrackerStorage();
+      resetCorruptedTrackerStorage(createUserScopedTrackerStorage(trackerUserId));
       setTrackedApplications([]);
       setCorruptedStorageError(null);
       setTrackerActionError(null);

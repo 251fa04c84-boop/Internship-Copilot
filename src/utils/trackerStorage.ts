@@ -32,6 +32,25 @@ function getDefaultStorage(): StorageLike | null {
   return null;
 }
 
+/**
+ * Creates a storage view isolated to one authenticated Supabase user.
+ * Existing unscoped v1/v2 records are deliberately not migrated or exposed:
+ * their owner cannot be established safely. They remain untouched in storage.
+ */
+export function createUserScopedTrackerStorage(
+  userId: string | null | undefined,
+  storage: StorageLike | null = getDefaultStorage()
+): StorageLike | null {
+  if (!userId || !storage || !userId.trim()) return null;
+  const namespace = `:user:${encodeURIComponent(userId.trim())}`;
+  const scopedKey = (key: string) => `${key}${namespace}`;
+  return {
+    getItem: (key) => storage.getItem(scopedKey(key)),
+    setItem: (key, value) => storage.setItem(scopedKey(key), value),
+    removeItem: (key) => storage.removeItem(scopedKey(key)),
+  };
+}
+
 export const MAX_TRACKED_APPLICATIONS = 250;
 const MAX_TRACKER_STORAGE_CHARS = 1_500_000;
 const MAX_TRACKER_ID_LENGTH = 128;

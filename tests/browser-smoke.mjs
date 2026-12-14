@@ -355,7 +355,7 @@ try {
     Storage.prototype.__internpilotOriginalSetItem = Storage.prototype.setItem;
     const originalSetItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'internpilot_tracker_v2') {
+      if (key.startsWith('internpilot_tracker_v2:user:')) {
         throw new DOMException('Quota exceeded', 'QuotaExceededError');
       }
       return originalSetItem.call(this, key, value);
@@ -387,7 +387,7 @@ try {
     Storage.prototype.__internpilotOriginalSetItem = Storage.prototype.setItem;
     const originalSetItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'internpilot_tracker_v2') {
+      if (key.startsWith('internpilot_tracker_v2:user:')) {
         throw new DOMException('Quota exceeded', 'QuotaExceededError');
       }
       return originalSetItem.call(this, key, value);

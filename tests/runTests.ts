@@ -24,6 +24,7 @@ import {
 import {
   type StorageLike,
   TRACKER_STORAGE_KEY,
+  createUserScopedTrackerStorage,
   MAX_TRACKED_APPLICATIONS,
   addTrackedApplication,
   deleteTrackedApplication,
@@ -2421,6 +2422,35 @@ async function runAllTests() {
   // ============================================================================
   // GROUP 8: PRIVACY & TRACKER STORAGE TESTS (SECTION 10)
   // ============================================================================
+  await test('8.0 Tracker storage is isolated by authenticated user and preserves unscoped legacy records', () => {
+    const storage = new InMemoryStorage();
+    const aliceStorage = createUserScopedTrackerStorage('supabase-user-alice', storage);
+    const bobStorage = createUserScopedTrackerStorage('supabase-user-bob', storage);
+    assert.ok(aliceStorage);
+    assert.ok(bobStorage);
+    assert.deepEqual(loadTrackedApplications(aliceStorage).items, []);
+    assert.deepEqual(loadTrackedApplications(bobStorage).items, []);
+
+    const aliceItems = addTrackedApplication({ company: 'Alice Company', role: 'Alice Role', score: 88 }, aliceStorage);
+    const bobItems = addTrackedApplication({ company: 'Bob Company', role: 'Bob Role', score: 91 }, bobStorage);
+    assert.equal(aliceItems.length, 1);
+    assert.equal(bobItems.length, 1);
+    assert.equal(loadTrackedApplications(aliceStorage).items[0].company, 'Alice Company');
+    assert.equal(loadTrackedApplications(bobStorage).items[0].company, 'Bob Company');
+
+    const aliceRawKey = `${TRACKER_STORAGE_KEY}:user:supabase-user-alice`;
+    const bobRawKey = `${TRACKER_STORAGE_KEY}:user:supabase-user-bob`;
+    assert.notEqual(storage.getItem(aliceRawKey), storage.getItem(bobRawKey));
+    assert.equal(createUserScopedTrackerStorage(null, storage), null);
+    assert.equal(createUserScopedTrackerStorage('   ', storage), null);
+
+    // Unscoped pre-auth data is not attributed to either account or modified during account loading.
+    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify([{ company: 'Legacy private record' }]));
+    assert.deepEqual(loadTrackedApplications(aliceStorage).items.map((item) => item.company), ['Alice Company']);
+    assert.deepEqual(loadTrackedApplications(bobStorage).items.map((item) => item.company), ['Bob Company']);
+    assert.ok(storage.getItem(TRACKER_STORAGE_KEY)?.includes('Legacy private record'));
+  });
+
   await test('8.1 Tracker stores only minimized metadata, actively strips injected CV/JD fields, and recovers from corrupted JSON', () => {
     const storage = new InMemoryStorage();
 
