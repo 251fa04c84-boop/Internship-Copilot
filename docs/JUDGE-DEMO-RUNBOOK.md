@@ -6,7 +6,7 @@ Date: 2026-12-07
 
 Show one verifiable workflow, not a long feature tour:
 
-**job requirement → candidate decision → explainable score → generated claim → original-CV evidence → final verified wording → export**
+**job requirement → candidate eligibility review → explainable score → generated claim → original-CV evidence → final verified wording → export**
 
 The differentiator is the evidence chain and the candidate's control over scoring inputs. Do not position InternPilot as a guaranteed ATS pass, a perfect fact checker, or a live job-discovery platform.
 
@@ -40,7 +40,18 @@ Explain that extracted job requirements are shown with their exact JD excerpts a
 
 Do not imply that a candidate's click proves the skill exists in their CV. The CV evidence is evaluated separately.
 
-### 1:10–1:45 — Explain the score
+### 1:10–1:40 — Show internship eligibility triage
+
+On the eligibility-enabled branch, open the separate **Internship Eligibility Triage** panel. Show one explicit hard gate, one preferred qualification, and one unknown item with the original JD line and the matching CV evidence (or the clear “not found in supplied CV — unknown” state).
+
+- Confirm one item as a candidate self-report, then point out the explicit label that it is not independently verified by the CV.
+- Dispute another item or mark it for clarification.
+- Show that these review actions do not change the 0–100 fit score.
+- Explain that the current review state is session-local and is included in TXT/DOCX only when exported during that session; it is not yet persisted.
+
+Do not present missing CV evidence as ineligibility, and do not use the triage panel to auto-reject or auto-apply.
+
+### 1:40–1:55 — Explain the score
 
 Show the score breakdown:
 
@@ -51,7 +62,7 @@ Show the score breakdown:
 
 Explain that the rubric is deterministic code-side scoring over the reviewed inputs, not an LLM's unsupported opinion. A score is a decision aid, not a prediction of hiring success.
 
-### 1:45–2:30 — Demonstrate claim verification
+### 1:55–2:35 — Demonstrate claim verification
 
 Use the supplied deterministic example where a typical generated bullet introduces an unsupported technology and distorts a metric.
 
@@ -65,7 +76,7 @@ Say: “The verifier checks the final revised text against the original CV again
 
 Avoid claiming that deterministic matching can understand every semantic nuance or guarantee that every statement is true.
 
-### 2:30–3:00 — Close with the audit trail
+### 2:35–3:00 — Close with the audit trail
 
 Show the final accepted wording and the TXT or DOCX dossier's claim-level evidence notes. Emphasize that unsupported or removed claims are not silently carried into the export.
 
@@ -88,6 +99,8 @@ Close with: “InternPilot does not just generate a stronger application. It sho
 |---|---|
 | “The fit score is calculated by a deterministic rubric over reviewed inputs.” | “The score predicts whether you will get hired.” |
 | “The ledger exposes source excerpts and distinguishes explicit from inferred requirements.” | “The model always extracts every requirement correctly.” |
+| “Eligibility triage separates hard gates, preferences, and unknowns; missing CV evidence is not treated as ineligibility.” | “The triage guarantees the candidate is eligible or ineligible.” |
+| “Candidate triage review is session-local in this draft and appears in exports made during that session.” | “Candidate eligibility decisions are permanently saved or independently verified.” |
 | “The verifier checks generated claims against the original CV and rechecks post-Critic text.” | “Hallucinations are impossible” or “100% accurate.” |
 | “Detected unsupported claims are flagged, rewritten, or removed before export.” | “Every semantic falsehood is guaranteed to be caught.” |
 | “The app does not persist CV/JD text in its own browser storage or application database/disk paths described in the privacy documentation.” | “Your data is never retained by any provider.” |
@@ -95,7 +108,7 @@ Close with: “InternPilot does not just generate a stronger application. It sho
 
 ## Current release caveat
 
-This runbook describes the draft PR implementation. The public Render service currently tracks `main`; the draft PR changes are not live. Do not claim the live URL contains these changes until the dependent PRs are reviewed, approved, merged, and a deployment is verified.
+This runbook describes draft PR implementation. The eligibility triage is present on PR #9 stacked on PR #8; it is not live on the public Render deployment. The public Render service currently tracks `main`; the draft PR changes are not live. Do not claim the live URL contains these changes until the dependent PRs are reviewed, approved, merged, and a deployment is verified.
 
 ## Judge Q&A
 
