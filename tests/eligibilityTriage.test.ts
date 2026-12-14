@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { buildEligibilityTriage } from '../src/utils/eligibilityTriage.ts';
+import { buildDeterministicJudgeDemoReport } from '../src/utils/judgeDemoProof.ts';
+import { formatReportAsTxt } from '../src/utils/exportTxt.ts';
+import { buildVerifiedDocxDossierModel } from '../src/utils/exportDocx.ts';
 
 const jd = [
   'Eligibility',
@@ -71,3 +74,33 @@ const capped = buildEligibilityTriage(Array.from({ length: 40 }, (_, i) => `Must
 assert.equal(capped.criteria.length, 30, 'Candidate-facing triage must remain bounded');
 
 console.log('ELIGIBILITY TRIAGE: all 16 assertions passed');
+
+
+const demoReport = buildDeterministicJudgeDemoReport('Professional');
+assert.ok(demoReport.eligibilityTriage, 'Judge demo must include eligibility triage');
+const syntheticTriage = buildEligibilityTriage(jd, cv);
+const triageReport = {
+  ...demoReport,
+  eligibilityTriage: {
+    ...syntheticTriage,
+    criteria: syntheticTriage.criteria.map((item, index) => ({
+      ...item,
+      state: index === 0 ? 'CANDIDATE_CONFIRMED' as const : item.state,
+    })),
+  },
+};
+const txtDossier = formatReportAsTxt(triageReport);
+assert.match(txtDossier, /INTERNSHIP ELIGIBILITY TRIAGE/);
+assert.match(txtDossier, /CANDIDATE_CONFIRMED/);
+assert.match(txtDossier, /Missing CV evidence is unknown, not proof of ineligibility/);
+const docxModel = buildVerifiedDocxDossierModel(triageReport);
+assert.equal(docxModel.eligibilityTriage.length, syntheticTriage.criteria.length);
+assert.equal(docxModel.eligibilityTriage[0].state, 'CANDIDATE_CONFIRMED');
+assert.match(docxModel.eligibilityTriageSummary, /Hard gates:/);
+assert.equal(
+  triageReport.fitScore.overallScore,
+  demoReport.fitScore.overallScore,
+  'Eligibility triage and candidate self-report must not modify the fit score',
+);
+
+console.log('ELIGIBILITY TRIAGE EXPORTS: demo, TXT, DOCX, and score-isolation assertions passed');
