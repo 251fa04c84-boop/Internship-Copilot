@@ -49,15 +49,15 @@ The owner confirmed these Supabase Auth dashboard settings were saved:
 A separate Render Free staging service has now been created:
 - URL: `https://internpilot-auth-staging.onrender.com`.
 - Service: `internpilot-auth-staging` (Render service ID `srv-dcfam17b9u1s738unrag`).
-- Branch: `feature/internpilot-supabase-auth-2026-12-12`.
+- Current staging branch (verified 2026-12-14): `feature/eligibility-triage-engine-2026-12-14`, which includes the dependent authentication and account-isolation work.
 - Auto-deploy is disabled; staging is isolated from the existing production service.
 - Staging has its own `APP_URL`, `TRUSTED_ORIGINS`, Supabase URL, and publishable-key environment entries configured. The key is public/publishable, not a service-role secret.
-- The staging deploy for commit `d02fedcff8cbf5d91b45f1063a09eab8d1173667` reached Render status `live`; application logs confirm the Express server started and Render announced the service live.
-- The staging `GEMINI_API_KEY` has not been copied because the production secret value is not readable through the connected service interface. This prevents live AI analysis testing on staging until an authorized secret is added; it does not prevent testing the auth UI and token-verification boundary.
-- The Supabase redirect allowlist has not yet been confirmed to include the staging URL. Add the exact staging origin as an Additional Redirect URL before requesting a staging magic link. Keep the existing production Site URL unchanged.
+- The latest verified staging deployment reached `live` on commit `9a8d52b5d699ce770c285c289abe8772ca2a5bae` (2026-12-14); the Render service was independently checked to be on the eligibility-triage branch with Auto-Deploy disabled.
+- The staging `/api/health` response reported `status: ok`, `geminiConfigured: true`, and model `gemini-4-hydrogen`. This confirms configuration presence only; a real Gemini analysis request has not yet been accepted end-to-end.
+- The Supabase redirect allowlist has not been independently rechecked for the staging URL. Confirm the exact staging origin as an Additional Redirect URL before requesting a staging magic link. Keep the existing production Site URL unchanged.
 
 Still outstanding:
-- A real magic-link email has not yet been requested and received.
+- A real magic-link email and PKCE callback on the current staging deployment have not yet been freshly verified.
 - Successful PKCE callback/session establishment has not been verified in a browser.
 - Email delivery limits and production deliverability have not been validated. For production reliability, configure a trusted SMTP sender rather than assuming the default shared mail service is suitable.
 - Do not use wildcard redirect URLs.
@@ -76,10 +76,10 @@ Still outstanding:
 1. [x] Implement the SDK-backed sign-in UI and server verification middleware on the dedicated feature branch.
 2. [x] Pin the SDK dependency, update the lockfile, and pass typecheck, lint, deterministic/adversarial tests, production build, server readiness, and Playwright browser smoke CI. Latest verified run: #753, successful on commit `d02fedcff8cbf5d91b45f1063a09eab8d1173667`.
 3. [x] Configure the Supabase Site URL, production redirect allowlist, email provider, and magic-link / OTP option.
-4. [x] Create an isolated Render Free staging service and verify its deployment reaches live status.
-5. [ ] Add `https://internpilot-auth-staging.onrender.com` to Supabase Auth Additional Redirect URLs; then request and receive a real magic-link email and verify the PKCE callback/session in a browser.
+4. [x] Create an isolated Render Free staging service and verify its latest dependent-branch deployment reaches live status; Auto-Deploy remains disabled.
+5. [ ] Reconfirm `https://internpilot-auth-staging.onrender.com` in Supabase Auth Additional Redirect URLs; then request and receive a real magic-link email and verify the PKCE callback/session on the current staging deployment.
 6. [ ] Verify the production Render Supabase URL/key values match the intended project. Their hidden values have not been independently inspected by the assistant.
-7. [ ] Run live authenticated acceptance tests, including two independent accounts and cross-endpoint user quota isolation. Add the Gemini secret to staging only if live AI analysis is also being tested.
+7. [ ] Run live authenticated acceptance tests, including two independent accounts and cross-endpoint user quota isolation; separately run one controlled synthetic-CV/JD Gemini analysis and verify eligibility triage plus TXT/DOCX exports.
 8. [ ] After explicit production approval, apply any required production Render configuration and run live authenticated acceptance tests.
 9. [ ] Keep the PR draft and unmerged until all release gates pass.
 
