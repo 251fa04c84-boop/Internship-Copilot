@@ -82,6 +82,29 @@ assert.equal(sectionAware.criteria[0].type, 'HARD_GATE', 'Required JD section he
 assert.equal(sectionAware.criteria[0].state, 'CV_EVIDENCE_FOUND');
 assert.equal(sectionAware.criteria[1].type, 'PREFERRED', 'Preferred JD section must not become a hard gate');
 
+// Concise qualification bullets inherit the section's meaning even without "must"/"preferred".
+const bareRequired = buildEligibilityTriage(
+  "REQUIRED QUALIFICATIONS:\nBachelor's degree in Computer Science.",
+  "Education: Bachelor's degree in Computer Science."
+);
+assert.equal(bareRequired.criteria.length, 1, 'A relevant degree bullet under REQUIRED must be extracted');
+assert.equal(bareRequired.criteria[0].type, 'HARD_GATE');
+assert.equal(bareRequired.criteria[0].state, 'CV_EVIDENCE_FOUND');
+
+const barePreferred = buildEligibilityTriage(
+  "PREFERRED QUALIFICATIONS:\nBachelor's degree in Computer Science.",
+  ""
+);
+assert.equal(barePreferred.criteria.length, 1, 'A relevant degree bullet under PREFERRED must be extracted');
+assert.equal(barePreferred.criteria[0].type, 'PREFERRED');
+assert.equal(barePreferred.criteria[0].state, 'NOT_FOUND_IN_CV');
+
+const neutralDescription = buildEligibilityTriage(
+  "ROLE OVERVIEW:\nThe internship is six months long.",
+  ""
+);
+assert.equal(neutralDescription.criteria.length, 0, 'Neutral descriptive text must not become an eligibility criterion');
+
 const conflicting = buildEligibilityTriage(
   "REQUIRED QUALIFICATIONS:\nPython experience is preferred.",
   ""
