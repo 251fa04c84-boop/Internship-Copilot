@@ -110,6 +110,8 @@ const conflicting = buildEligibilityTriage(
   ""
 );
 
+assert.equal(conflicting.criteria[0].type, 'UNKNOWN', 'Conflicting mandatory section and preferred line wording must remain unknown');
+
 // Small, explicitly synthetic regression corpus. These fixtures are authored
 // alongside the rules and are NOT a held-out or real-world accuracy benchmark.
 const benchmarkCases: Array<{ id: string; jd: string; expected: 'HARD_GATE' | 'PREFERRED' | 'UNKNOWN' }> = [
