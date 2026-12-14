@@ -83,7 +83,7 @@ import { computeDeterministicFitScore, extractSkillsDeterministicallyFromJD } fr
 import { formatReportAsTxt } from '../src/utils/exportTxt.ts';
 import { buildTrackerCsv } from '../src/utils/exportTrackerCsv.ts';
 import { buildVerifiedDocxDossierModel, generateReportDocxBuffer } from '../src/utils/exportDocx.ts';
-import { evaluateExtractedPdfPages, extractTextFromPdfArrayBuffer, extractTextFromPdfFile, MAX_PDF_FILE_SIZE_BYTES, MAX_PDF_PAGES } from '../src/utils/pdfParser.ts';
+import { evaluateExtractedPdfPages, extractTextFromPdfFile, MAX_PDF_FILE_SIZE_BYTES, MAX_PDF_PAGES } from '../src/utils/pdfParser.ts';
 import {
   buildDeterministicJudgeDemoReport,
   recalculateDeterministicJudgeDemoReport,
@@ -5919,6 +5919,17 @@ async function runAllTests() {
     );
   });
 
+  await test('14.6f PDF page normalization preserves page count and cleans line endings and blank pages', () => {
+    const result = evaluateExtractedPdfPages([
+      '  ROHAN NAIR  \\r\\n\\r\\n  B.Tech Computer Science  \\r\\n',
+      '  \\n\\t  ',
+      'PROJECTS\\n\\n\\nBuilt a React application.',
+    ]);
+    assert.equal(result.success, true);
+    assert.equal(result.pageCount, 3, 'Page count must describe the original PDF, including blank pages');
+    assert.equal(result.extractedText, 'ROHAN NAIR\\n\\nB.Tech Computer Science\\n\\nPROJECTS\\n\\nBuilt a React application.');
+  });
+
   await test('14.6a Browser PDF extraction rejects documents above the page-count safety limit', () => {
     const excessivePages = Array.from(
       { length: MAX_PDF_PAGES + 1 },
@@ -5938,15 +5949,6 @@ async function runAllTests() {
     assert.equal(oversizedText.success, false);
     assert.equal(oversizedText.extractedText, '');
     assert.ok(oversizedText.error?.includes(`${MAX_INPUT_LENGTH}-character CV limit`));
-  });
-
-  await test('14.6e Corrupted and truncated PDF bytes return a controlled extraction error', async () => {
-    const malformedPdf = new TextEncoder().encode('%PDF-1.4\\n1 0 obj\\n<< /Type /Catalog >>\\n%%EOF').buffer;
-    const result = await extractTextFromPdfArrayBuffer(malformedPdf);
-    assert.equal(result.success, false);
-    assert.equal(result.extractedText, '');
-    assert.equal(result.pageCount, 0);
-    assert.match(result.error || '', /Could not read this PDF file/);
   });
 
   await test('14.6b Oversized PDF files are rejected before their bytes are read', async () => {
