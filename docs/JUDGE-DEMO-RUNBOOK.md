@@ -148,7 +148,9 @@ Complete this checklist before screen-sharing. It is an operator aid, not a subs
 
 ### Evidence boundary for the demo
 
-The latest offline CI evidence on 2026-12-09 is commit `35686fe339c8e4dce7063fe2f72fe62d5e36874f`, with successful workflow runs [#493](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/48328683160) and [#494](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/48328703301). The reported deterministic suite was 228 passed, 0 failed, and 1 optional live-Gemini test skipped. Browser smoke includes stale PDF extraction invalidation after a manual CV edit, stale analysis stream invalidation after CV/JD edits, and cancellation/retry behavior.
+Historical baseline (2026-12-09): commit `35686fe339c8e4dce7063fe2f72fe62d5e36874f` passed workflow runs [#493](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/48328683160) and [#494](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/48328703301), with 228 deterministic tests passed and one optional credentialed Gemini test skipped. This is retained as historical evidence, not the current release baseline.
+
+Latest PR #9 baseline (2026-12-14): commit `a6e8ffea397ee0219ace8523a6dee8ba808d3d5d` passed complete GitHub Actions run [#49334631381](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/49334631381): dependency install, TypeScript/lint, deterministic/adversarial suite, production build, server readiness, and Playwright browser smoke. This proves the CI-covered draft-branch paths only; it does not prove live Gemini inference, authenticated account isolation, or staging deployment of this commit.
 
 These results support claims about the tested deterministic code paths, build/readiness, and mocked browser interactions. They do not establish successful live Gemini credentials/model/quota/provider behavior, real-world semantic accuracy, or production availability of the draft branch. Do not describe the skipped live test as passed.
 
@@ -158,7 +160,7 @@ This matrix separates completed automated checks from live acceptance that has n
 
 | Area | Current evidence | Release acceptance still required |
 |---|---|---|
-| PR #9 code quality | CI run [#49315926132](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/49315926132) passed on corrected commit `2861945e9111c0a2d7060222fc6597d5a902bc92`, including type-check/lint, deterministic/adversarial tests, production build, server readiness, and Playwright browser smoke. The earlier tracker fixture failure was corrected in `5e07ce9395aa80b18ccd4b151add5aa32ae1a8c3`. | Keep PR draft until dependent PRs are reviewed; rerun CI after any further code changes. |
+| PR #9 code quality | Latest head `a6e8ffea397ee0219ace8523a6dee8ba808d3d5d`; workflow [#49334631381](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/49334631381) passed all steps, including type-check/lint, deterministic/adversarial suite, build, readiness, and Playwright browser smoke. | CI evidence is current for this head. Keep PR draft until dependency review and owner approval; future code changes will require fresh CI. |
 | Staging deployment | Render staging service is on branch `feature/eligibility-triage-engine-2026-12-14`, but the latest live deploy is commit `55650d319320850b427be9907417923c8cec95ba`. Auto-deploy is disabled. | A deliberate staging deploy of the reviewed PR head is required before claiming this code is live. Do not deploy automatically as part of this runbook. |
 | Gemini inference | Prior health check showed `geminiConfigured: true`, which only proves configuration presence. | In an approved staging session, complete one synthetic CV/JD analysis and confirm all stages finish; inspect provider errors and the final report. |
 | Two-user tracker isolation | Unit coverage verifies separate user namespaces and preserves unscoped legacy records. | Sign in as account A, create a synthetic tracker record, sign out, sign in as account B, and verify A's record is absent. Create B's record, switch back, and verify each account sees only its own record. |
@@ -200,4 +202,4 @@ Use only the approved staging build and synthetic CV/JD inputs. Do not include r
 
 ### Current staging boundary
 
-As of this update, the staging service is configured with auto-deploy disabled and its latest live commit predates PR #9's current head. The green CI run is not evidence that the current PR head has been deployed or that Gemini inference and two-account acceptance succeeded. Keep production untouched until the dependency stack is reviewed and the user explicitly approves release actions.
+As of 2026-12-14, Render reports the latest staging deployment as live at commit `55650d319320850b427be9907417923c8cec95ba` (deploy `dep-dcfvbojncjis73eu3o50`); auto-deploy is disabled. This is older than PR #9 head `a6e8ffea397ee0219ace8523a6dee8ba808d3d5d`. Do not claim PR #9 is deployed. Live Gemini inference, same-browser account switching, live per-user quota isolation, and manual export acceptance remain pending. Keep production untouched; staging deployment also requires deliberate owner approval.
