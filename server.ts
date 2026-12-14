@@ -681,10 +681,10 @@ export function createApp(options: AppConfigOptions = {}) {
     // Heartbeats are transport-only and do not alter pipeline state or candidate data.
     const heartbeatHandle = setInterval(() => {
       if (!res.writableEnded && !res.destroyed && !abortController.signal.aborted) {
-        res.write('{"type":"heartbeat"}\\n');
+        res.write('{"type":"heartbeat"}\n');
       }
     }, 15_000);
-
+    res.on('close', () => clearInterval(heartbeatHandle));
 
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
