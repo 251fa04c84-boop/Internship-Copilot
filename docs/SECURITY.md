@@ -48,6 +48,25 @@ All `/api/*` requests pass through `validateRequestOrigin()` and `parseStrictSer
 
 ## 5. Authentication, Rate-Limit Scope & Deployment Boundaries
 
-- **No End-User Authentication Yet:** The current application does not implement user accounts, authenticated sessions, or account-scoped authorization for the analysis endpoints. The strict `Origin` policy is a browser request-origin/CSRF control; it is not proof of user identity and must not be treated as authentication because a non-browser HTTP client can supply an allowed `Origin` header. Do not present the current service as a private multi-tenant workspace. Add authentication and server-side ownership checks before introducing user-specific server-side records, saved reports, or private account data.
-- **Single-Process Rate-Limit Boundary:** The fixed-window limiter is an in-memory `Map` shared by the two analysis routes inside one Node.js process. Its counters reset when that process restarts and are not coordinated across multiple instances. This is an abuse-control baseline, not durable per-user quota enforcement. A shared store (for example Redis) or an edge/platform rate limit becomes necessary before horizontally scaling to multiple application instances; it is not required merely to keep the current single-instance deployment architecture.
-- **Health Endpoint Disclosure:** `GET /api/health` returns operational status, a boolean indicating whether the Gemini key is configured, the configured model identifier, and a timestamp. It never returns the API key value. Treat the model identifier as operational metadata, not a secret.
+### Supabase identity and analysis API access (feature branch)
+
+- The Supabase authentication feature branch uses email magic-link sign-in with PKCE and persistent browser sessions.
+- Both `POST /api/analyze` and `POST /api/analyze/stream` require a Supabase bearer access token. The server verifies the token with Supabase Auth `getUser(token)`; client-supplied user IDs and roles are not trusted.
+- Missing, invalid, and unavailable-auth-provider cases fail closed with distinct generic responses. The CI suite covers missing tokens, malformed authorization, invalid tokens, provider outages, and identity-isolated quota behavior.
+- Authentication does not mean the application stores CV/JD or generated reports in a server-side user database. Analysis inputs remain transient request data; tracker metadata remains browser-local.
+
+### Browser-local tracker isolation (feature branch)
+
+- Tracker records are namespaced by the verified Supabase user ID in browser `localStorage`. Account changes and sign-out clear the previous account's tracker state and transient analysis state from React memory.
+- Existing unscoped legacy tracker keys are intentionally not migrated into a signed-in account because their owner cannot be established safely. They are preserved untouched.
+- This provides separation between accounts using the same browser profile; it is not server-side storage authorization, encryption at rest, or protection against someone with direct access to the browser profile or developer tools.
+- The tracker remains local to each browser/profile and is not synchronized between devices. Do not describe it as a cloud-synced private workspace.
+
+### Rate-limit boundaries and deployment status
+
+- Authenticated-user quotas are keyed from the verified Supabase identity, not a request-body `userId` or `role`. The current limiter remains in-memory and process-local; it resets on restart and is not coordinated across multiple Render instances.
+- Both analysis routes also share an IP-based fixed-window limit. Multi-instance deployments require a shared rate-limit store or platform-level enforcement.
+- The authentication work is under review on a feature branch and is not live on the production `main` deployment until the dependent pull requests are reviewed, merged, and deployed.
+- Staging and production currently use the same Supabase project. Project-wide Auth/SMTP configuration changes can affect production and must not be made as part of staging verification without a separately approved migration plan.
+- The staging service's live Gemini configuration must be checked independently. A healthy server response does not prove that a Gemini API key is configured or that a real 8-agent analysis can complete.
+- `GET /api/health` returns operational status, a boolean indicating whether the Gemini key is configured, the configured model identifier, and a timestamp. It never returns the API key value. Treat the model identifier as operational metadata, not a secret.
