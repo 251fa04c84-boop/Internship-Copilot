@@ -123,13 +123,23 @@ const triageReport = {
     ...syntheticTriage,
     criteria: syntheticTriage.criteria.map((item, index) => ({
       ...item,
-      state: index === 0 ? 'CANDIDATE_CONFIRMED' as const : item.state,
+      state: index === 0
+        ? 'CANDIDATE_CONFIRMED' as const
+        : index === 1
+          ? 'CANDIDATE_DISPUTED' as const
+          : index === 3
+            ? 'NEEDS_CLARIFICATION' as const
+            : item.state,
     })),
   },
 };
 const txtDossier = formatReportAsTxt(triageReport);
 assert.match(txtDossier, /INTERNSHIP ELIGIBILITY TRIAGE/);
-assert.match(txtDossier, /CANDIDATE_CONFIRMED/);
+for (const reviewState of ['CANDIDATE_CONFIRMED', 'CANDIDATE_DISPUTED', 'NEEDS_CLARIFICATION']) {
+  assert.ok(txtDossier.includes(reviewState), `TXT export must preserve candidate review state ${reviewState}`);
+}
+assert.ok(txtDossier.includes(enrollment!.sourceExcerpt), 'TXT export must preserve the exact JD source excerpt');
+assert.ok(txtDossier.includes(enrollment!.cvEvidenceLine!), 'TXT export must preserve the matched CV evidence line');
 assert.match(txtDossier, /Missing CV evidence is unknown, not proof of ineligibility/);
 const docxModel = buildVerifiedDocxDossierModel(triageReport);
 const docxPreview = createVerifiedReportDocxDocument(triageReport).serializedTextPreview;
@@ -148,6 +158,10 @@ assert.ok(!docxPreview.includes('3. Verified Internship Application Email'));
 
 assert.equal(docxModel.eligibilityTriage.length, syntheticTriage.criteria.length);
 assert.equal(docxModel.eligibilityTriage[0].state, 'CANDIDATE_CONFIRMED');
+assert.equal(docxModel.eligibilityTriage[1].state, 'CANDIDATE_DISPUTED');
+assert.equal(docxModel.eligibilityTriage[3].state, 'NEEDS_CLARIFICATION');
+assert.equal(docxModel.eligibilityTriage[0].sourceExcerpt, enrollment!.sourceExcerpt);
+assert.equal(docxModel.eligibilityTriage[0].cvEvidenceLine, enrollment!.cvEvidenceLine);
 assert.match(docxModel.eligibilityTriageSummary, /Hard gates:/);
 assert.equal(
   triageReport.fitScore.overallScore,
