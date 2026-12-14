@@ -32,6 +32,7 @@ import {
   enforceDeterministicVerificationGate,
   validateCriticRuntime,
 } from './schemas.ts';
+import { buildEligibilityTriage } from '../../src/utils/eligibilityTriage.ts';
 import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, reconcileBulletTargetsToApprovedRequirements, reconcileImprovementRecommendationsToApprovedGaps, requirementDecisionKey, sanitizeRequirementDecisions, type RequirementReviewStatus } from '../../src/utils/jobRequirementLedger.ts';
 
 export const DEFAULT_MODEL_NAME = 'gemini-4-hydrogen';
@@ -676,6 +677,7 @@ Return exact verbatim supporting CV lines for every item. Automatically rewrite 
     jobAnalysis,
     fitScore,
     jobRequirementLedger: reviewedLedger,
+    eligibilityTriage: buildEligibilityTriage(jobDescriptionText, cvText),
     initialBullets,
     initialCommunication,
     improvements,
