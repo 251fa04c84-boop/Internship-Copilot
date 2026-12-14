@@ -58,8 +58,12 @@ function evidencePhrase(line: string): string {
 
 /** Match complete normalized tokens so "2 years" cannot match "12 years". */
 function containsEvidencePhrase(candidateLine: string, phrase: string): boolean {
-  const candidateTokens = normalize(candidateLine).split(' ').filter(Boolean);
-  const phraseTokens = phrase.split(' ').filter(Boolean);
+  const tokens = (value: string) => normalize(value)
+    .split(' ')
+    .map((token) => token.replace(/^[.]+|[.]+$/g, ''))
+    .filter(Boolean);
+  const candidateTokens = tokens(candidateLine);
+  const phraseTokens = tokens(phrase);
   if (phraseTokens.length === 0 || phraseTokens.length > candidateTokens.length) return false;
   for (let start = 0; start <= candidateTokens.length - phraseTokens.length; start += 1) {
     if (phraseTokens.every((token, offset) => candidateTokens[start + offset] === token)) return true;
