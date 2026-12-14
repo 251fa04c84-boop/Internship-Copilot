@@ -24,12 +24,12 @@ import {
   CommunicationTone,
   FullAnalysisReport,
   VerifiedBullet,
-  EligibilityAssessmentState,
 } from '../types/internpilot.ts';
 import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT, SAMPLE_LABEL } from '../data/sampleData.ts';
 import { validateAnalysisInputs } from '../utils/validation.ts';
 import { formatReportAsTxt, triggerTxtDownload } from '../utils/exportTxt.ts';
 import { requirementDecisionKey, type RequirementReviewStatus } from '../utils/jobRequirementLedger.ts';
+import type { EligibilityAssessmentState } from '../utils/eligibilityTriage.ts';
 import { InputPanel, ResultsSummary, BulletsPanel, EmailPanel, AgentTimelinePanel } from './AnalysisPanels.tsx';
 import { buildPlainLanguageSummary } from '../utils/plainLanguageSummary.ts';
 
