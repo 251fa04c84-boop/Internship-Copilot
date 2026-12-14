@@ -512,7 +512,6 @@ REQUIREMENT REVIEW BOUNDARY:
         summary: `Generated exactly 5 prioritized recommendations; enforced candidate-approved skill-gap boundary.`,
       };
     }),
-  ]);,
   ]);
 
   // PHASE 4: Agent G — Pass 1 (Independent Verifier)
