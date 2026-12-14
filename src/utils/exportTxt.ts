@@ -62,6 +62,25 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   }
   lines.push('');
 
+  // 3. INTERNSHIP ELIGIBILITY TRIAGE (SEPARATE FROM FIT SCORE)
+  lines.push('3. INTERNSHIP ELIGIBILITY TRIAGE (DECISION SUPPORT ONLY)');
+  lines.push(subDivider);
+  if (report.eligibilityTriage) {
+    const triage = report.eligibilityTriage;
+    lines.push(`Hard gates: ${triage.hardGateCount} | Preferred: ${triage.preferredCount} | Unknown: ${triage.unknownCount} | CV evidence found: ${triage.evidenceFoundCount} | Not found in CV: ${triage.notFoundCount}`);
+    triage.criteria.forEach((item) => {
+      lines.push(`[${item.type}] [${item.state}] ${item.text}`);
+      lines.push(`  JD source (line ${item.sourceLine}): "${item.sourceExcerpt}"`);
+      if (item.cvEvidenceLine) lines.push(`  CV evidence: "${item.cvEvidenceLine}"`);
+      lines.push(`  Assessment: ${item.rationale}`);
+      lines.push(`  Next step: ${item.nextAction}`);
+    });
+    lines.push(triage.disclaimer);
+  } else {
+    lines.push('Eligibility triage is unavailable in this report.');
+  }
+  lines.push('');
+
   // 3. TAILORED & VERIFIED CV BULLETS (POST-CRITIC FINAL PASS — ONLY FINAL APPROVED CONTENT)
   lines.push('3. FINAL VERIFIED TAILORED CV BULLETS (POST-CRITIC PASS 2)');
   lines.push(subDivider);
