@@ -2237,6 +2237,39 @@ async function runAllTests() {
     assert.equal(sanitizeErrorMessage('API_KEY_INVALID').code, 'AUTH_ERROR');
   });
 
+  await test('7.3b Resume drafting overlaps fit scoring without bypassing downstream dependencies', async () => {
+    const baseGenerator = createDeterministicMockGenerator();
+    let resumeWriterStarted = false;
+    let fitScorerStarted = false;
+    let fitScorerCompleted = false;
+    let releaseResumeWriter!: () => void;
+    const resumeWriterGate = new Promise<void>((resolve) => { releaseResumeWriter = resolve; });
+    const concurrentGenerator: StructuredLLMGenerator = {
+      async generateJson<T>(params: Parameters<StructuredLLMGenerator['generateJson']>[0]): Promise<T> {
+        if (params.agentId === 'fit_scorer') {
+          fitScorerStarted = true;
+          await resumeWriterGate;
+          fitScorerCompleted = true;
+        }
+        if (params.agentId === 'resume_writer') {
+          resumeWriterStarted = true;
+          releaseResumeWriter();
+        }
+        return baseGenerator.generateJson<T>(params);
+      },
+    };
+
+    const report = await runInternPilotPipeline({
+      cvText: SAMPLE_CV_TEXT,
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+      generator: concurrentGenerator,
+    });
+    assert.equal(fitScorerStarted, true);
+    assert.equal(resumeWriterStarted, true);
+    assert.equal(fitScorerCompleted, true);
+    assert.ok(report.finalVerification, 'Both independent verification passes must still complete');
+  });
+
   await test('7.3b A failed parallel pipeline agent aborts its in-flight sibling and reports the failed stage', async () => {
     let siblingObservedAbort = false;
     const failedStages: string[] = [];
