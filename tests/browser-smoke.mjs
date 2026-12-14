@@ -119,6 +119,15 @@ try {
   await page.getByText('Sample result:', { exact: false }).waitFor();
   await page.getByRole('status').filter({ hasText: 'Sample result:' }).filter({ hasText: 'a pre-written example, not generated from your CV.' }).waitFor();
 
+  await page.getByRole('heading', { name: 'Internship Eligibility Triage' }).waitFor();
+  const scoreBeforeEligibilityReview = await page.getByRole('tab', { name: /Fit Score/ }).textContent();
+  await page.getByRole('button', { name: 'Confirm (self-reported)' }).first().click();
+  await page.getByText('Candidate self-report — not independently verified by the CV.').waitFor();
+  const scoreAfterEligibilityReview = await page.getByRole('tab', { name: /Fit Score/ }).textContent();
+  if (scoreAfterEligibilityReview !== scoreBeforeEligibilityReview) {
+    throw new Error('Eligibility self-report must not change the deterministic fit score.');
+  }
+
   // Detailed verification, critic, and secondary panels stay collapsed until requested.
   const auditDisclosure = page.locator('#step-3-results').locator('details').filter({ hasText: 'How this was checked' }).first();
   if (await auditDisclosure.getAttribute('open') !== null) {
