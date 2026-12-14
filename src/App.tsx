@@ -124,7 +124,18 @@ export default function App() {
       const nextUserId = session?.user.id ?? null;
       if (trackerUserIdRef.current === nextUserId) return;
       trackerUserIdRef.current = nextUserId;
-      // Clear the previous account synchronously before loading the next account's records.
+      // Clear prior-account tracker and transient analysis data before the next identity is rendered.
+      activeAnalysisController.current?.abort();
+      activeAnalysisController.current = null;
+      setIsRunning(false);
+      setIsServerWaking(false);
+      setCvText('');
+      setJobDescriptionText('');
+      setIsSampleLoaded(false);
+      setReport(null);
+      setTimeline(DEFAULT_TIMELINE);
+      setAnalysisError(null);
+      setSavedSuccessMessage(null);
       setTrackedApplications([]);
       setCorruptedStorageError(null);
       setTrackerActionError(null);
