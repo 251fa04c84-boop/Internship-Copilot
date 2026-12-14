@@ -49,7 +49,7 @@ function normalize(value: string): string {
 function evidencePhrase(line: string): string {
   return normalize(line)
     .replace(/\b(the applicant|the candidate|applicants|candidates)\b/g, ' ')
-    .replace(/\b(must|shall|required|mandatory|minimum|at least|preferred|preferably|ideally|nice to have|bonus|desirable)\b/g, ' ')
+    .replace(/\b(must|shall|required|mandatory|minimum|at least|preferred|preferably|ideally|nice to have|bonus|desirable|be|is|are|currently)\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -85,7 +85,7 @@ export function buildEligibilityTriage(jobDescriptionText: string, cvText: strin
 
   for (const source of splitLines(jobDescriptionText)) {
     const text = source.text.trim();
-    if (!text || !RELEVANT_CRITERION.test(text) || !/(?:\bmust\b|\brequired\b|\bmandatory\b|\bminimum\b|\bat least\b|\bpreferred\b|\bpreferably\b|\bideally\b|\bnice[- ]to[- ]have\b|\bbonus\b|\bdesirable\b|\bavailable\b|\bavailability\b|\benrolled\b|\bpursuing\b|\bexperience\b|\binternship\b)/i.test(text)) {
+    if (!text || !RELEVANT_CRITERION.test(text) || !/(?:\bmust\b|\brequired\b|\bmandatory\b|\bminimum\b|\bat least\b|\bpreferred\b|\bpreferably\b|\bideally\b|\bnice[- ]to[- ]have\b|\bbonus\b|\bdesirable\b|\bavailable\b|\bavailability\b|\benrolled\b|\bpursuing\b)/i.test(text)) {
       continue;
     }
     if (PROTECTED_OR_SENSITIVE.test(text)) continue;
