@@ -415,7 +415,7 @@ Analyze the candidate's CV evidence against the job requirements across four dim
 - Projects & Practical Experience Depth: 0 to 25 points
 - Education & Technical Foundations: 0 to 15 points
 Note: Application code calculates the final deterministic numerical score from verified CV lines. Provide qualitative strengths, genuine gaps, and evidence-backed skill rationales. Never present the score as hiring probability.`,
-      prompt: `Extracted CV Evidence:\n${JSON.stringify(cvExtraction)}\n\nExtracted Job Requirements:\n${JSON.stringify(jobAnalysis)}\n\nOriginal CV Text:\n${cvText}`,
+      prompt: `Extracted CV Evidence (including verbatim source lines):\n${JSON.stringify(cvExtraction)}\n\nExtracted Job Requirements:\n${JSON.stringify(jobAnalysis)}`,
       schema: fitScorerSchema,
       validator: (raw) =>
         validateFitScoreRuntime(raw, {
@@ -444,7 +444,7 @@ STRICT ANTI-HALLUCINATION RULES:
 1. Use ONLY facts, technologies, and numbers explicitly present in the original CV.
 2. NEVER invent metrics, percentages, team sizes, latency numbers, or technologies from the job description that are not in the CV.
 3. For every bullet, include the exact verbatim line from the original CV in "claimedEvidenceLine".`,
-        prompt: `Original CV:\n${cvText}\n\nExtracted CV Evidence:\n${JSON.stringify(cvExtraction)}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis)}`,
+        prompt: `Extracted CV Evidence (including verbatim source lines; use only these facts):\n${JSON.stringify(cvExtraction)}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis)}`,
         schema: resumeWriterSchema,
         validator: validateResumeBulletsRuntime,
         abortSignal: pipelineAbortSignal,
@@ -467,7 +467,7 @@ STRICT RULES:
 2. NEVER invent prior relationships, mutual connections, or unverified qualifications.
 3. Reference only authentic projects, degree details, and achievements from the candidate's CV.
 4. Provide exact supporting CV lines in "claimedEvidenceLines".`,
-        prompt: `Requested Communication Tone: ${resolvedTone}\n\nOriginal CV:\n${cvText}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis)}\n\nFit Strengths:\n${JSON.stringify(fitScore.strengths)}`,
+        prompt: `Requested Communication Tone: ${resolvedTone}\n\nExtracted CV Evidence (including verbatim source lines; use only these facts):\n${JSON.stringify(cvExtraction)}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis)}\n\nFit Strengths:\n${JSON.stringify(fitScore.strengths)}`,
         schema: communicationWriterSchema,
         validator: validateCommunicationRuntime,
         abortSignal: pipelineAbortSignal,
