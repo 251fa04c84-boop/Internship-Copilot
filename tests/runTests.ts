@@ -2511,10 +2511,14 @@ async function runAllTests() {
     assert.equal(createUserScopedTrackerStorage('   ', storage), null);
 
     // Unscoped pre-auth data is not attributed to either account or modified during account loading.
-    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify([{ company: 'Legacy private record' }]));
-    assert.deepEqual(loadTrackedApplications(aliceStorage).items.map((item) => item.company), ['Alice Company']);
-    assert.deepEqual(loadTrackedApplications(bobStorage).items.map((item) => item.company), ['Bob Company']);
-    assert.ok(storage.getItem(TRACKER_STORAGE_KEY)?.includes('Legacy private record'));
+    // Use a separate store so this legacy-data assertion cannot overwrite either account's namespaced record.
+    const legacyStorage = new InMemoryStorage();
+    legacyStorage.setItem(TRACKER_STORAGE_KEY, JSON.stringify([{ company: 'Legacy private record' }]));
+    const legacyAliceView = createUserScopedTrackerStorage('supabase-user-alice', legacyStorage);
+    const legacyBobView = createUserScopedTrackerStorage('supabase-user-bob', legacyStorage);
+    assert.deepEqual(loadTrackedApplications(legacyAliceView).items, []);
+    assert.deepEqual(loadTrackedApplications(legacyBobView).items, []);
+    assert.ok(legacyStorage.getItem(TRACKER_STORAGE_KEY)?.includes('Legacy private record'));
   });
 
   await test('8.1 Tracker stores only minimized metadata, actively strips injected CV/JD fields, and recovers from corrupted JSON', () => {
