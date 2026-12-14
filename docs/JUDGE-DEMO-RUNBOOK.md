@@ -151,3 +151,32 @@ Complete this checklist before screen-sharing. It is an operator aid, not a subs
 The latest offline CI evidence on 2026-12-09 is commit `35686fe339c8e4dce7063fe2f72fe62d5e36874f`, with successful workflow runs [#493](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/48328683160) and [#494](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/48328703301). The reported deterministic suite was 228 passed, 0 failed, and 1 optional live-Gemini test skipped. Browser smoke includes stale PDF extraction invalidation after a manual CV edit, stale analysis stream invalidation after CV/JD edits, and cancellation/retry behavior.
 
 These results support claims about the tested deterministic code paths, build/readiness, and mocked browser interactions. They do not establish successful live Gemini credentials/model/quota/provider behavior, real-world semantic accuracy, or production availability of the draft branch. Do not describe the skipped live test as passed.
+
+## Release acceptance matrix — 2026-12-14
+
+This matrix separates completed automated checks from live acceptance that has not yet been performed.
+
+| Area | Current evidence | Release acceptance still required |
+|---|---|---|
+| PR #9 code quality | CI run #877 passed on commit `d59645664d88e4c88298df8a250e6e8a07dcadc5`: dependency install, type-check/lint, deterministic/adversarial tests, build, server readiness, and Playwright browser smoke. | Re-run CI after subsequent commits; keep PR draft until dependent PRs are reviewed. |
+| Staging deployment | Render staging service is on branch `feature/eligibility-triage-engine-2026-12-14`, but the latest live deploy is commit `55650d319320850b427be9907417923c8cec95ba`. Auto-deploy is disabled. | A deliberate staging deploy of the reviewed PR head is required before claiming this code is live. Do not deploy automatically as part of this runbook. |
+| Gemini inference | Prior health check showed `geminiConfigured: true`, which only proves configuration presence. | In an approved staging session, complete one synthetic CV/JD analysis and confirm all stages finish; inspect provider errors and the final report. |
+| Two-user tracker isolation | Unit coverage verifies separate user namespaces and preserves unscoped legacy records. | Sign in as account A, create a synthetic tracker record, sign out, sign in as account B, and verify A's record is absent. Create B's record, switch back, and verify each account sees only its own record. |
+| Export behavior | Deterministic TXT/DOCX generation and browser visibility checks pass in CI. | Download both files in a real staging browser session and open them to verify section numbering, triage evidence, and disclaimer. |
+| Performance | The application now reports end-to-end analysis duration. No authenticated live run has been timed. | Record at least three comparable synthetic runs; report each duration and median. Do not claim a 60–120 second target until measured. |
+| Demo evidence | Deterministic Judge Demo is available as a fallback. | Capture the final staging build, one successful live run if available, export files, and the exact tested commit SHA. |
+
+### Safe two-account acceptance procedure
+
+1. Use two test identities that the operator controls. Do not share passwords, OTPs, session cookies, or access tokens.
+2. Sign in as account A and add a clearly synthetic tracker entry such as `Isolation Test A`.
+3. Sign out using the app's sign-out control. Confirm the tracker clears before another identity is signed in.
+4. Sign in as account B. Confirm `Isolation Test A` is not visible; add `Isolation Test B`.
+5. Sign out, sign back in as account A, and confirm only A's entry is visible.
+6. Repeat after a page refresh. Record the tested commit and browser, without capturing personal data.
+
+**Stop conditions:** If the wrong account's record appears, if tracker state remains visible while signed out, or if auth identity is uncertain, stop acceptance and preserve the evidence. Do not attempt to repair data by manually editing localStorage.
+
+### Current staging boundary
+
+As of this update, the staging service is configured with auto-deploy disabled and its latest live commit predates PR #9's current head. The green CI run is not evidence that the current PR head has been deployed or that Gemini inference and two-account acceptance succeeded. Keep production untouched until the dependency stack is reviewed and the user explicitly approves release actions.
