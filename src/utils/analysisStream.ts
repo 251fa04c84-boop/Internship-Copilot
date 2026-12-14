@@ -69,6 +69,8 @@ function isFullAnalysisReport(value: unknown): value is FullAnalysisReport {
     timeline.map((entry) => (entry as AgentTimelineEvent).agentId)
   );
   if (timelineAgentIds.size !== AGENT_IDS.size) return false;
+  if (value.totalDurationMs !== undefined &&
+    (typeof value.totalDurationMs !== 'number' || !Number.isFinite(value.totalDurationMs) || value.totalDurationMs < 0)) return false;
   if (typeof value.generatedAt !== 'string' || !value.generatedAt.trim()) return false;
 
   if (value.jobRequirementLedger !== undefined && !isRecord(value.jobRequirementLedger)) return false;
