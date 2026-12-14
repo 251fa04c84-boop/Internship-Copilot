@@ -2042,7 +2042,15 @@ async function runAllTests() {
             announceStarted();
             await gate;
           }
-          return baseGenerator.generateJson<T>(params);
+          return baseGenerator.generateJson<T>({
+          agentId: params.agentId,
+          agentName: params.agentName,
+          systemInstruction: params.systemInstruction,
+          prompt: params.prompt,
+          schema: params.schema,
+          validator: params.validator as (raw: unknown) => T,
+          abortSignal: params.abortSignal,
+        });
         },
       }),
     });
