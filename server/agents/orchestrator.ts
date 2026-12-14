@@ -403,8 +403,11 @@ export async function runInternPilotPipeline(params: {
   };
   const jobAnalysis = applyRequirementReviewsToJobAnalysis(extractedJobAnalysis, reviewedLedger, decisions);
 
-  // PHASE 2: Agent C (Fit Scorer — Deterministic Rubric Calculated in Code)
-  const fitScore = await runStep<FitScoreResult>('fit_scorer', async () => {
+  // PHASE 2: Agent C (Fit Scorer) & Agent D (Resume Writer) in parallel
+  // Resume drafting needs the verified CV extraction and job analysis, but not the fit score.
+  // Start it alongside scoring to shorten the critical path without changing either validator.
+  const [fitScore, initialBullets] = await Promise.all([
+    runStep<FitScoreResult>('fit_scorer', async () => {
     const result = await generator.generateJson({
       agentId: 'fit_scorer',
       agentName: 'Agent C: Fit Scorer',
@@ -430,10 +433,7 @@ Note: Application code calculates the final deterministic numerical score from v
       result,
       summary: `Deterministic rubric score: ${result.overallScore}/100 (${result.matchedSkills.length} matched, ${result.partiallyMatchedSkills.length} partial, ${result.missingSkills.length} missing).`,
     };
-  });
-
-  // PHASE 3: Agent D (Resume Writer), Agent E (Communication Writer), Agent F (Improvement Advisor) in parallel
-  const [initialBullets, initialCommunication, improvements] = await Promise.all([
+  }),
     runStep<TailoredBulletDraft[]>('resume_writer', async () => {
       const generated = await generator.generateJson({
         agentId: 'resume_writer',
@@ -455,6 +455,11 @@ STRICT ANTI-HALLUCINATION RULES:
         summary: `Drafted ${result.length} evidence-linked CV bullets mapped to approved role requirements or general role alignment.`,
       };
     }),
+  ]);
+
+  // PHASE 3: Agent E (Communication Writer) & Agent F (Improvement Advisor) in parallel
+  // Both depend on the completed fit score; keep them parallel with their existing validators.
+  const [initialCommunication, improvements] = await Promise.all([
     runStep<CommunicationDraft>('communication_writer', async () => {
       const result = await generator.generateJson({
         agentId: 'communication_writer',
