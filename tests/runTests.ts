@@ -6086,7 +6086,7 @@ async function runAllTests() {
     }).getReader();
     const seen: unknown[][] = []
     const split = await consumeAnalysisStream(
-      makeReader([timeline.slice(0, 13), timeline.slice(13) + '\n' + complete.slice(0, 29), complete.slice(29)]),
+      makeReader(['{"type":"heartbeat"}\n', timeline.slice(0, 13), timeline.slice(13) + '\n' + complete.slice(0, 29), complete.slice(29)]),
       (events) => seen.push(events),
     );
     assert.deepEqual(split, report, 'split chunks produce one final report after EOF');
