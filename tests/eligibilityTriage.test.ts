@@ -115,12 +115,12 @@ const conflicting = buildEligibilityTriage(
 const benchmarkCases: Array<{ id: string; jd: string; expected: 'HARD_GATE' | 'PREFERRED' | 'UNKNOWN' }> = [
   { id: 'explicit-mandatory-enrollment', jd: "Must be currently enrolled in a bachelor's degree program.", expected: 'HARD_GATE' },
   { id: 'mandatory-experience-duration', jd: 'At least 6 months of internship experience is mandatory.', expected: 'HARD_GATE' },
-  { id: 'required-section-degree-bullet', jd: "REQUIRED QUALIFICATIONS:\\nBachelor's degree in Computer Science.", expected: 'HARD_GATE' },
+  { id: 'required-section-degree-bullet', jd: "REQUIRED QUALIFICATIONS:\nBachelor's degree in Computer Science.", expected: 'HARD_GATE' },
   { id: 'explicit-preference', jd: 'Python experience preferred.', expected: 'PREFERRED' },
-  { id: 'preferred-section-degree-bullet', jd: "PREFERRED QUALIFICATIONS:\\nBachelor's degree in Computer Science.", expected: 'PREFERRED' },
+  { id: 'preferred-section-degree-bullet', jd: "PREFERRED QUALIFICATIONS:\nBachelor's degree in Computer Science.", expected: 'PREFERRED' },
   { id: 'work-authorization-stays-unknown', jd: 'Work authorization may be required.', expected: 'UNKNOWN' },
-  { id: 'required-vs-preferred-conflict', jd: 'REQUIRED QUALIFICATIONS:\\nPython experience is preferred.', expected: 'UNKNOWN' },
-  { id: 'preferred-vs-mandatory-conflict', jd: 'PREFERRED QUALIFICATIONS:\\nMust have React experience.', expected: 'UNKNOWN' },
+  { id: 'required-vs-preferred-conflict', jd: 'REQUIRED QUALIFICATIONS:\nPython experience is preferred.', expected: 'UNKNOWN' },
+  { id: 'preferred-vs-mandatory-conflict', jd: 'PREFERRED QUALIFICATIONS:\nMust have React experience.', expected: 'UNKNOWN' },
 ];
 const labels = ['HARD_GATE', 'PREFERRED', 'UNKNOWN'] as const;
 const confusion = Object.fromEntries(labels.map((label) => [
