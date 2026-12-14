@@ -1,5 +1,5 @@
 # InternPilot AI — Competitive Reassessment
-**Snapshot:** 14 December 2026  
+**Snapshot:** 14 December 2026 (updated after PR #8 CI run #778)  
 **Competition:** BuildWithBold India 2026 National Hackathon  
 **Track:** Agentic AI + Full-Stack Product Engineering
 
@@ -51,7 +51,7 @@ This is a public capability comparison, not an exhaustive survey. A feature abse
 
 - **Live AI proof:** the staging environment previously reported `geminiConfigured: false`. A healthy server and passing offline tests do not prove a real Gemini analysis can complete. Production must not be changed just to fix staging.
 - **Authentication release:** PR #6 (Supabase auth) and PR #8 (tracker isolation) remain draft/open at this snapshot. The user observed two distinct account sessions, but live per-account quota isolation and same-browser account-switch behavior still need end-to-end verification.
-- **Browser CI:** run #766 passed dependency install, typecheck/lint, all 240 deterministic tests, build, server readiness, and Playwright setup, but the browser smoke failed because its storage-quota test still intercepted the old unscoped tracker key. The test was updated to target the new account-scoped key; a new green CI run is required before calling this fixed.
+- **Browser CI:** Runs #776 and #778 passed the complete CI workflow, including browser smoke. The stale unscoped-key test assumption was corrected.
 - **Docs/deployment parity:** production main and the auth feature branch are not the same release. Feature-branch security documentation must not be represented as production behavior.
 - **Real-user evidence:** no measured user retention, internship placement outcomes, or verified recruiter feedback is available. Do not invent adoption, placement, or accuracy statistics.
 
@@ -63,9 +63,9 @@ The Round 1 proposal draft commits to these three Round 3 improvements. They mus
 |---|---|---|
 | 1 — Verification clarity | Candidate-reviewed JD ledger, claim-level CV evidence drawers, supported/rewritten/removed outcomes, sentence-level outreach audits, and DOCX/TXT exports with supporting lines and claim breakdowns. | **Core capability implemented.** Verify that unresolved/unsupported claims are visibly differentiated in the final judge flow and that the exported dossier is readable on mobile/desktop. |
 | 2 — Analysis reliability | API deadlines, cancellation, retry-safe streaming, cold-start state, structured provider errors, 240 passing deterministic/adversarial tests. | **Strong offline engineering evidence.** Live Gemini success and the updated Playwright browser smoke are not yet green; the browser failure on the previous run was caused by a stale storage-key interceptor and has been corrected in the test. |
-| 3 — Application usability | Mobile-first three-step flow, PDF upload/paste, three outreach tones, tracker metadata, follow-up dates, CSV export, and the account-scoped tracker changes in PR #8. | **Substantial functionality implemented.** The latest account-isolation branch still needs green browser CI, same-browser account-switch verification, and an end-to-end live staging check. |
+| 3 — Application usability | Mobile-first three-step flow, PDF upload/paste, three outreach tones, tracker metadata, follow-up dates, CSV export, and the account-scoped tracker changes in PR #8. | **Substantial functionality implemented.** The latest account-isolation branch has green browser CI; same-browser account-switch verification and an end-to-end live staging check remain. |
 
-Separate strategic opportunities—not substitutes for the three commitments—include more structured internship eligibility triage, a measured benchmark report with per-category error rates, and further proof-carrying dossier improvements.
+The internship eligibility triage has a detailed safety and product specification in [INTERNSHIP_ELIGIBILITY_TRIAGE_SPEC.md](INTERNSHIP_ELIGIBILITY_TRIAGE_SPEC.md); it is a design only, not an implemented capability. A measured benchmark report with per-category error rates and further proof-carrying dossier improvements remain strategic opportunities—not substitutes for the three commitments.
 
 ## Priority order to maximize judging strength
 
