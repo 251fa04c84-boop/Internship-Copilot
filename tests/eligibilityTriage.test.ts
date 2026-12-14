@@ -73,7 +73,22 @@ assert.equal(dupes.criteria[0].sourceLine, 1);
 const capped = buildEligibilityTriage(Array.from({ length: 40 }, (_, i) => `Must have ${i + 1} months of internship experience.`).join('\n'), '');
 assert.equal(capped.criteria.length, 30, 'Candidate-facing triage must remain bounded');
 
-console.log('ELIGIBILITY TRIAGE: all 16 assertions passed');
+const sectionAware = buildEligibilityTriage(
+  "REQUIRED QUALIFICATIONS:\\nCurrently pursuing a Bachelor's degree is necessary.\\nPREFERRED QUALIFICATIONS:\\nPython experience is desirable.",
+  "Education: Currently pursuing a Bachelor's degree."
+);
+assert.equal(sectionAware.criteria.length, 2);
+assert.equal(sectionAware.criteria[0].type, 'HARD_GATE', 'Required JD section heading must supply explicit mandatory context');
+assert.equal(sectionAware.criteria[0].state, 'CV_EVIDENCE_FOUND');
+assert.equal(sectionAware.criteria[1].type, 'PREFERRED', 'Preferred JD section must not become a hard gate');
+
+const conflicting = buildEligibilityTriage(
+  "REQUIRED QUALIFICATIONS:\\nPython experience is preferred.",
+  ""
+);
+assert.equal(conflicting.criteria[0].type, 'UNKNOWN', 'Conflicting mandatory section and preferred line wording must remain unknown');
+
+console.log('ELIGIBILITY TRIAGE: all 20 assertions passed');
 
 
 const demoReport = buildDeterministicJudgeDemoReport('Professional');
