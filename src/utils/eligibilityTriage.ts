@@ -1,0 +1,140 @@
+/**
+ * Conservative, deterministic internship eligibility triage.
+ *
+ * This module is decision support only. It never changes the fit score and
+ * never treats missing CV evidence as a negative eligibility decision.
+ */
+export type EligibilityCriterionType = 'HARD_GATE' | 'PREFERRED' | 'UNKNOWN';
+export type EligibilityAssessmentState =
+  | 'CV_EVIDENCE_FOUND'
+  | 'NOT_FOUND_IN_CV'
+  | 'CANDIDATE_CONFIRMED'
+  | 'CANDIDATE_DISPUTED'
+  | 'NEEDS_CLARIFICATION';
+
+export interface EligibilityCriterion {
+  id: string;
+  text: string;
+  type: EligibilityCriterionType;
+  state: EligibilityAssessmentState;
+  sourceExcerpt: string;
+  sourceStart: number;
+  sourceEnd: number;
+  sourceLine: number;
+  cvEvidenceLine: string | null;
+  rationale: string;
+  nextAction: string;
+}
+
+export interface EligibilityTriage {
+  criteria: EligibilityCriterion[];
+  hardGateCount: number;
+  preferredCount: number;
+  unknownCount: number;
+  evidenceFoundCount: number;
+  notFoundCount: number;
+  disclaimer: string;
+}
+
+const PREFERRED_LANGUAGE = /\b(preferred|preferably|ideally|nice[- ]to[- ]have|bonus|desirable|advantageous)\b/i;
+const MANDATORY_LANGUAGE = /\b(must|required|mandatory|minimum|at least|shall|eligibility criteria|only candidates who)\b/i;
+const RELEVANT_CRITERION = /\b(education|degree|bachelor|master|diploma|enrol(?:l)?ed|pursu(?:e|ing)|graduat(?:e|ion)|semester|year of study|internship|experience|available|availability|duration|months?|weeks?|onsite|on-site|relocat|location|based in|work authori[sz]ation|visa)\b/i;
+const PROTECTED_OR_SENSITIVE = /\b(age|citizenship|nationality|race|ethnicity|gender|sex|religion|caste|disability)\b/i;
+const WORK_AUTHORIZATION = /\b(work authori[sz]ation|visa|immigration status)\b/i;
+
+function normalize(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function evidencePhrase(line: string): string {
+  return normalize(line)
+    .replace(/\b(the applicant|the candidate|applicants|candidates)\b/g, ' ')
+    .replace(/\b(must|shall|required|mandatory|minimum|at least|preferred|preferably|ideally|nice to have|bonus|desirable)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function classify(line: string): EligibilityCriterionType {
+  if (WORK_AUTHORIZATION.test(line)) return 'UNKNOWN';
+  if (PREFERRED_LANGUAGE.test(line)) return 'PREFERRED';
+  if (MANDATORY_LANGUAGE.test(line)) return 'HARD_GATE';
+  return 'UNKNOWN';
+}
+
+function splitLines(text: string): Array<{ text: string; start: number; end: number; line: number }> {
+  const lines: Array<{ text: string; start: number; end: number; line: number }> = [];
+  let offset = 0;
+  const pieces = text.split(/\r?\n/);
+  for (let index = 0; index < pieces.length; index += 1) {
+    const line = pieces[index];
+    lines.push({ text: line, start: offset, end: offset + line.length, line: index + 1 });
+    offset += line.length + (text.slice(offset + line.length, offset + line.length + 2) === '\r\n' ? 2 : 1);
+  }
+  return lines;
+}
+
+/**
+ * Only explicit, relevant JD lines are considered. Ambiguous wording stays
+ * UNKNOWN; sensitive/protected traits are excluded; work authorization is
+ * always UNKNOWN and is never inferred from a CV.
+ */
+export function buildEligibilityTriage(jobDescriptionText: string, cvText: string): EligibilityTriage {
+  const cvLines = splitLines(cvText);
+  const seen = new Set<string>();
+  const criteria: EligibilityCriterion[] = [];
+
+  for (const source of splitLines(jobDescriptionText)) {
+    const text = source.text.trim();
+    if (!text || !RELEVANT_CRITERION.test(text) || !/(?:\bmust\b|\brequired\b|\bmandatory\b|\bminimum\b|\bat least\b|\bpreferred\b|\bpreferably\b|\bideally\b|\bnice[- ]to[- ]have\b|\bbonus\b|\bdesirable\b|\bavailable\b|\bavailability\b|\benrolled\b|\bpursuing\b|\bexperience\b|\binternship\b)/i.test(text)) {
+      continue;
+    }
+    if (PROTECTED_OR_SENSITIVE.test(text)) continue;
+
+    const key = normalize(text);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+
+    const type = classify(text);
+    const phrase = evidencePhrase(text);
+    const evidence = WORK_AUTHORIZATION.test(text) || phrase.length < 8
+      ? undefined
+      : cvLines.find((candidate) => normalize(candidate.text).includes(phrase));
+
+    const state: EligibilityAssessmentState = evidence ? 'CV_EVIDENCE_FOUND' : 'NOT_FOUND_IN_CV';
+    const rationale = type === 'HARD_GATE'
+      ? 'The job description uses explicit mandatory language. This is not an employer eligibility decision.'
+      : type === 'PREFERRED'
+        ? 'The job description labels this criterion as preferred or desirable, not mandatory.'
+        : WORK_AUTHORIZATION.test(text)
+          ? 'This may require candidate or employer clarification. No work-authorization or immigration status is inferred.'
+          : 'The wording is ambiguous or lacks explicit mandatory language, so it is not treated as a hard gate.';
+    const nextAction = evidence
+      ? 'Review the matched CV line and confirm that it accurately represents your situation.'
+      : 'Check the original job post and add or clarify evidence yourself if relevant. Missing CV text is unknown, not a disqualification.';
+
+    criteria.push({
+      id: `elig-${criteria.length + 1}`,
+      text,
+      type,
+      state,
+      sourceExcerpt: source.text,
+      sourceStart: source.start,
+      sourceEnd: source.end,
+      sourceLine: source.line,
+      cvEvidenceLine: evidence?.text ?? null,
+      rationale,
+      nextAction,
+    });
+    if (criteria.length >= 30) break;
+  }
+
+  return {
+    criteria,
+    hardGateCount: criteria.filter((item) => item.type === 'HARD_GATE').length,
+    preferredCount: criteria.filter((item) => item.type === 'PREFERRED').length,
+    unknownCount: criteria.filter((item) => item.type === 'UNKNOWN').length,
+    evidenceFoundCount: criteria.filter((item) => item.state === 'CV_EVIDENCE_FOUND').length,
+    notFoundCount: criteria.filter((item) => item.state === 'NOT_FOUND_IN_CV').length,
+    disclaimer: 'Decision support only. This triage is not legal advice, an employer decision, or a hiring-probability estimate. Missing CV evidence is unknown, not proof of ineligibility.',
+  };
+}
