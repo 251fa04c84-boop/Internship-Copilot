@@ -473,6 +473,7 @@ export function buildDeterministicJudgeDemoReport(
       ],
     },
     jobRequirementLedger: jobRequirementLedgerForDemo,
+    eligibilityTriage: buildEligibilityTriage(SAMPLE_JOB_DESCRIPTION_TEXT, cvText),
     jobAnalysis: {
       companyName,
       roleTitle,
