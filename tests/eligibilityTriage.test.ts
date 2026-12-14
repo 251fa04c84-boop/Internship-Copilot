@@ -109,7 +109,58 @@ const conflicting = buildEligibilityTriage(
   "REQUIRED QUALIFICATIONS:\nPython experience is preferred.",
   ""
 );
-assert.equal(conflicting.criteria[0].type, 'UNKNOWN', 'Conflicting mandatory section and preferred line wording must remain unknown');
+
+// Small, explicitly synthetic regression corpus. These fixtures are authored
+// alongside the rules and are NOT a held-out or real-world accuracy benchmark.
+const benchmarkCases: Array<{ id: string; jd: string; expected: 'HARD_GATE' | 'PREFERRED' | 'UNKNOWN' }> = [
+  { id: 'explicit-mandatory-enrollment', jd: "Must be currently enrolled in a bachelor's degree program.", expected: 'HARD_GATE' },
+  { id: 'mandatory-experience-duration', jd: 'At least 6 months of internship experience is mandatory.', expected: 'HARD_GATE' },
+  { id: 'required-section-degree-bullet', jd: "REQUIRED QUALIFICATIONS:\\nBachelor's degree in Computer Science.", expected: 'HARD_GATE' },
+  { id: 'explicit-preference', jd: 'Python experience preferred.', expected: 'PREFERRED' },
+  { id: 'preferred-section-degree-bullet', jd: "PREFERRED QUALIFICATIONS:\\nBachelor's degree in Computer Science.", expected: 'PREFERRED' },
+  { id: 'work-authorization-stays-unknown', jd: 'Work authorization may be required.', expected: 'UNKNOWN' },
+  { id: 'required-vs-preferred-conflict', jd: 'REQUIRED QUALIFICATIONS:\\nPython experience is preferred.', expected: 'UNKNOWN' },
+  { id: 'preferred-vs-mandatory-conflict', jd: 'PREFERRED QUALIFICATIONS:\\nMust have React experience.', expected: 'UNKNOWN' },
+];
+const labels = ['HARD_GATE', 'PREFERRED', 'UNKNOWN'] as const;
+const confusion = Object.fromEntries(labels.map((label) => [
+  label,
+  { truePositive: 0, falsePositive: 0, falseNegative: 0 },
+])) as Record<(typeof labels)[number], { truePositive: number; falsePositive: number; falseNegative: number }>;
+let exactMatches = 0;
+for (const scenario of benchmarkCases) {
+  const actual = buildEligibilityTriage(scenario.jd, '').criteria[0]?.type;
+  assert.ok(actual, `Synthetic benchmark case ${scenario.id} must produce one criterion`);
+  if (actual === scenario.expected) exactMatches += 1;
+  for (const label of labels) {
+    if (actual === label && scenario.expected === label) confusion[label].truePositive += 1;
+    else if (actual === label) confusion[label].falsePositive += 1;
+    else if (scenario.expected === label) confusion[label].falseNegative += 1;
+  }
+}
+const classMetrics = Object.fromEntries(labels.map((label) => {
+  const counts = confusion[label];
+  const precision = counts.truePositive + counts.falsePositive === 0
+    ? 0
+    : counts.truePositive / (counts.truePositive + counts.falsePositive);
+  const recall = counts.truePositive + counts.falseNegative === 0
+    ? 0
+    : counts.truePositive / (counts.truePositive + counts.falseNegative);
+  const f1 = precision + recall === 0 ? 0 : 2 * precision * recall / (precision + recall);
+  return [label, {
+    ...counts,
+    precision: Number(precision.toFixed(3)),
+    recall: Number(recall.toFixed(3)),
+    f1: Number(f1.toFixed(3)),
+  }];
+}));
+assert.equal(exactMatches, benchmarkCases.length, 'All authored synthetic regression labels must match');
+console.log('SYNTHETIC ELIGIBILITY REGRESSION METRICS (not held-out accuracy):', JSON.stringify({
+  cases: benchmarkCases.length,
+  exactMatchRate: Number((exactMatches / benchmarkCases.length).toFixed(3)),
+  confusion,
+  classMetrics,
+}, null, 2));
 
 console.log('ELIGIBILITY TRIAGE: core assertions passed');
 
