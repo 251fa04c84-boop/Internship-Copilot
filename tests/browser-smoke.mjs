@@ -172,6 +172,19 @@ try {
   if (recalculatedScoreLabel === baselineScoreLabel) {
     throw new Error('Offline candidate review must update the displayed deterministic fit score.');
   }
+
+  // Verify real browser download events and file extensions for both dossier formats.
+  for (const [label, extension] of [
+    ['Export Verified Dossier as plain text file', '.txt'],
+    ['Export Verified Dossier as Word DOCX file', '.docx'],
+  ]) {
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: label }).click();
+    const download = await downloadPromise;
+    if (!download.suggestedFilename().toLowerCase().endsWith(extension)) {
+      throw new Error(`Expected ${extension} dossier download, received ${download.suggestedFilename()}.`);
+    }
+  }
   if (demoAnalysisRequests !== 0) {
     throw new Error('Offline Judge Demo recalculation must not call the Gemini analysis endpoint.');
   }
