@@ -141,6 +141,7 @@ npm run dev
 
 - **[Security & Privacy Architecture (`docs/SECURITY.md`)](docs/SECURITY.md):** Detailed specification of browser-local PDF parsing, RFC 6454 serialized `Origin` validation, `TRUST_PROXY_HOPS` rate-limiting behavior, RFC 9110 `Content-Type` enforcement, and API key redaction.
 - **[Competitive Engineering Matrix (`docs/COMPETITIVE_ENGINEERING_MATRIX.md`)](docs/COMPETITIVE_ENGINEERING_MATRIX.md):** Historical engineering benchmark; not an exhaustive or current claim about competitor capabilities.
+- **[Competitive Reassessment (`docs/COMPETITIVE_REASSESSMENT_2026-12-14.md`)](docs/COMPETITIVE_REASSESSMENT_2026-12-14.md):** Evidence-based review of current differentiators, benchmark competitors, judging criteria, release blockers, and next priorities.
 - **[Competitive Strategy & Evidence Roadmap (`docs/COMPETITIVE_STRATEGY_2026-12-06.md`)](docs/COMPETITIVE_STRATEGY_2026-12-06.md):** Dated public competitor review, product positioning, three proposed improvements, and judge-demo strategy.
 - **[Judge Demo Runbook](docs/JUDGE-DEMO-RUNBOOK.md):** Three-minute evidence-first walkthrough, safe fallback, claim boundaries, and judge Q&A.
 - **[Competitive Research & Execution Strategy (`docs/competitive-research-and-execution-strategy.md`)](docs/competitive-research-and-execution-strategy.md):** User-supplied competitor references, source-pattern review, license-review limits, and prioritized technical/product roadmap.
