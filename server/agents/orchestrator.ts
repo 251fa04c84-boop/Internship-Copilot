@@ -415,7 +415,7 @@ Analyze the candidate's CV evidence against the job requirements across four dim
 - Projects & Practical Experience Depth: 0 to 25 points
 - Education & Technical Foundations: 0 to 15 points
 Note: Application code calculates the final deterministic numerical score from verified CV lines. Provide qualitative strengths, genuine gaps, and evidence-backed skill rationales. Never present the score as hiring probability.`,
-      prompt: `Extracted CV Evidence:\n${JSON.stringify(cvExtraction, null, 2)}\n\nExtracted Job Requirements:\n${JSON.stringify(jobAnalysis, null, 2)}\n\nOriginal CV Text:\n${cvText}`,
+      prompt: `Extracted CV Evidence:\n${JSON.stringify(cvExtraction)}\n\nExtracted Job Requirements:\n${JSON.stringify(jobAnalysis)}\n\nOriginal CV Text:\n${cvText}`,
       schema: fitScorerSchema,
       validator: (raw) =>
         validateFitScoreRuntime(raw, {
@@ -444,7 +444,7 @@ STRICT ANTI-HALLUCINATION RULES:
 1. Use ONLY facts, technologies, and numbers explicitly present in the original CV.
 2. NEVER invent metrics, percentages, team sizes, latency numbers, or technologies from the job description that are not in the CV.
 3. For every bullet, include the exact verbatim line from the original CV in "claimedEvidenceLine".`,
-        prompt: `Original CV:\n${cvText}\n\nExtracted CV Evidence:\n${JSON.stringify(cvExtraction, null, 2)}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}`,
+        prompt: `Original CV:\n${cvText}\n\nExtracted CV Evidence:\n${JSON.stringify(cvExtraction)}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis)}`,
         schema: resumeWriterSchema,
         validator: validateResumeBulletsRuntime,
         abortSignal: pipelineAbortSignal,
@@ -467,7 +467,7 @@ STRICT RULES:
 2. NEVER invent prior relationships, mutual connections, or unverified qualifications.
 3. Reference only authentic projects, degree details, and achievements from the candidate's CV.
 4. Provide exact supporting CV lines in "claimedEvidenceLines".`,
-        prompt: `Requested Communication Tone: ${resolvedTone}\n\nOriginal CV:\n${cvText}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}\n\nFit Strengths:\n${JSON.stringify(fitScore.strengths)}`,
+        prompt: `Requested Communication Tone: ${resolvedTone}\n\nOriginal CV:\n${cvText}\n\nTarget Job Analysis:\n${JSON.stringify(jobAnalysis)}\n\nFit Strengths:\n${JSON.stringify(fitScore.strengths)}`,
         schema: communicationWriterSchema,
         validator: validateCommunicationRuntime,
         abortSignal: pipelineAbortSignal,
@@ -491,7 +491,7 @@ REQUIREMENT REVIEW BOUNDARY:
 4. You may still recommend improvements based on independently evidenced project, experience, or education gaps. Clearly label these as portfolio/development suggestions, not as accepted JD skill requirements.
 5. A recommendation may encourage learning a technology as a future development goal, but must not imply the candidate already possesses it or that the candidate approved it as a requirement.
 6. If fewer than five approved skill gaps exist, fill the remaining recommendations with relevant project-quality, testing, documentation, or portfolio improvements grounded in the CV; do not invent unapproved JD skill gaps.`,
-        prompt: `Fit Score & Gaps:\n${JSON.stringify({ missingSkills: fitScore.missingSkills, partiallyMatchedSkills: fitScore.partiallyMatchedSkills, gaps: fitScore.gaps }, null, 2)}\n\nCV Summary:\n${JSON.stringify(cvExtraction, null, 2)}\n\nJob Analysis:\n${JSON.stringify(jobAnalysis, null, 2)}`,
+        prompt: `Fit Score & Gaps:\n${JSON.stringify({ missingSkills: fitScore.missingSkills, partiallyMatchedSkills: fitScore.partiallyMatchedSkills, gaps: fitScore.gaps })}\n\nCV Summary:\n${JSON.stringify(cvExtraction)}\n\nJob Analysis:\n${JSON.stringify(jobAnalysis)}`,
         schema: improvementAdvisorSchema,
         validator: validateImprovementsRuntime,
         abortSignal: pipelineAbortSignal,
@@ -521,7 +521,7 @@ RULES:
 2. Do NOT treat a bare keyword in a skills list as proof of hands-on experience.
 3. If a bullet or message contains ANY unsupported technology, exaggerated role, or invented metric not in the original CV, mark its status as "REWRITTEN" (and rewrite it to state ONLY verified CV facts) or "REMOVED" if it has no CV basis.
 4. If every claim in the bullet is 100% supported by the original CV, mark status as "VERIFIED".`,
-      prompt: `--- ORIGINAL CV (GROUND TRUTH) ---\n${cvText}\n\n--- GENERATED BULLETS TO AUDIT ---\n${JSON.stringify(initialBullets, null, 2)}\n\n--- GENERATED COMMUNICATION TO AUDIT ---\n${JSON.stringify(initialCommunication, null, 2)}`,
+      prompt: `--- ORIGINAL CV (GROUND TRUTH) ---\n${cvText}\n\n--- GENERATED BULLETS TO AUDIT ---\n${JSON.stringify(initialBullets)}\n\n--- GENERATED COMMUNICATION TO AUDIT ---\n${JSON.stringify(initialCommunication)}`,
       schema: independentVerifierSchema,
       validator: (raw) =>
         enforceDeterministicVerificationGate(raw, cvText, 1, {
@@ -563,7 +563,7 @@ Identify concrete weaknesses (passive phrasing, buried metrics, wordiness, or we
 Revise the bullets and communication ONCE to improve relevance and clarity while preserving the requested "${resolvedTone}" communication tone. Keep each bullet's targetRequirement limited to the candidate-accepted, source-verified skills in the requiredSkills and preferredSkills arrays below; if no approved skill applies, use "General role alignment". Do not restore pending, rejected, inferred, or unverified skill targets from other JD context.
 ${toneInstruction}
 CRITICAL CONSTRAINT: You are STRICTLY FORBIDDEN from introducing any new facts, technologies, numbers, or achievements not present in the original CV. Every revised bullet and communication sentence must remain 100% faithful to the original CV lines.`,
-      prompt: `Requested Communication Tone: ${resolvedTone}\n\n--- ORIGINAL CV (STRICT FACT BOUNDARY) ---\n${cvText}\n\n--- TARGET JOB REQUIREMENTS ---\n${JSON.stringify(jobAnalysis, null, 2)}\n\n--- PASS-1 VERIFIED BULLETS ---\n${JSON.stringify(activeBullets, null, 2)}\n\n--- PASS-1 VERIFIED COMMUNICATION ---\n${JSON.stringify(verifiedComm, null, 2)}`,
+      prompt: `Requested Communication Tone: ${resolvedTone}\n\n--- ORIGINAL CV (STRICT FACT BOUNDARY) ---\n${cvText}\n\n--- TARGET JOB REQUIREMENTS ---\n${JSON.stringify(jobAnalysis)}\n\n--- PASS-1 VERIFIED BULLETS ---\n${JSON.stringify(activeBullets)}\n\n--- PASS-1 VERIFIED COMMUNICATION ---\n${JSON.stringify(verifiedComm)}`,
       schema: criticSchema,
       validator: (raw) => {
         const validated = validateCriticRuntime(raw);
@@ -591,7 +591,7 @@ CRITICAL CONSTRAINT: You are STRICTLY FORBIDDEN from introducing any new facts, 
       systemInstruction: `You are Agent G (Independent Verifier — Pass 2) of InternPilot AI.
 Audit the Critic-revised CV bullets and outreach messages against the ORIGINAL CV text to guarantee the Critic did not introduce any new unverified facts, numbers, or skills during stylistic revision.
 Return exact verbatim supporting CV lines for every item. Automatically rewrite or remove any claim that drifted from the original CV.`,
-      prompt: `--- ORIGINAL CV (GROUND TRUTH) ---\n${cvText}\n\n--- CRITIC-REVISED BULLETS TO AUDIT ---\n${JSON.stringify(criticEvaluation.revisedBullets, null, 2)}\n\n--- CRITIC-REVISED COMMUNICATION TO AUDIT ---\n${JSON.stringify(criticEvaluation.revisedCommunication, null, 2)}`,
+      prompt: `--- ORIGINAL CV (GROUND TRUTH) ---\n${cvText}\n\n--- CRITIC-REVISED BULLETS TO AUDIT ---\n${JSON.stringify(criticEvaluation.revisedBullets)}\n\n--- CRITIC-REVISED COMMUNICATION TO AUDIT ---\n${JSON.stringify(criticEvaluation.revisedCommunication)}`,
       schema: independentVerifierSchema,
       validator: (raw) => {
         const rawObj = (raw || {}) as Partial<VerificationPassResult>;
