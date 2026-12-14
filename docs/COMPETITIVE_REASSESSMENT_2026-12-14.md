@@ -49,9 +49,9 @@ This is a public capability comparison, not an exhaustive survey. A feature abse
 
 ## Honest gaps and release blockers
 
-- **Live AI proof:** the staging environment previously reported `geminiConfigured: false`. A healthy server and passing offline tests do not prove a real Gemini analysis can complete. Production must not be changed just to fix staging.
+- **Live AI proof:** Render's latest observed staging deployment is commit `55650d319320850b427be9907417923c8cec95ba`, which predates PR #9 head `a6e8ffea397ee0219ace8523a6dee8ba808d3d5d`. CI is green on the PR head, but no successful authenticated live Gemini analysis is evidenced here. Do not change production to resolve staging.
 - **Authentication release:** PR #6 (Supabase auth) and PR #8 (tracker isolation) remain draft/open at this snapshot. The user observed two distinct account sessions, but live per-account quota isolation and same-browser account-switch behavior still need end-to-end verification.
-- **Browser CI:** PR #8 head CI run #782 passed the complete workflow, including browser smoke. PR #9 code CI runs #829/#830 also passed, including the new eligibility review UI browser assertion.
+- **Browser CI:** PR #9 head `a6e8ffea397ee0219ace8523a6dee8ba808d3d5d` passed complete workflow [#49334631381](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/49334631381), including browser smoke. This is automated CI evidence, not live mobile or authenticated acceptance.
 - **Docs/deployment parity:** production main and the auth feature branch are not the same release. Feature-branch security documentation must not be represented as production behavior.
 - **Real-user evidence:** no measured user retention, internship placement outcomes, or verified recruiter feedback is available. Do not invent adoption, placement, or accuracy statistics.
 
@@ -62,7 +62,7 @@ The Round 1 proposal draft commits to these three Round 3 improvements. They mus
 | Promised improvement | Evidence at this snapshot | Status |
 |---|---|---|
 | 1 — Verification clarity | Candidate-reviewed JD ledger, claim-level CV evidence drawers, supported/rewritten/removed outcomes, sentence-level outreach audits, and DOCX/TXT exports with supporting lines and claim breakdowns. | **Core capability implemented.** Verify that unresolved/unsupported claims are visibly differentiated in the final judge flow and that the exported dossier is readable on mobile/desktop. |
-| 2 — Analysis reliability | API deadlines, cancellation, retry-safe streaming, cold-start state, structured provider errors, 240 passing deterministic/adversarial tests. | **Strong offline engineering evidence.** Live Gemini success and the updated Playwright browser smoke are not yet green; the browser failure on the previous run was caused by a stale storage-key interceptor and has been corrected in the test. |
+| 2 — Analysis reliability | API deadlines, cancellation, retry-safe streaming, cold-start state, structured provider errors, 240 passing deterministic/adversarial tests. | **Strong offline engineering evidence.** Latest Playwright browser smoke is green on PR #9 head; authenticated live Gemini success remains unverified. |
 | 3 — Application usability | Mobile-first three-step flow, PDF upload/paste, three outreach tones, tracker metadata, follow-up dates, CSV export, and the account-scoped tracker changes in PR #8. | **Substantial functionality implemented.** The latest account-isolation branch has green browser CI; same-browser account-switch verification and an end-to-end live staging check remain. |
 
 The internship eligibility triage is implemented on draft PR #9, stacked on PR #8. It has deterministic source spans, conservative required/preferred/unknown classification, exact CV phrase evidence, candidate review controls, TXT/DOCX exports, Judge Demo wiring, and regression/browser tests. Code CI runs #829/#830 passed. The feature is not deployed or live-verified; candidate review state is session-local and is included in exports only at export time. A measured benchmark report with per-category error rates remains a strategic opportunity—not a substitute for the three commitments.
@@ -82,7 +82,7 @@ Qualitative readiness, not an official score or probability:
 - Technical implementation: **Strong**
 - Evidence-integrity originality: **Strong**
 - Product functionality: **Promising, but live staging proof incomplete**
-- User experience: **Promising; CI browser smoke is green, live mobile staging walkthrough still pending**
+- User experience: **Promising; latest CI browser smoke is green, live authenticated/mobile staging walkthrough remains pending**
 - Improvement across rounds: **Partially evidenced; complete all three with measured proof**
 - Completion/reliability: **Not release-ready while PRs and live gates remain open**
 - Practical value/future potential: **Strong problem relevance; real-user validation still missing**
