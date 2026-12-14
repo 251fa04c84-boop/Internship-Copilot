@@ -82,7 +82,7 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   lines.push('');
 
   // 3. TAILORED & VERIFIED CV BULLETS (POST-CRITIC FINAL PASS — ONLY FINAL APPROVED CONTENT)
-  lines.push('3. FINAL VERIFIED TAILORED CV BULLETS (POST-CRITIC PASS 2)');
+  lines.push('4. FINAL VERIFIED TAILORED CV BULLETS (POST-CRITIC PASS 2)');
   lines.push(subDivider);
   lines.push(
     `Critic Scores: Relevance ${report.criticEvaluation.relevanceScoreBefore}/100 -> ${report.criticEvaluation.relevanceScoreAfter}/100 | Clarity ${report.criticEvaluation.clarityScoreBefore}/100 -> ${report.criticEvaluation.clarityScoreAfter}/100`
@@ -122,7 +122,7 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   });
 
   // 3. PERSONALIZED APPLICATION EMAIL & LINKEDIN MESSAGE
-  lines.push('4. VERIFIED APPLICATION EMAIL & LINKEDIN OUTREACH');
+  lines.push('5. VERIFIED APPLICATION EMAIL & LINKEDIN OUTREACH');
   lines.push(subDivider);
   lines.push(`Verification Status: [${report.finalVerification.communication.status}]`);
   lines.push(`Email Subject: ${report.finalVerification.communication.emailSubject}`);
@@ -158,7 +158,7 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   lines.push('');
 
   // 4. FIVE ACTIONABLE IMPROVEMENT RECOMMENDATIONS
-  lines.push('5. FIVE ACTIONABLE GAP-CLOSURE RECOMMENDATIONS');
+  lines.push('6. FIVE ACTIONABLE GAP-CLOSURE RECOMMENDATIONS');
   lines.push(subDivider);
   report.improvements.forEach((rec, idx) => {
     lines.push(`${idx + 1}. [${rec.priority}] Gap Addressed: ${rec.gapAddressed}`);
