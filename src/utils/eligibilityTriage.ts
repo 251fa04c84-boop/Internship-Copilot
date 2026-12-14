@@ -49,7 +49,7 @@ function normalize(value: string): string {
 function evidencePhrase(line: string): string {
   return normalize(line)
     .replace(/\b(the applicant|the candidate|applicants|candidates)\b/g, ' ')
-    .replace(/\b(must|shall|required|mandatory|minimum|at least|preferred|preferably|ideally|nice to have|bonus|desirable|be|is|are|currently)\b/g, ' ')
+    .replace(/\b(must|shall|required|mandatory|minimum|at least|preferred|preferably|ideally|nice to have|bonus|desirable|be|is|are|currently|necessary)\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -68,7 +68,7 @@ function classify(line: string, section: SectionContext): EligibilityCriterionTy
   if (WORK_AUTHORIZATION.test(line)) return 'UNKNOWN';
   const preferred = PREFERRED_LANGUAGE.test(line);
   const mandatory = MANDATORY_LANGUAGE.test(line);
-  if (preferred && mandatory) return 'UNKNOWN';
+  if ((preferred && mandatory) || (preferred && section === 'REQUIRED') || (mandatory && section === 'PREFERRED')) return 'UNKNOWN';
   if (preferred || (section === 'PREFERRED' && !mandatory)) return 'PREFERRED';
   if (mandatory || section === 'REQUIRED') return 'HARD_GATE';
   return 'UNKNOWN';
