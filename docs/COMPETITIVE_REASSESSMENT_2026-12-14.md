@@ -55,13 +55,17 @@ This is a public capability comparison, not an exhaustive survey. A feature abse
 - **Docs/deployment parity:** production main and the auth feature branch are not the same release. Feature-branch security documentation must not be represented as production behavior.
 - **Real-user evidence:** no measured user retention, internship placement outcomes, or verified recruiter feedback is available. Do not invent adoption, placement, or accuracy statistics.
 
-## Round-improvement status
+## Round-improvement status — the actual three commitments in the Round 1 brief
+
+The Round 1 proposal draft commits to these three Round 3 improvements. They must not be confused with the separate strategic A/B/C roadmap in the 6 December strategy document.
 
 | Promised improvement | Evidence at this snapshot | Status |
 |---|---|---|
-| A — JD evidence ledger and eligibility review | Exact source excerpts, source offsets, explicit/inferred classification, candidate accept/reject, score exclusion for unverified/inferred/pending/rejected requirements. | **Implemented core ledger.** Further internship-specific hard-eligibility categories (graduation year, CGPA, location, availability) and unknown-vs-conflict evidence states are not yet a complete structured workflow. |
-| B — Reproducible adversarial benchmark | 240 deterministic/adversarial tests, including CS/ECE/Data Analytics cases, metric/unit attacks, Critic injection, API security and export safety. | **Strong test suite; incomplete benchmark product.** A reproducible scorecard/report with per-category false-accept/false-reject rates, latency and cost is not yet delivered. Do not infer 0% real-world error from synthetic tests. |
-| C — Proof-carrying dossier | DOCX/TXT includes candidate-reviewed JD ledger, source excerpt/line, active bullet evidence, claim breakdown, communication audits, and five recommendations. | **Core export implemented.** Verify the actual downloaded artifact on mobile and desktop and capture a judge-ready example. |
+| 1 — Verification clarity | Candidate-reviewed JD ledger, claim-level CV evidence drawers, supported/rewritten/removed outcomes, sentence-level outreach audits, and DOCX/TXT exports with supporting lines and claim breakdowns. | **Core capability implemented.** Verify that unresolved/unsupported claims are visibly differentiated in the final judge flow and that the exported dossier is readable on mobile/desktop. |
+| 2 — Analysis reliability | API deadlines, cancellation, retry-safe streaming, cold-start state, structured provider errors, 240 passing deterministic/adversarial tests. | **Strong offline engineering evidence.** Live Gemini success and the updated Playwright browser smoke are not yet green; the browser failure on the previous run was caused by a stale storage-key interceptor and has been corrected in the test. |
+| 3 — Application usability | Mobile-first three-step flow, PDF upload/paste, three outreach tones, tracker metadata, follow-up dates, CSV export, and the account-scoped tracker changes in PR #8. | **Substantial functionality implemented.** The latest account-isolation branch still needs green browser CI, same-browser account-switch verification, and an end-to-end live staging check. |
+
+Separate strategic opportunities—not substitutes for the three commitments—include more structured internship eligibility triage, a measured benchmark report with per-category error rates, and further proof-carrying dossier improvements.
 
 ## Priority order to maximize judging strength
 
