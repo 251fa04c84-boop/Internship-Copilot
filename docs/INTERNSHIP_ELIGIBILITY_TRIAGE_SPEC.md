@@ -1,6 +1,9 @@
 # Internship Eligibility Triage — Product and Safety Specification
-**Status:** Design specification; not implemented or live-verified  
+**Status:** Implementation in progress on draft PR #9; engine, report wiring, review UI, TXT/DOCX exports, and regression tests are present on this branch; CI and staging verification are still pending  
 **Owner:** InternPilot AI
+
+## Implementation boundary
+The current branch contains a deterministic triage engine and presentation/export wiring. This is not yet a verified release: CI must pass on the latest commit, browser behavior must be reviewed, and a live staging analysis must be run before the feature is described as operational. The synthetic Judge Demo is illustrative and must remain labelled as sample data.
 
 ## Product contract
 For each eligibility criterion, show its type (hard eligibility gate, preferred qualification, or unknown/ambiguous), exact job-description source excerpt and line/offset, exact candidate CV evidence if present, assessment state, and an explanation/next action. This is decision support—not an employer decision, legal determination, or hiring-probability estimate.
