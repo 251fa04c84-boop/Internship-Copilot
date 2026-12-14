@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { buildEligibilityTriage } from '../src/utils/eligibilityTriage.ts';
 import { buildDeterministicJudgeDemoReport } from '../src/utils/judgeDemoProof.ts';
 import { formatReportAsTxt } from '../src/utils/exportTxt.ts';
-import { buildVerifiedDocxDossierModel } from '../src/utils/exportDocx.ts';
+import { buildVerifiedDocxDossierModel, createVerifiedReportDocxDocument } from '../src/utils/exportDocx.ts';
 
 const jd = [
   'Eligibility',
@@ -109,6 +109,20 @@ assert.match(txtDossier, /INTERNSHIP ELIGIBILITY TRIAGE/);
 assert.match(txtDossier, /CANDIDATE_CONFIRMED/);
 assert.match(txtDossier, /Missing CV evidence is unknown, not proof of ineligibility/);
 const docxModel = buildVerifiedDocxDossierModel(triageReport);
+const docxPreview = createVerifiedReportDocxDocument(triageReport).serializedTextPreview;
+for (const heading of [
+  '1. Job Requirement Review Ledger',
+  '2. Internship Eligibility Triage (Decision Support Only)',
+  '3. Verified Tailored CV Bullets (Pass 2 Audited)',
+  '4. Verified Internship Application Email',
+  '5. Verified LinkedIn Outreach Note',
+  '6. Actionable 5-Item Gap-Closure Checklist',
+]) {
+  assert.ok(docxPreview.includes(heading), `DOCX plain-text preview must include correctly numbered heading: ${heading}`);
+}
+assert.ok(!docxPreview.includes('2. Verified Tailored CV Bullets'));
+assert.ok(!docxPreview.includes('3. Verified Internship Application Email'));
+
 assert.equal(docxModel.eligibilityTriage.length, syntheticTriage.criteria.length);
 assert.equal(docxModel.eligibilityTriage[0].state, 'CANDIDATE_CONFIRMED');
 assert.match(docxModel.eligibilityTriageSummary, /Hard gates:/);
