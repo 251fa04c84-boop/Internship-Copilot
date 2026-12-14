@@ -32,7 +32,7 @@ Do not position InternPilot as another generic AI resume writer, job-board crawl
 - Production tracks main and auto-deploys on commits. Never push/merge to main or trigger production deploy without explicit approval.
 
 ### Gate 2: auth and account isolation
-- PR #6 auth and PR #8 tracker isolation remain draft/open; PR #8 now has a green CI run (#776 / 49207145228) including browser smoke.
+- PR #6 auth and PR #8 tracker isolation remain draft/open. PR #8 head `5926636f688962477a038da70ee83dc481357ea9` has green CI run #782 (`49208090565`), including type-check/lint, tests, build, server readiness, and browser smoke.
 - Review dependency chain and all PR checks before merge. Merge only after explicit owner approval.
 - Verify same-browser sign-out/account-switch: account A tracker never appears for B; sign-out clears sensitive transient state; account B gets only B's tracker namespace.
 - Verify server-side quota isolation with two valid accounts and ensure client-supplied userId/role cannot override verified identity.
