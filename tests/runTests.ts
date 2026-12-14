@@ -2487,6 +2487,23 @@ async function runAllTests() {
     assert.equal(loadTrackedApplications(aliceStorage).items[0].company, 'Alice Company');
     assert.equal(loadTrackedApplications(bobStorage).items[0].company, 'Bob Company');
 
+    // Account switching must preserve strict read/write/delete separation.
+    const aliceId = aliceItems[0].id;
+    const bobId = bobItems[0].id;
+    updateTrackedApplicationStatus(aliceId, 'Interview', aliceStorage);
+    assert.equal(loadTrackedApplications(aliceStorage).items[0].status, 'Interview');
+    assert.equal(loadTrackedApplications(bobStorage).items[0].status, 'Saved');
+    deleteTrackedApplication(aliceId, aliceStorage);
+    assert.deepEqual(loadTrackedApplications(aliceStorage).items, []);
+    assert.equal(loadTrackedApplications(bobStorage).items[0].id, bobId);
+
+    const encodedUserStorage = createUserScopedTrackerStorage('tenant/user:with spaces', storage);
+    assert.ok(encodedUserStorage);
+    addTrackedApplication({ company: 'Encoded User', role: 'Test Role', score: 70 }, encodedUserStorage);
+    assert.equal(loadTrackedApplications(encodedUserStorage).items[0].company, 'Encoded User');
+    assert.equal(loadTrackedApplications(aliceStorage).items.length, 0);
+    assert.equal(loadTrackedApplications(bobStorage).items.length, 1);
+
     const aliceRawKey = `${TRACKER_STORAGE_KEY}:user:supabase-user-alice`;
     const bobRawKey = `${TRACKER_STORAGE_KEY}:user:supabase-user-bob`;
     assert.notEqual(storage.getItem(aliceRawKey), storage.getItem(bobRawKey));
