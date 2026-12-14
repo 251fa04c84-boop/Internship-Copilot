@@ -54,6 +54,10 @@ jobs:
 
       - name: Build production frontend bundle
         run: npm run build
+        env:
+          # Synthetic client configuration used only by the browser smoke build.
+          VITE_SUPABASE_URL: "https://ci-test.supabase.co"
+          VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_ci_test_key"
 
       - name: Production server startup & readiness smoke check
         shell: bash
@@ -125,3 +129,6 @@ jobs:
           BASE_URL=http://127.0.0.1:3456 node tests/browser-smoke.mjs
         env:
           GEMINI_API_KEY: "MY_GEMINI_API_KEY"
+          # Match the synthetic Supabase configuration baked into the CI frontend build.
+          VITE_SUPABASE_URL: "https://ci-test.supabase.co"
+          VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_ci_test_key"

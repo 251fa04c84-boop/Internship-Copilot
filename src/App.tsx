@@ -4,6 +4,8 @@
  */
 
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { AuthPanel } from './components/AuthPanel';
+import { supabaseClient } from './utils/supabase';
 import { Menu, Moon, Sun, X } from 'lucide-react';
 import {
   AgentTimelineEvent,
@@ -212,10 +214,20 @@ export default function App() {
     }, 5000);
 
     try {
+      if (!supabaseClient) {
+        throw new Error('Sign-in is not configured yet. Please try again later.');
+      }
+      const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+      if (sessionError || !sessionData.session?.access_token) {
+        throw new Error('Please sign in with your email before running an analysis.');
+      }
       const response = await fetch('/api/analyze/stream', {
         method: 'POST',
         signal: controller.signal,
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionData.session.access_token}`,
+        },
         body: JSON.stringify({
           cvText,
           jobDescriptionText,
@@ -335,7 +347,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 relative flex items-center justify-between gap-3 px-4 py-3 sm:gap-8 sm:px-8 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
+      <header className="sticky top-0 z-30 relative flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:gap-8 sm:px-8 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
         {/* Zone 1: Single text element wordmark */}
         <a
           href="#home"
@@ -411,13 +423,14 @@ export default function App() {
           </a>
         </nav>
 
+        <AuthPanel />
         {/* Single accessible theme control; analysis remains available in primary navigation and the home hero. */}
         <button
           type="button"
           onClick={() => setIsDark(!isDark)}
           aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
           title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          className="order-2 grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 sm:order-none"
         >
           {isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
         </button>

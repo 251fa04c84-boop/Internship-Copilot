@@ -30,6 +30,26 @@ function buildRaceTestPdf() {
 
 try {
   const page = await browser.newPage({ viewport: { width: 320, height: 800 } });
+  // Seed a synthetic Supabase session so this offline browser test can exercise
+  // authenticated analysis UI without contacting Supabase or using real credentials.
+  await page.addInitScript(() => {
+    localStorage.setItem('sb-ci-test-auth-token', JSON.stringify({
+      access_token: 'ci-browser-smoke-access-token',
+      token_type: 'bearer',
+      expires_in: 3600,
+      expires_at: 4102444800,
+      refresh_token: 'ci-browser-smoke-refresh-token',
+      user: {
+        id: '00000000-0000-4000-8000-000000000001',
+        aud: 'authenticated',
+        role: 'authenticated',
+        email: 'browser-smoke@example.test',
+        app_metadata: { provider: 'email', providers: ['email'] },
+        user_metadata: {},
+        created_at: '2026-01-01T00:00:00.000Z',
+      },
+    }));
+  });
   let demoAnalysisRequests = 0;
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url().endsWith('/api/analyze/stream')) demoAnalysisRequests += 1;

@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { createClient } from '@supabase/supabase-js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -25,6 +26,7 @@ export interface AppConfigOptions {
   productionMode?: boolean;
   trustProxyHops?: number;
   customGeneratorFactory?: () => StructuredLLMGenerator;
+  verifyAccessToken?: (token: string) => Promise<{ userId: string } | null>;
 }
 
 export function resolveTrustProxyHops(options: AppConfigOptions = {}): number {
@@ -342,6 +344,35 @@ export function validateRequestOrigin(
   return { valid: false, reason: 'UNTRUSTED_ORIGIN' };
 }
 
+async function verifySupabaseAccessToken(token: string): Promise<{ userId: string } | null> {
+  const url = (process.env.SUPABASE_URL || '').trim();
+  const key = (process.env.SUPABASE_PUBLISHABLE_KEY || '').trim();
+
+  if (!url || !key) {
+    throw new Error('SUPABASE_AUTH_NOT_CONFIGURED');
+  }
+
+  // Create a stateless server client for this verification; never share user sessions.
+  const supabase = createClient(url, key, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+      detectSessionInUrl: false,
+    },
+  });
+
+  const { data, error } = await supabase.auth.getUser(token);
+
+  if (error) {
+    const status = (error as { status?: number }).status;
+    if (status === 401 || status === 403) return null;
+    throw new Error('SUPABASE_AUTH_UNAVAILABLE');
+  }
+
+  if (!data.user?.id) return null;
+  return { userId: data.user.id };
+}
+
 export function createApp(options: AppConfigOptions = {}) {
   const app = express();
   const isProduction = options.productionMode ?? process.env.NODE_ENV === 'production';
@@ -424,8 +455,9 @@ export function createApp(options: AppConfigOptions = {}) {
     next();
   });
 
-  // Shared in-memory rate limiter across BOTH /api/analyze and /api/analyze/stream
+  // Separate bounded IP and authenticated-user quotas across both analysis endpoints.
   const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
+  const userRateLimitMap = new Map<string, { count: number; resetAt: number }>();
   const RATE_WINDOW_MS = options.rateWindowMs ?? 5 * 60 * 1000;
   const MAX_REQUESTS_PER_WINDOW = options.maxRequestsPerWindow ?? 30;
   // Hard cap prevents unique-IP churn from growing the process-local limiter without bound.
@@ -466,40 +498,91 @@ export function createApp(options: AppConfigOptions = {}) {
     return req.socket?.remoteAddress || req.ip || 'local';
   }
 
-  function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec?: number } {
+  function checkRateLimitInMap(
+    targetMap: Map<string, { count: number; resetAt: number }>,
+    key: string
+  ): { allowed: boolean; retryAfterSec?: number } {
     const now = Date.now();
-    if (rateLimitMap.size > 1000) {
-      for (const [k, v] of rateLimitMap.entries()) {
-        if (now > v.resetAt) rateLimitMap.delete(k);
+
+    if (targetMap.size > 1000) {
+      for (const [storedKey, value] of targetMap.entries()) {
+        if (now > value.resetAt) targetMap.delete(storedKey);
       }
     }
-    const record = rateLimitMap.get(ip);
+
+    const record = targetMap.get(key);
     if (!record || now > record.resetAt) {
-      if (!record && rateLimitMap.size >= MAX_TRACKED_CLIENTS) {
-        // Sweep expired entries before refusing a new key. Never evict an active
-        // client's counter: that would let IP churn reset another client's quota.
-        for (const [key, value] of rateLimitMap.entries()) {
-          if (now > value.resetAt) rateLimitMap.delete(key);
+      if (!record && targetMap.size >= MAX_TRACKED_CLIENTS) {
+        // Never evict an active counter to make room for an attacker-controlled key.
+        for (const [storedKey, value] of targetMap.entries()) {
+          if (now > value.resetAt) targetMap.delete(storedKey);
         }
-        if (rateLimitMap.size >= MAX_TRACKED_CLIENTS) {
-          const earliestResetAt = Math.min(...Array.from(rateLimitMap.values(), (entry) => entry.resetAt));
+
+        if (targetMap.size >= MAX_TRACKED_CLIENTS) {
+          const earliestResetAt = Math.min(
+            ...Array.from(targetMap.values(), (entry) => entry.resetAt)
+          );
           return {
             allowed: false,
             retryAfterSec: Math.max(1, Math.ceil((earliestResetAt - now) / 1000)),
           };
         }
       }
-      rateLimitMap.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
+
+      targetMap.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS });
       return { allowed: true };
     }
+
     if (record.count >= MAX_REQUESTS_PER_WINDOW) {
       return {
         allowed: false,
         retryAfterSec: Math.max(1, Math.ceil((record.resetAt - now) / 1000)),
       };
     }
+
     record.count += 1;
     return { allowed: true };
+  }
+
+  function checkRateLimit(ip: string) {
+    return checkRateLimitInMap(rateLimitMap, ip);
+  }
+
+  function checkUserRateLimit(userId: string) {
+    return checkRateLimitInMap(userRateLimitMap, userId);
+  }
+
+  const tokenVerifier = options.verifyAccessToken ?? verifySupabaseAccessToken;
+
+  async function authenticateRequest(req: Request, res: Response): Promise<string | null> {
+    const authorization = req.headers.authorization || '';
+    const match = /^Bearer (\S+)$/i.exec(authorization);
+
+    if (!match) {
+      res.status(401).json({
+        error: 'Authentication is required. Please sign in and retry.',
+        code: 'AUTH_REQUIRED',
+      });
+      return null;
+    }
+
+    try {
+      const verified = await tokenVerifier(match[1]);
+      if (!verified?.userId) {
+        res.status(401).json({
+          error: 'Your session is invalid or expired. Please sign in again.',
+          code: 'AUTH_INVALID',
+        });
+        return null;
+      }
+      return verified.userId;
+    } catch {
+      res.status(503).json({
+        error: 'Authentication service is temporarily unavailable. Please retry.',
+        code: 'AUTH_SERVICE_UNAVAILABLE',
+      });
+      return null;
+    }
   }
 
   // Health & Environment status endpoint (never leaks key values)
@@ -516,6 +599,9 @@ export function createApp(options: AppConfigOptions = {}) {
 
   // Streaming NDJSON 8-Agent Analysis Endpoint
   app.post('/api/analyze/stream', async (req: Request, res: Response) => {
+    const userId = await authenticateRequest(req, res);
+    if (!userId) return;
+
     const clientIp = getSafeClientIp(req);
     const rate = checkRateLimit(clientIp);
     if (!rate.allowed) {
@@ -523,6 +609,16 @@ export function createApp(options: AppConfigOptions = {}) {
       res.status(429).json({
         error: `Rate limit exceeded. Please wait ${rate.retryAfterSec} seconds before starting another analysis.`,
         code: 'RATE_LIMITED',
+      });
+      return;
+    }
+
+    const userRate = checkUserRateLimit(userId);
+    if (!userRate.allowed) {
+      res.setHeader('Retry-After', String(userRate.retryAfterSec || 60));
+      res.status(429).json({
+        error: `Your analysis limit has been reached. Please wait ${userRate.retryAfterSec} seconds and retry.`,
+        code: 'USER_RATE_LIMITED',
       });
       return;
     }
@@ -634,6 +730,9 @@ export function createApp(options: AppConfigOptions = {}) {
 
   // Standard JSON POST /api/analyze endpoint
   app.post('/api/analyze', async (req: Request, res: Response) => {
+    const userId = await authenticateRequest(req, res);
+    if (!userId) return;
+
     const clientIp = getSafeClientIp(req);
     const rate = checkRateLimit(clientIp);
     if (!rate.allowed) {
@@ -641,6 +740,16 @@ export function createApp(options: AppConfigOptions = {}) {
       res.status(429).json({
         error: `Rate limit exceeded. Please wait ${rate.retryAfterSec} seconds before starting another analysis.`,
         code: 'RATE_LIMITED',
+      });
+      return;
+    }
+
+    const userRate = checkUserRateLimit(userId);
+    if (!userRate.allowed) {
+      res.setHeader('Retry-After', String(userRate.retryAfterSec || 60));
+      res.status(429).json({
+        error: `Your analysis limit has been reached. Please wait ${userRate.retryAfterSec} seconds and retry.`,
+        code: 'USER_RATE_LIMITED',
       });
       return;
     }
