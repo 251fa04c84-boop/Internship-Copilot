@@ -625,6 +625,14 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               <strong className="font-semibold">Sample result:</strong> a pre-written example, not generated from your CV.
             </div>
           )}
+          {!report.isDeterministicDemo && typeof report.totalDurationMs === 'number' && (
+            <div role="status" aria-live="polite" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-900">
+              <span className="font-medium text-slate-700 dark:text-slate-300">Complete analysis time</span>
+              <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                {(report.totalDurationMs / 1000).toFixed(1)}s
+              </span>
+            </div>
+          )}
           <ResultsSummary report={report} />
           <details className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <summary className="cursor-pointer text-sm font-semibold text-slate-900 dark:text-slate-100">How this was checked</summary>
