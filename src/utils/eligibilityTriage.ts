@@ -57,10 +57,10 @@ function evidencePhrase(line: string): string {
 type SectionContext = 'REQUIRED' | 'PREFERRED' | 'NEUTRAL';
 
 function updateSectionContext(line: string, current: SectionContext): SectionContext {
-  const heading = line.trim().replace(/^[-*•#\\s]+/, '').replace(/\\s+/g, ' ').replace(/[:\\s]+$/, '').toLowerCase();
-  if (/^(required(?: skills)?(?:\\s*(?:&|and)\\s*qualifications?)?|requirements|qualifications|required qualifications|minimum qualifications|minimum requirements|basic qualifications)(?:\\s*\\([^)]*\\))?$/.test(heading)) return 'REQUIRED';
-  if (/^(preferred(?: skills| qualifications| experience)?|nice[- ]to[- ]have(?: skills| qualifications)?|bonus(?: points| skills| qualifications)?|good to have|additional skills|desirable skills)(?:\\s*\\([^)]*\\))?$/.test(heading)) return 'PREFERRED';
-  if (/^(responsibilities|key responsibilities|what you will do|what you will be doing|about the role|role overview|company overview|about us|benefits)(?:\\s*\\([^)]*\\))?$/.test(heading)) return 'NEUTRAL';
+  const heading = line.trim().replace(/^[-*•#\s]+/, '').replace(/\s+/g, ' ').replace(/[:\s]+$/, '').toLowerCase();
+  if (/^(required(?: skills)?(?:\s*(?:&|and)\s*qualifications?)?|requirements|qualifications|required qualifications|minimum qualifications|minimum requirements|basic qualifications)(?:\s*\\([^)]*\\))?$/.test(heading)) return 'REQUIRED';
+  if (/^(preferred(?: skills| qualifications| experience)?|nice[- ]to[- ]have(?: skills| qualifications)?|bonus(?: points| skills| qualifications)?|good to have|additional skills|desirable skills)(?:\s*\\([^)]*\\))?$/.test(heading)) return 'PREFERRED';
+  if (/^(responsibilities|key responsibilities|what you will do|what you will be doing|about the role|role overview|company overview|about us|benefits)(?:\s*\\([^)]*\\))?$/.test(heading)) return 'NEUTRAL';
   return current;
 }
 
