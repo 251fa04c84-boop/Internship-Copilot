@@ -51,7 +51,8 @@ function evidencePhrase(line: string): string {
     .replace(/\b(the applicant|the candidate|applicants|candidates)\b/g, ' ')
     .replace(/\b(must|shall|required|mandatory|minimum|at least|preferred|preferably|ideally|nice to have|bonus|desirable|be|is|are|currently|necessary)\b/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .replace(/[.]+$/g, '');
 }
 
 type SectionContext = 'REQUIRED' | 'PREFERRED' | 'NEUTRAL';
