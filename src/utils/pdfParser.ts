@@ -43,6 +43,7 @@ export function evaluateExtractedPdfPages(pageTexts: string[]): PdfExtractionRes
       page
         .replace(/\r\n/g, '\n')
         .replace(/[ \t]+/g, ' ')
+        .replace(/[ \t]*\n[ \t]*/g, '\n')
         .replace(/\n{3,}/g, '\n\n')
         .trim()
     )
