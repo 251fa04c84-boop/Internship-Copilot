@@ -59,7 +59,7 @@ const preferredGate = buildEligibilityTriage('Currently enrolled in a B.Tech pro
 assert.equal(preferredGate.criteria[0].type, 'PREFERRED', 'Preferred wording must override mandatory-like phrase fragments');
 
 const crlf = buildEligibilityTriage('Eligibility\r\nMust be available for 6 months.', 'Available for 6 months.');
-assert.equal(crlf.criteria[0].sourceStart, 12);
+assert.equal(crlf.criteria[0].sourceStart, 13);
 assert.equal(crlf.criteria[0].sourceLine, 2);
 assert.equal(crlf.criteria[0].sourceExcerpt, 'Must be available for 6 months.');
 
