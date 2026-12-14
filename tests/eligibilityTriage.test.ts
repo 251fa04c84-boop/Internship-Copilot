@@ -58,6 +58,19 @@ const noEvidence = buildEligibilityTriage('Must have 2 years of software interns
 assert.equal(noEvidence.criteria[0].state, 'NOT_FOUND_IN_CV');
 assert.match(noEvidence.criteria[0].nextAction, /unknown, not a disqualification/i);
 
+// Evidence matching must respect whole-token boundaries (2 must not match 12).
+const numericNearMatch = buildEligibilityTriage(
+  'At least 2 years of internship experience is mandatory.',
+  '12 years of internship experience in backend systems.'
+);
+assert.equal(numericNearMatch.criteria[0].state, 'NOT_FOUND_IN_CV', 'A larger number must not satisfy a shorter numeric requirement');
+
+const exactNumericMatch = buildEligibilityTriage(
+  'At least 2 years of internship experience is mandatory.',
+  'Experience: 2 years of internship experience.'
+);
+assert.equal(exactNumericMatch.criteria[0].state, 'CV_EVIDENCE_FOUND', 'An exact contiguous numeric phrase should still match');
+
 const preferredGate = buildEligibilityTriage('Currently enrolled in a B.Tech program is preferred.', '');
 assert.equal(preferredGate.criteria[0].type, 'PREFERRED', 'Preferred wording must override mandatory-like phrase fragments');
 
