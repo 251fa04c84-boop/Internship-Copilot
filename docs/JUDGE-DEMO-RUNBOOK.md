@@ -166,6 +166,27 @@ This matrix separates completed automated checks from live acceptance that has n
 | Performance | The application now reports end-to-end analysis duration. No authenticated live run has been timed. | Record at least three comparable synthetic runs; report each duration and median. Do not claim a 60–120 second target until measured. |
 | Demo evidence | Deterministic Judge Demo is available as a fallback. | Capture the final staging build, one successful live run if available, export files, and the exact tested commit SHA. |
 
+### Live analysis performance worksheet
+
+Use only the approved staging build and synthetic CV/JD inputs. Do not include real candidate data in timing notes.
+
+| Run | Build commit | Cache state | Start (local time) | End (local time) | Reported duration (s) | Outcome / provider error |
+|---|---|---|---|---|---:|---|
+| 1 |  | Cold |  |  |  |  |
+| 2 |  | Warm |  |  |  |  |
+| 3 |  | Warm |  |  |  |  |
+
+**Measurement rules**
+
+1. Confirm the staging URL, deployed commit SHA, authenticated test identity, and synthetic fixture before each run.
+2. Start timing when the user invokes analysis; stop when the complete report and final verifier state are visible.
+3. Record both wall-clock time and the duration displayed by the application. If they differ, preserve both values and investigate; do not silently substitute one.
+4. Record failed, timed-out, or retried runs. Do not discard slow runs from the median.
+5. Calculate the median only after three completed comparable runs. Report the individual results, median, and any failures together.
+6. A configured Gemini key or successful health endpoint is not evidence of successful inference. Confirm a completed provider-backed analysis.
+
+**Current result:** No authenticated live timing measurements have been recorded. The 60–120 second objective remains unverified.
+
 ### Safe two-account acceptance procedure
 
 1. Use two test identities that the operator controls. Do not share passwords, OTPs, session cookies, or access tokens.
