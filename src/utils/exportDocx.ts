@@ -16,6 +16,8 @@ export interface VerifiedDocxDossierModel {
   communicationTone: string;
   requirementLedger: Array<{ text: string; category: string; sourceStatus: string; reviewStatus: string; sourceExcerpt: string | null; sourceLine: number | null }>;
   requirementLedgerSummary: string;
+  eligibilityTriage: Array<{ text: string; type: string; state: string; sourceExcerpt: string; sourceLine: number; cvEvidenceLine: string | null; rationale: string; nextAction: string }>;
+  eligibilityTriageSummary: string;
   activeBullets: Array<{
     index: number;
     status: 'VERIFIED' | 'REWRITTEN';
@@ -74,6 +76,10 @@ export function buildVerifiedDocxDossierModel(
     requirementLedgerSummary: report.jobRequirementLedger
       ? `Verified source matches: ${report.jobRequirementLedger.verifiedCount} | Unverified proposals: ${report.jobRequirementLedger.unverifiedCount} | Accepted for skill scoring: ${report.jobRequirementLedger.scoringReadyCount}`
       : 'Requirement review ledger unavailable; skill scoring review provenance cannot be confirmed from this export.',
+    eligibilityTriage: (report.eligibilityTriage?.criteria || []).map((item) => ({ text: item.text, type: item.type, state: item.state, sourceExcerpt: item.sourceExcerpt, sourceLine: item.sourceLine, cvEvidenceLine: item.cvEvidenceLine, rationale: item.rationale, nextAction: item.nextAction })),
+    eligibilityTriageSummary: report.eligibilityTriage
+      ? `Hard gates: ${report.eligibilityTriage.hardGateCount} | Preferred: ${report.eligibilityTriage.preferredCount} | Unknown: ${report.eligibilityTriage.unknownCount} | CV evidence found: ${report.eligibilityTriage.evidenceFoundCount} | Not found in CV: ${report.eligibilityTriage.notFoundCount}`
+      : 'Eligibility triage unavailable in this report.',
     activeBullets,
     emailSubject: report.finalVerification.communication.emailSubject,
     emailBody: report.finalVerification.communication.finalEmailBody,
@@ -153,6 +159,29 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
       pushParagraph(new Paragraph({ children: [new TextRun({ text: source, italics: true })] }), source);
     }
   }
+
+  // Section 2: Internship Eligibility Triage — separate from fit score
+  pushParagraph(
+    new Paragraph({
+      heading: HeadingLevel.HEADING_2,
+      children: [new TextRun({ text: '2. Internship Eligibility Triage (Decision Support Only)', bold: true })],
+    }),
+    '2. Internship Eligibility Triage (Decision Support Only)'
+  );
+  pushParagraph(new Paragraph({ children: [new TextRun({ text: model.eligibilityTriageSummary })] }), model.eligibilityTriageSummary);
+  for (const item of model.eligibilityTriage) {
+    const criterion = `[${item.type}] [${item.state}] ${item.text}`;
+    pushParagraph(new Paragraph({ children: [new TextRun({ text: criterion, bold: true })] }), criterion);
+    const jdSource = `JD source (line ${item.sourceLine}): "${item.sourceExcerpt}"`;
+    pushParagraph(new Paragraph({ children: [new TextRun({ text: jdSource, italics: true })] }), jdSource);
+    if (item.cvEvidenceLine) {
+      const cvSource = `CV evidence: "${item.cvEvidenceLine}"`;
+      pushParagraph(new Paragraph({ children: [new TextRun({ text: cvSource, italics: true })] }), cvSource);
+    }
+    pushParagraph(new Paragraph({ children: [new TextRun({ text: item.rationale })] }), item.rationale);
+    pushParagraph(new Paragraph({ children: [new TextRun({ text: `Next step: ${item.nextAction}` })] }), `Next step: ${item.nextAction}`);
+  }
+  pushParagraph(new Paragraph({ children: [new TextRun({ text: 'Decision support only. Missing CV evidence is unknown, not proof of ineligibility.' })] }), 'Decision support only. Missing CV evidence is unknown, not proof of ineligibility.');
 
   // Section 2: Verified Tailored CV Bullets (REMOVED bullets excluded)
   pushParagraph(
