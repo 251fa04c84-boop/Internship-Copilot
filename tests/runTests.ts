@@ -5919,15 +5919,17 @@ async function runAllTests() {
     );
   });
 
-  await test('14.6f PDF page normalization preserves page count and cleans line endings and blank pages', () => {
+  await test('14.6f PDF page normalization preserves page count and trims horizontal whitespace around lines', () => {
     const result = evaluateExtractedPdfPages([
       '  ROHAN NAIR  \r\n\r\n  B.Tech Computer Science  \r\n',
       '  \n\t  ',
-      'PROJECTS\n\n\nBuilt a React application.',
+      '\tPROJECTS  \n\t\n\tBuilt a React application.  ',
     ]);
     assert.equal(result.success, true);
     assert.equal(result.pageCount, 3, 'Page count must describe the original PDF, including blank pages');
     assert.equal(result.extractedText, 'ROHAN NAIR\n\nB.Tech Computer Science\n\nPROJECTS\n\nBuilt a React application.');
+    assert.ok(!/^ | $|\n[ \t]|[ \t]\n/m.test(result.extractedText),
+      'Normalized output must not retain leading or trailing horizontal whitespace on lines');
   });
 
   await test('14.6a Browser PDF extraction rejects documents above the page-count safety limit', () => {
