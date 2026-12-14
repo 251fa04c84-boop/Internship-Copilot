@@ -288,6 +288,7 @@ export async function runInternPilotPipeline(params: {
   abortSignal?: AbortSignal;
   requirementDecisions?: Record<string, RequirementReviewStatus>;
 }): Promise<FullAnalysisReport> {
+  const pipelineStartedAt = Date.now();
   const { cvText, jobDescriptionText, generator, onTimelineUpdate, abortSignal } = params;
   const pipelineAbortController = new AbortController();
   const pipelineAbortSignal = pipelineAbortController.signal;
@@ -692,5 +693,7 @@ Return exact verbatim supporting CV lines for every item. Automatically rewrite 
     timeline,
     generatedAt: new Date().toISOString(),
     communicationTone: resolvedTone,
+    // Wall-clock duration includes all parallel and sequential stages; do not sum agent durations.
+    totalDurationMs: Date.now() - pipelineStartedAt,
   };
 }
