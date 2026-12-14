@@ -1,4 +1,5 @@
 import type { JobRequirementLedger } from '../utils/jobRequirementLedger.ts';
+import type { EligibilityTriage } from '../utils/eligibilityTriage.ts';
 
 export type SkillEvidenceTier =
   | 'EMPLOYMENT_EVIDENCE'
@@ -262,6 +263,8 @@ export interface FullAnalysisReport {
   jobAnalysis: JobAnalysisResult;
   /** Server-reconciled JD requirement ledger, including candidate review decisions used for scoring. */
   jobRequirementLedger?: JobRequirementLedger;
+  /** Separate decision-support assessment; never changes the fit score. */
+  eligibilityTriage?: EligibilityTriage;
   fitScore: FitScoreResult;
   initialBullets: TailoredBulletDraft[];
   initialCommunication: CommunicationDraft;
