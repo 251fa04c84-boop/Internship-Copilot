@@ -54,10 +54,23 @@ function evidencePhrase(line: string): string {
     .trim();
 }
 
-function classify(line: string): EligibilityCriterionType {
+type SectionContext = 'REQUIRED' | 'PREFERRED' | 'NEUTRAL';
+
+function updateSectionContext(line: string, current: SectionContext): SectionContext {
+  const heading = line.trim().replace(/^[-*•#\\s]+/, '').replace(/\\s+/g, ' ').replace(/[:\\s]+$/, '').toLowerCase();
+  if (/^(required(?: skills)?(?:\\s*(?:&|and)\\s*qualifications?)?|requirements|qualifications|required qualifications|minimum qualifications|minimum requirements|basic qualifications)(?:\\s*\\([^)]*\\))?$/.test(heading)) return 'REQUIRED';
+  if (/^(preferred(?: skills| qualifications| experience)?|nice[- ]to[- ]have(?: skills| qualifications)?|bonus(?: points| skills| qualifications)?|good to have|additional skills|desirable skills)(?:\\s*\\([^)]*\\))?$/.test(heading)) return 'PREFERRED';
+  if (/^(responsibilities|key responsibilities|what you will do|what you will be doing|about the role|role overview|company overview|about us|benefits)(?:\\s*\\([^)]*\\))?$/.test(heading)) return 'NEUTRAL';
+  return current;
+}
+
+function classify(line: string, section: SectionContext): EligibilityCriterionType {
   if (WORK_AUTHORIZATION.test(line)) return 'UNKNOWN';
-  if (PREFERRED_LANGUAGE.test(line)) return 'PREFERRED';
-  if (MANDATORY_LANGUAGE.test(line)) return 'HARD_GATE';
+  const preferred = PREFERRED_LANGUAGE.test(line);
+  const mandatory = MANDATORY_LANGUAGE.test(line);
+  if (preferred && mandatory) return 'UNKNOWN';
+  if (preferred || (section === 'PREFERRED' && !mandatory)) return 'PREFERRED';
+  if (mandatory || section === 'REQUIRED') return 'HARD_GATE';
   return 'UNKNOWN';
 }
 
@@ -82,8 +95,10 @@ export function buildEligibilityTriage(jobDescriptionText: string, cvText: strin
   const cvLines = splitLines(cvText);
   const seen = new Set<string>();
   const criteria: EligibilityCriterion[] = [];
+  let section: SectionContext = 'NEUTRAL';
 
   for (const source of splitLines(jobDescriptionText)) {
+    section = updateSectionContext(source.text, section);
     const text = source.text.trim();
     if (!text || !RELEVANT_CRITERION.test(text) || !/(?:\bmust\b|\brequired\b|\bmandatory\b|\bminimum\b|\bat least\b|\bpreferred\b|\bpreferably\b|\bideally\b|\bnice[- ]to[- ]have\b|\bbonus\b|\bdesirable\b|\bavailable\b|\bavailability\b|\benrolled\b|\bpursuing\b)/i.test(text)) {
       continue;
@@ -94,7 +109,7 @@ export function buildEligibilityTriage(jobDescriptionText: string, cvText: strin
     if (!key || seen.has(key)) continue;
     seen.add(key);
 
-    const type = classify(text);
+    const type = classify(text, section);
     const phrase = evidencePhrase(text);
     const evidence = WORK_AUTHORIZATION.test(text) || phrase.length < 8
       ? undefined
