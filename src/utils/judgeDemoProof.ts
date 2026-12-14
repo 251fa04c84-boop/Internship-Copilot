@@ -5,6 +5,7 @@ import type {
   VerifiedBullet,
 } from '../types/internpilot.ts';
 import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT } from '../data/sampleData.ts';
+import { buildEligibilityTriage } from './eligibilityTriage.ts';
 import { buildJobRequirementLedger, requirementDecisionKey, type RequirementReviewStatus } from './jobRequirementLedger.ts';
 import { computeDeterministicFitScore } from './fitScoring.ts';
 import {
