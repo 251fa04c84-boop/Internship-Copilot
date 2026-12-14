@@ -5958,6 +5958,40 @@ async function runAllTests() {
     assert.equal(arrayBufferWasCalled, false);
   });
 
+  await test('14.6d PDF upload rejects wrong file types and empty files before parsing', async () => {
+    let wrongTypeRead = false;
+    const wrongType = {
+      name: 'candidate.txt',
+      type: 'text/plain',
+      size: 40,
+      async arrayBuffer() {
+        wrongTypeRead = true;
+        return new ArrayBuffer(40);
+      },
+    } as unknown as File;
+    const wrongTypeResult = await extractTextFromPdfFile(wrongType);
+    assert.equal(wrongTypeResult.success, false);
+    assert.equal(wrongTypeResult.pageCount, 0);
+    assert.ok(wrongTypeResult.error?.includes('valid .pdf file'));
+    assert.equal(wrongTypeRead, false, 'Wrong file types must be rejected before reading bytes');
+
+    let emptyFileRead = false;
+    const emptyFile = {
+      name: 'empty-cv.pdf',
+      type: 'application/pdf',
+      size: 0,
+      async arrayBuffer() {
+        emptyFileRead = true;
+        return new ArrayBuffer(0);
+      },
+    } as unknown as File;
+    const emptyResult = await extractTextFromPdfFile(emptyFile);
+    assert.equal(emptyResult.success, false);
+    assert.equal(emptyResult.pageCount, 0);
+    assert.ok(emptyResult.error?.includes('empty'));
+    assert.equal(emptyFileRead, true, 'An empty file must be identified from its parsed empty buffer');
+  });
+
   await test('14.7 [Round 3 Priority 1 #6 — DOCX Export Excludes REMOVED Claims] Generates .docx buffer with verified bullets, email, LinkedIn note, and 5-item checklist while excluding REMOVED bullets', async () => {
     const baseReport = buildDeterministicJudgeDemoReport('Professional');
     const forbiddenRemovedText = 'FABRICATED_KUBERNETES_BLOCKCHAIN_QUANTUM_CLAIM_9999_NEVER_EXPORT';
