@@ -102,7 +102,10 @@ export function buildEligibilityTriage(jobDescriptionText: string, cvText: strin
   for (const source of splitLines(jobDescriptionText)) {
     section = updateSectionContext(source.text, section);
     const text = source.text.trim();
-    if (!text || !RELEVANT_CRITERION.test(text) || !/(?:\bmust\b|\brequired\b|\bmandatory\b|\bminimum\b|\bat least\b|\bpreferred\b|\bpreferably\b|\bideally\b|\bnice[- ]to[- ]have\b|\bbonus\b|\bdesirable\b|\bavailable\b|\bavailability\b|\benrolled\b|\bpursuing\b)/i.test(text)) {
+    const hasExplicitCriterionCue = /(?:\bmust\b|\brequired\b|\bmandatory\b|\bminimum\b|\bat least\b|\bpreferred\b|\bpreferably\b|\bideally\b|\bnice[- ]to[- ]have\b|\bbonus\b|\bdesirable\b|\bavailable\b|\bavailability\b|\benrolled\b|\bpursuing\b)/i.test(text);
+    // Qualification section headings provide mandatory/preferred context for concise
+    // bullet items such as "Bachelor's degree in Computer Science" that omit "must".
+    if (!text || !RELEVANT_CRITERION.test(text) || (section === 'NEUTRAL' && !hasExplicitCriterionCue)) {
       continue;
     }
     if (PROTECTED_OR_SENSITIVE.test(text)) continue;
