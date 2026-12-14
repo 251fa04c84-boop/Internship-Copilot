@@ -189,7 +189,7 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
       heading: HeadingLevel.HEADING_2,
       children: [new TextRun({ text: '3. Verified Tailored CV Bullets (Pass 2 Audited)', bold: true })],
     }),
-    '2. Verified Tailored CV Bullets (Pass 2 Audited)'
+    '3. Verified Tailored CV Bullets (Pass 2 Audited)'
   );
 
   if (model.activeBullets.length === 0) {
@@ -269,7 +269,7 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
       heading: HeadingLevel.HEADING_2,
       children: [new TextRun({ text: '4. Verified Internship Application Email', bold: true })],
     }),
-    '3. Verified Internship Application Email'
+    '4. Verified Internship Application Email'
   );
 
   const subjText = `Subject: ${model.emailSubject}`;
@@ -328,7 +328,7 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
       heading: HeadingLevel.HEADING_2,
       children: [new TextRun({ text: '5. Verified LinkedIn Outreach Note', bold: true })],
     }),
-    '4. Verified LinkedIn Outreach Note'
+    '5. Verified LinkedIn Outreach Note'
   );
 
   pushParagraph(
@@ -345,7 +345,7 @@ export function createVerifiedReportDocxDocument(report: FullAnalysisReport): {
       heading: HeadingLevel.HEADING_2,
       children: [new TextRun({ text: '6. Actionable 5-Item Gap-Closure Checklist', bold: true })],
     }),
-    '5. Actionable 5-Item Gap-Closure Checklist'
+    '6. Actionable 5-Item Gap-Closure Checklist'
   );
 
   for (const item of model.improvements) {
