@@ -2253,7 +2253,15 @@ async function runAllTests() {
     let releaseResumeWriter!: () => void;
     const resumeWriterGate = new Promise<void>((resolve) => { releaseResumeWriter = resolve; });
     const concurrentGenerator: StructuredLLMGenerator = {
-      async generateJson<T>(params: Parameters<StructuredLLMGenerator['generateJson']>[0]): Promise<T> {
+      async generateJson<T>(params: {
+        agentId: AgentId;
+        agentName: string;
+        systemInstruction: string;
+        prompt: string;
+        schema: import('@google/genai').Schema;
+        validator: (raw: unknown) => T;
+        abortSignal?: AbortSignal;
+      }): Promise<T> {
         if (params.agentId === 'fit_scorer') {
           fitScorerStarted = true;
           await resumeWriterGate;
