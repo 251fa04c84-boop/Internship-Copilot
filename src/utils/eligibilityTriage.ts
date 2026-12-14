@@ -56,6 +56,17 @@ function evidencePhrase(line: string): string {
     .trim();
 }
 
+/** Match complete normalized tokens so "2 years" cannot match "12 years". */
+function containsEvidencePhrase(candidateLine: string, phrase: string): boolean {
+  const candidateTokens = normalize(candidateLine).split(' ').filter(Boolean);
+  const phraseTokens = phrase.split(' ').filter(Boolean);
+  if (phraseTokens.length === 0 || phraseTokens.length > candidateTokens.length) return false;
+  for (let start = 0; start <= candidateTokens.length - phraseTokens.length; start += 1) {
+    if (phraseTokens.every((token, offset) => candidateTokens[start + offset] === token)) return true;
+  }
+  return false;
+}
+
 type SectionContext = 'REQUIRED' | 'PREFERRED' | 'NEUTRAL';
 
 function updateSectionContext(line: string, current: SectionContext): SectionContext {
@@ -118,7 +129,7 @@ export function buildEligibilityTriage(jobDescriptionText: string, cvText: strin
     const phrase = evidencePhrase(text);
     const evidence = WORK_AUTHORIZATION.test(text) || phrase.length < 8
       ? undefined
-      : cvLines.find((candidate) => normalize(candidate.text).includes(phrase));
+      : cvLines.find((candidate) => containsEvidencePhrase(candidate.text, phrase));
 
     const state: EligibilityAssessmentState = evidence ? 'CV_EVIDENCE_FOUND' : 'NOT_FOUND_IN_CV';
     const rationale = type === 'HARD_GATE'
