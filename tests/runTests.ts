@@ -83,7 +83,7 @@ import { computeDeterministicFitScore, extractSkillsDeterministicallyFromJD } fr
 import { formatReportAsTxt } from '../src/utils/exportTxt.ts';
 import { buildTrackerCsv } from '../src/utils/exportTrackerCsv.ts';
 import { buildVerifiedDocxDossierModel, generateReportDocxBuffer } from '../src/utils/exportDocx.ts';
-import { evaluateExtractedPdfPages, extractTextFromPdfFile, MAX_PDF_FILE_SIZE_BYTES, MAX_PDF_PAGES } from '../src/utils/pdfParser.ts';
+import { evaluateExtractedPdfPages, extractTextFromPdfArrayBuffer, extractTextFromPdfFile, MAX_PDF_FILE_SIZE_BYTES, MAX_PDF_PAGES } from '../src/utils/pdfParser.ts';
 import {
   buildDeterministicJudgeDemoReport,
   recalculateDeterministicJudgeDemoReport,
@@ -5938,6 +5938,15 @@ async function runAllTests() {
     assert.equal(oversizedText.success, false);
     assert.equal(oversizedText.extractedText, '');
     assert.ok(oversizedText.error?.includes(`${MAX_INPUT_LENGTH}-character CV limit`));
+  });
+
+  await test('14.6e Corrupted and truncated PDF bytes return a controlled extraction error', async () => {
+    const malformedPdf = new TextEncoder().encode('%PDF-1.4\\n1 0 obj\\n<< /Type /Catalog >>\\n%%EOF').buffer;
+    const result = await extractTextFromPdfArrayBuffer(malformedPdf);
+    assert.equal(result.success, false);
+    assert.equal(result.extractedText, '');
+    assert.equal(result.pageCount, 0);
+    assert.match(result.error || '', /Could not read this PDF file/);
   });
 
   await test('14.6b Oversized PDF files are rejected before their bytes are read', async () => {
