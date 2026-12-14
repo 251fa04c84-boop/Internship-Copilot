@@ -1,9 +1,9 @@
 # Internship Eligibility Triage — Product and Safety Specification
-**Status:** Implemented on draft PR #9; latest push CI run #827 and pull-request CI run #828 passed type-check, deterministic/adversarial tests, build, server-readiness, and browser smoke. Live staging verification is still pending  
+**Status:** Implemented on draft PR #9. Head `a6e8ffea397ee0219ace8523a6dee8ba808d3d5d` passed complete CI run [#49334631381](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/49334631381), including type-check/lint, deterministic/adversarial tests, build, server readiness, and browser smoke. Live staging and authenticated acceptance remain pending.  
 **Owner:** InternPilot AI
 
 ## Implementation boundary
-The current branch contains a deterministic triage engine and presentation/export wiring. This is not yet a verified release: CI must pass on the latest commit, browser behavior must be reviewed, and a live staging analysis must be run before the feature is described as operational. The synthetic Judge Demo is illustrative and must remain labelled as sample data. Candidate review controls are session-local in the current implementation; they are included in TXT/DOCX exports at export time but are not persisted to server or browser storage.
+The current draft branch contains a deterministic triage engine and presentation/export wiring. CI passed on the exact head recorded above, but this is not a released or live-verified capability: the current staging deployment predates PR #9, and authenticated live analysis and manual acceptance have not been recorded. The synthetic Judge Demo is illustrative and must remain labelled as sample data. Candidate review controls are session-local in the current implementation; they are included in TXT/DOCX exports at export time but are not persisted to server or browser storage.
 
 ## Product contract
 For each eligibility criterion, show its type (hard eligibility gate, preferred qualification, or unknown/ambiguous), exact job-description source excerpt and line/offset, exact candidate CV evidence if present, assessment state, and an explanation/next action. This is decision support—not an employer decision, legal determination, or hiring-probability estimate.
