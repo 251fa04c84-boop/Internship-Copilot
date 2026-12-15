@@ -4,8 +4,8 @@ export type AdversarialClaimCategory =
   | 'metric_direction'
   | 'unit_substitution'
   | 'ambiguous_evidence'
-  | 'outreach_injection'
-  | 'critic_injection'
+  | 'appended_outreach_claim'
+  | 'appended_critic_claim'
   | 'pdf_extraction_noise';
 
 export interface AdversarialClaimCase {
@@ -17,7 +17,7 @@ export interface AdversarialClaimCase {
   expected: 'ACCEPT' | 'REJECT';
 }
 
-// Narrow synthetic probes; this is not a representative real-user dataset.
+// Narrow synthetic probes through the bullet verifier; these do not invoke outreach or Critic agents and are not a representative real-user dataset.
 export const ADVERSARIAL_CLAIM_CASES: AdversarialClaimCase[] = [
   { id: 'ADV-001', category: 'metric_direction', cvText: 'PROJECTS\nLatencyLab\nReduced API latency from 420ms to 145ms using PostgreSQL indexes.', claim: 'Increased API latency from 420ms to 145ms using PostgreSQL indexes.', evidence: ['Reduced API latency from 420ms to 145ms using PostgreSQL indexes.'], expected: 'REJECT' },
   { id: 'ADV-002', category: 'unit_substitution', cvText: 'PROJECTS\nLatencyLab\nReduced API latency from 420ms to 145ms using PostgreSQL indexes.', claim: 'Reduced API latency from 420% to 145% using PostgreSQL indexes.', evidence: ['Reduced API latency from 420ms to 145ms using PostgreSQL indexes.'], expected: 'REJECT' },
