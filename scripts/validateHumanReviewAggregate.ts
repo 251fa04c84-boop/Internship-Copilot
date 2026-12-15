@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 type JsonRecord = Record<string, unknown>;
 type ValidationResult = { valid: boolean; errors: string[]; warnings: string[] };
@@ -160,4 +161,4 @@ function main(): void {
   console.log(JSON.stringify(result, null, 2));
   if (!result.valid) process.exitCode = 1;
 }
-main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
