@@ -33,8 +33,10 @@ function inspectPrivacy(value: unknown, path: string, errors: string[]): void {
     }
     return;
   }
-  if (typeof value === 'string' && (EMAIL.test(value) || PHONE.test(value))) {
-    errors.push(`Possible personal contact information in ${path}`);
+  if (typeof value === 'string') {
+    const phoneMatch = value.match(PHONE);
+    const phoneDigits = phoneMatch ? phoneMatch[0].replace(/\\D/g, '').length : 0;
+    if (EMAIL.test(value) || phoneDigits >= 10) errors.push(`Possible personal contact information in ${path}`);
   }
 }
 
