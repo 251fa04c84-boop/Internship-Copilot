@@ -52,8 +52,9 @@ A separate Render Free staging service has now been created:
 - Current staging branch (verified 2026-12-14): `feature/eligibility-triage-engine-2026-12-14`, which includes the dependent authentication and account-isolation work.
 - Auto-deploy is disabled; staging is isolated from the existing production service.
 - Staging has its own `APP_URL`, `TRUSTED_ORIGINS`, Supabase URL, and publishable-key environment entries configured. The key is public/publishable, not a service-role secret.
-- The latest verified staging deployment reached `live` on commit `9a8d52b5d699ce770c285c289abe8772ca2a5bae` (2026-12-14); the Render service was independently checked to be on the eligibility-triage branch with Auto-Deploy disabled.
+- The latest verified staging deployment reached `live` on commit `0daed59da35b23d7d51434663909d516126272da` (2026-12-14); Render independently reported deployment `dep-dcfqgn7f3r2c739pb40g` as live.
 - The staging `/api/health` response reported `status: ok`, `geminiConfigured: true`, and model `gemini-4-hydrogen`. This confirms configuration presence only; a real Gemini analysis request has not yet been accepted end-to-end.
+- Live unauthenticated requests to both analysis endpoints returned HTTP 401 with `AUTH_REQUIRED`; live malformed bearer-token requests returned HTTP 401 with `AUTH_INVALID`. These checks used empty request bodies and did not invoke Gemini.
 - The Supabase redirect allowlist has not been independently rechecked for the staging URL. Confirm the exact staging origin as an Additional Redirect URL before requesting a staging magic link. Keep the existing production Site URL unchanged.
 
 Still outstanding:
@@ -65,7 +66,7 @@ Still outstanding:
 ## Required test coverage
 
 - No bearer token -> 401 on both analysis endpoints.
-- Missing/malformed/invalid bearer tokens -> 401 in deterministic API tests; the live Supabase verifier must also reject expired and revoked tokens -> 401. Provider outage -> fail closed with a non-sensitive 503.
+- Missing/malformed/invalid bearer tokens -> 401 in deterministic API tests; live staging checks have now also confirmed missing and invalid bearer tokens are rejected on both endpoints. Expired and revoked token behavior remains to be tested with real provider-issued tokens. Provider outage -> fail closed with a non-sensitive 503.
 - Valid token -> request proceeds; client-supplied identity cannot override verified identity.
 - Two distinct verified users remain isolated in rate-limit/authorization identity, including a regression check that the same user's quota is shared across `/api/analyze` and `/api/analyze/stream`.
 - No Gemini live call in tests; use deterministic generators and synthetic fixtures only.
@@ -74,7 +75,7 @@ Still outstanding:
 ## Release gates
 
 1. [x] Implement the SDK-backed sign-in UI and server verification middleware on the dedicated feature branch.
-2. [x] Pin the SDK dependency, update the lockfile, and pass typecheck, lint, deterministic/adversarial tests, production build, server readiness, and Playwright browser smoke CI. Latest verified run: #753, successful on commit `d02fedcff8cbf5d91b45f1063a09eab8d1173667`.
+2. [x] Pin the SDK dependency, update the lockfile, and pass typecheck, lint, deterministic/adversarial tests, production build, server readiness, and Playwright browser smoke CI. Latest verified PR #6 CI run: `49243241658`, successful on commit `ae3287ca732fafbe6fd13f986ad4cb5e5747e3d3`.
 3. [x] Configure the Supabase Site URL, production redirect allowlist, email provider, and magic-link / OTP option.
 4. [x] Create an isolated Render Free staging service and verify its latest dependent-branch deployment reaches live status; Auto-Deploy remains disabled.
 5. [ ] Reconfirm `https://internpilot-auth-staging.onrender.com` in Supabase Auth Additional Redirect URLs; then request and receive a real magic-link email and verify the PKCE callback/session on the current staging deployment.

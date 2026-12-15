@@ -2042,7 +2042,15 @@ async function runAllTests() {
             announceStarted();
             await gate;
           }
-          return baseGenerator.generateJson<T>(params);
+          return baseGenerator.generateJson<T>({
+          agentId: params.agentId,
+          agentName: params.agentName,
+          systemInstruction: params.systemInstruction,
+          prompt: params.prompt,
+          schema: params.schema,
+          validator: params.validator as (raw: unknown) => T,
+          abortSignal: params.abortSignal,
+        });
         },
       }),
     });
@@ -2235,6 +2243,47 @@ async function runAllTests() {
     assert.equal(sanitizeErrorMessage('RESOURCE_EXHAUSTED').code, 'QUOTA_EXCEEDED');
     assert.equal(sanitizeErrorMessage('permission_denied').code, 'AUTH_ERROR');
     assert.equal(sanitizeErrorMessage('API_KEY_INVALID').code, 'AUTH_ERROR');
+  });
+
+  await test('7.3b Resume drafting overlaps fit scoring without bypassing downstream dependencies', async () => {
+    const baseGenerator = createDeterministicMockGenerator();
+    let resumeWriterStarted = false;
+    let fitScorerStarted = false;
+    let fitScorerCompleted = false;
+    let releaseResumeWriter!: () => void;
+    const resumeWriterGate = new Promise<void>((resolve) => { releaseResumeWriter = resolve; });
+    const concurrentGenerator: StructuredLLMGenerator = {
+      async generateJson<T>(params: {
+        agentId: AgentId;
+        agentName: string;
+        systemInstruction: string;
+        prompt: string;
+        schema: import('@google/genai').Schema;
+        validator: (raw: unknown) => T;
+        abortSignal?: AbortSignal;
+      }): Promise<T> {
+        if (params.agentId === 'fit_scorer') {
+          fitScorerStarted = true;
+          await resumeWriterGate;
+          fitScorerCompleted = true;
+        }
+        if (params.agentId === 'resume_writer') {
+          resumeWriterStarted = true;
+          releaseResumeWriter();
+        }
+        return baseGenerator.generateJson<T>(params);
+      },
+    };
+
+    const report = await runInternPilotPipeline({
+      cvText: SAMPLE_CV_TEXT,
+      jobDescriptionText: SAMPLE_JOB_DESCRIPTION_TEXT,
+      generator: concurrentGenerator,
+    });
+    assert.equal(fitScorerStarted, true);
+    assert.equal(resumeWriterStarted, true);
+    assert.equal(fitScorerCompleted, true);
+    assert.ok(report.finalVerification, 'Both independent verification passes must still complete');
   });
 
   await test('7.3b A failed parallel pipeline agent aborts its in-flight sibling and reports the failed stage', async () => {
@@ -2438,6 +2487,23 @@ async function runAllTests() {
     assert.equal(loadTrackedApplications(aliceStorage).items[0].company, 'Alice Company');
     assert.equal(loadTrackedApplications(bobStorage).items[0].company, 'Bob Company');
 
+    // Account switching must preserve strict read/write/delete separation.
+    const aliceId = aliceItems[0].id;
+    const bobId = bobItems[0].id;
+    updateTrackedApplicationStatus(aliceId, 'Interview', aliceStorage);
+    assert.equal(loadTrackedApplications(aliceStorage).items[0].status, 'Interview');
+    assert.equal(loadTrackedApplications(bobStorage).items[0].status, 'Saved');
+    deleteTrackedApplication(aliceId, aliceStorage);
+    assert.deepEqual(loadTrackedApplications(aliceStorage).items, []);
+    assert.equal(loadTrackedApplications(bobStorage).items[0].id, bobId);
+
+    const encodedUserStorage = createUserScopedTrackerStorage('tenant/user:with spaces', storage);
+    assert.ok(encodedUserStorage);
+    addTrackedApplication({ company: 'Encoded User', role: 'Test Role', score: 70 }, encodedUserStorage);
+    assert.equal(loadTrackedApplications(encodedUserStorage).items[0].company, 'Encoded User');
+    assert.equal(loadTrackedApplications(aliceStorage).items.length, 0);
+    assert.equal(loadTrackedApplications(bobStorage).items.length, 1);
+
     const aliceRawKey = `${TRACKER_STORAGE_KEY}:user:supabase-user-alice`;
     const bobRawKey = `${TRACKER_STORAGE_KEY}:user:supabase-user-bob`;
     assert.notEqual(storage.getItem(aliceRawKey), storage.getItem(bobRawKey));
@@ -2445,10 +2511,14 @@ async function runAllTests() {
     assert.equal(createUserScopedTrackerStorage('   ', storage), null);
 
     // Unscoped pre-auth data is not attributed to either account or modified during account loading.
-    storage.setItem(TRACKER_STORAGE_KEY, JSON.stringify([{ company: 'Legacy private record' }]));
-    assert.deepEqual(loadTrackedApplications(aliceStorage).items.map((item) => item.company), ['Alice Company']);
-    assert.deepEqual(loadTrackedApplications(bobStorage).items.map((item) => item.company), ['Bob Company']);
-    assert.ok(storage.getItem(TRACKER_STORAGE_KEY)?.includes('Legacy private record'));
+    // Use a separate store so this legacy-data assertion cannot overwrite either account's namespaced record.
+    const legacyStorage = new InMemoryStorage();
+    legacyStorage.setItem(TRACKER_STORAGE_KEY, JSON.stringify([{ company: 'Legacy private record' }]));
+    const legacyAliceView = createUserScopedTrackerStorage('supabase-user-alice', legacyStorage);
+    const legacyBobView = createUserScopedTrackerStorage('supabase-user-bob', legacyStorage);
+    assert.deepEqual(loadTrackedApplications(legacyAliceView).items, []);
+    assert.deepEqual(loadTrackedApplications(legacyBobView).items, []);
+    assert.ok(legacyStorage.getItem(TRACKER_STORAGE_KEY)?.includes('Legacy private record'));
   });
 
   await test('8.1 Tracker stores only minimized metadata, actively strips injected CV/JD fields, and recovers from corrupted JSON', () => {
@@ -3691,10 +3761,10 @@ async function runAllTests() {
     assert.ok(claimAuditDocxPreview.includes('Claim-Level Evidence Audit:'));
     assert.ok(claimAuditDocxPreview.includes('Unsupported: Unsupported metric "99%"'));
     assert.ok(claimAuditDocxPreview.includes('Accepted text: Built a full-stack maintenance ticketing web app'));
-    assert.ok(claimAuditDocxPreview.includes('2. Verified Tailored CV Bullets (Pass 2 Audited)'));
-    assert.ok(claimAuditDocxPreview.includes('3. Verified Internship Application Email'));
-    assert.ok(claimAuditDocxPreview.includes('4. Verified LinkedIn Outreach Note'));
-    assert.ok(claimAuditDocxPreview.includes('5. Actionable 5-Item Gap-Closure Checklist'));
+    assert.ok(claimAuditDocxPreview.includes('3. Verified Tailored CV Bullets (Pass 2 Audited)'));
+    assert.ok(claimAuditDocxPreview.includes('4. Verified Internship Application Email'));
+    assert.ok(claimAuditDocxPreview.includes('5. Verified LinkedIn Outreach Note'));
+    assert.ok(claimAuditDocxPreview.includes('6. Actionable 5-Item Gap-Closure Checklist'));
 
     const removedClaimReport: typeof claimAuditReport = {
       ...claimAuditReport,
@@ -5849,6 +5919,19 @@ async function runAllTests() {
     );
   });
 
+  await test('14.6f PDF page normalization preserves page count and trims horizontal whitespace around lines', () => {
+    const result = evaluateExtractedPdfPages([
+      '  ROHAN NAIR  \r\n\r\n  B.Tech Computer Science  \r\n',
+      '  \n\t  ',
+      '\tPROJECTS  \n\t\n\tBuilt a React application.  ',
+    ]);
+    assert.equal(result.success, true);
+    assert.equal(result.pageCount, 3, 'Page count must describe the original PDF, including blank pages');
+    assert.equal(result.extractedText, 'ROHAN NAIR\n\nB.Tech Computer Science\n\nPROJECTS\n\nBuilt a React application.');
+    assert.ok(!/^ | $|\n[ \t]|[ \t]\n/m.test(result.extractedText),
+      'Normalized output must not retain leading or trailing horizontal whitespace on lines');
+  });
+
   await test('14.6a Browser PDF extraction rejects documents above the page-count safety limit', () => {
     const excessivePages = Array.from(
       { length: MAX_PDF_PAGES + 1 },
@@ -5886,6 +5969,40 @@ async function runAllTests() {
     assert.equal(result.pageCount, 0);
     assert.ok(result.error?.includes('exceeds 10 MB'));
     assert.equal(arrayBufferWasCalled, false);
+  });
+
+  await test('14.6d PDF upload rejects wrong file types and empty files before parsing', async () => {
+    let wrongTypeRead = false;
+    const wrongType = {
+      name: 'candidate.txt',
+      type: 'text/plain',
+      size: 40,
+      async arrayBuffer() {
+        wrongTypeRead = true;
+        return new ArrayBuffer(40);
+      },
+    } as unknown as File;
+    const wrongTypeResult = await extractTextFromPdfFile(wrongType);
+    assert.equal(wrongTypeResult.success, false);
+    assert.equal(wrongTypeResult.pageCount, 0);
+    assert.ok(wrongTypeResult.error?.includes('valid .pdf file'));
+    assert.equal(wrongTypeRead, false, 'Wrong file types must be rejected before reading bytes');
+
+    let emptyFileRead = false;
+    const emptyFile = {
+      name: 'empty-cv.pdf',
+      type: 'application/pdf',
+      size: 0,
+      async arrayBuffer() {
+        emptyFileRead = true;
+        return new ArrayBuffer(0);
+      },
+    } as unknown as File;
+    const emptyResult = await extractTextFromPdfFile(emptyFile);
+    assert.equal(emptyResult.success, false);
+    assert.equal(emptyResult.pageCount, 0);
+    assert.ok(emptyResult.error?.includes('empty'));
+    assert.equal(emptyFileRead, true, 'An empty file must be identified from its parsed empty buffer');
   });
 
   await test('14.7 [Round 3 Priority 1 #6 — DOCX Export Excludes REMOVED Claims] Generates .docx buffer with verified bullets, email, LinkedIn note, and 5-item checklist while excluding REMOVED bullets', async () => {
@@ -6086,7 +6203,7 @@ async function runAllTests() {
     }).getReader();
     const seen: unknown[][] = []
     const split = await consumeAnalysisStream(
-      makeReader([timeline.slice(0, 13), timeline.slice(13) + '\n' + complete.slice(0, 29), complete.slice(29)]),
+      makeReader(['{"type":"heartbeat"}\n', timeline.slice(0, 13), timeline.slice(13) + '\n' + complete.slice(0, 29), complete.slice(29)]),
       (events) => seen.push(events),
     );
     assert.deepEqual(split, report, 'split chunks produce one final report after EOF');

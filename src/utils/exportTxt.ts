@@ -62,8 +62,27 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   }
   lines.push('');
 
+  // 3. INTERNSHIP ELIGIBILITY TRIAGE (SEPARATE FROM FIT SCORE)
+  lines.push('3. INTERNSHIP ELIGIBILITY TRIAGE (DECISION SUPPORT ONLY)');
+  lines.push(subDivider);
+  if (report.eligibilityTriage) {
+    const triage = report.eligibilityTriage;
+    lines.push(`Hard gates: ${triage.hardGateCount} | Preferred: ${triage.preferredCount} | Unknown: ${triage.unknownCount} | CV evidence found: ${triage.evidenceFoundCount} | Not found in CV: ${triage.notFoundCount}`);
+    triage.criteria.forEach((item) => {
+      lines.push(`[${item.type}] [${item.state}] ${item.text}`);
+      lines.push(`  JD source (line ${item.sourceLine}): "${item.sourceExcerpt}"`);
+      if (item.cvEvidenceLine) lines.push(`  CV evidence: "${item.cvEvidenceLine}"`);
+      lines.push(`  Assessment: ${item.rationale}`);
+      lines.push(`  Next step: ${item.nextAction}`);
+    });
+    lines.push(triage.disclaimer);
+  } else {
+    lines.push('Eligibility triage is unavailable in this report.');
+  }
+  lines.push('');
+
   // 3. TAILORED & VERIFIED CV BULLETS (POST-CRITIC FINAL PASS — ONLY FINAL APPROVED CONTENT)
-  lines.push('3. FINAL VERIFIED TAILORED CV BULLETS (POST-CRITIC PASS 2)');
+  lines.push('4. FINAL VERIFIED TAILORED CV BULLETS (POST-CRITIC PASS 2)');
   lines.push(subDivider);
   lines.push(
     `Critic Scores: Relevance ${report.criticEvaluation.relevanceScoreBefore}/100 -> ${report.criticEvaluation.relevanceScoreAfter}/100 | Clarity ${report.criticEvaluation.clarityScoreBefore}/100 -> ${report.criticEvaluation.clarityScoreAfter}/100`
@@ -103,7 +122,7 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   });
 
   // 3. PERSONALIZED APPLICATION EMAIL & LINKEDIN MESSAGE
-  lines.push('4. VERIFIED APPLICATION EMAIL & LINKEDIN OUTREACH');
+  lines.push('5. VERIFIED APPLICATION EMAIL & LINKEDIN OUTREACH');
   lines.push(subDivider);
   lines.push(`Verification Status: [${report.finalVerification.communication.status}]`);
   lines.push(`Email Subject: ${report.finalVerification.communication.emailSubject}`);
@@ -139,7 +158,7 @@ export function formatReportAsTxt(report: FullAnalysisReport): string {
   lines.push('');
 
   // 4. FIVE ACTIONABLE IMPROVEMENT RECOMMENDATIONS
-  lines.push('5. FIVE ACTIONABLE GAP-CLOSURE RECOMMENDATIONS');
+  lines.push('6. FIVE ACTIONABLE GAP-CLOSURE RECOMMENDATIONS');
   lines.push(subDivider);
   report.improvements.forEach((rec, idx) => {
     lines.push(`${idx + 1}. [${rec.priority}] Gap Addressed: ${rec.gapAddressed}`);

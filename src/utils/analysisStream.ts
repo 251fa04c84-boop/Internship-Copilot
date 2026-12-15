@@ -3,7 +3,8 @@ import type { AgentTimelineEvent, FullAnalysisReport } from '../types/internpilo
 type AnalysisStreamEvent =
   | { type: 'timeline'; timeline: AgentTimelineEvent[] }
   | { type: 'complete'; report: FullAnalysisReport }
-  | { type: 'error'; error?: string };
+  | { type: 'error'; error?: string }
+  | { type: 'heartbeat' };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -68,6 +69,8 @@ function isFullAnalysisReport(value: unknown): value is FullAnalysisReport {
     timeline.map((entry) => (entry as AgentTimelineEvent).agentId)
   );
   if (timelineAgentIds.size !== AGENT_IDS.size) return false;
+  if (value.totalDurationMs !== undefined &&
+    (typeof value.totalDurationMs !== 'number' || !Number.isFinite(value.totalDurationMs) || value.totalDurationMs < 0)) return false;
   if (typeof value.generatedAt !== 'string' || !value.generatedAt.trim()) return false;
 
   if (value.jobRequirementLedger !== undefined && !isRecord(value.jobRequirementLedger)) return false;
@@ -96,6 +99,7 @@ function parseAnalysisStreamEvent(line: string): AnalysisStreamEvent {
   if (event.type === 'error') {
     return { type: 'error', error: typeof event.error === 'string' ? event.error : undefined };
   }
+  if (event.type === 'heartbeat') return { type: 'heartbeat' };
   throw new Error('Received an unsupported analysis stream event. Please retry.');
 }
 
@@ -115,6 +119,9 @@ export async function consumeAnalysisStream(
       throw new Error('Analysis stream sent data after its terminal event. Please retry.');
     }
     const event = parseAnalysisStreamEvent(trimmed);
+    if (event.type === 'heartbeat') {
+      return;
+    }
     if (event.type === 'timeline') {
       onTimeline(event.timeline);
     } else if (event.type === 'complete') {

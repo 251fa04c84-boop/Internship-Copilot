@@ -119,6 +119,15 @@ try {
   await page.getByText('Sample result:', { exact: false }).waitFor();
   await page.getByRole('status').filter({ hasText: 'Sample result:' }).filter({ hasText: 'a pre-written example, not generated from your CV.' }).waitFor();
 
+  await page.getByRole('heading', { name: 'Internship Eligibility Triage' }).waitFor();
+  const scoreBeforeEligibilityReview = await page.getByRole('tab', { name: /Fit Score/ }).textContent();
+  await page.getByRole('button', { name: 'Confirm (self-reported)' }).first().click();
+  await page.getByText('Candidate self-report — not independently verified by the CV.').waitFor();
+  const scoreAfterEligibilityReview = await page.getByRole('tab', { name: /Fit Score/ }).textContent();
+  if (scoreAfterEligibilityReview !== scoreBeforeEligibilityReview) {
+    throw new Error('Eligibility self-report must not change the deterministic fit score.');
+  }
+
   // Detailed verification, critic, and secondary panels stay collapsed until requested.
   const auditDisclosure = page.locator('#step-3-results').locator('details').filter({ hasText: 'How this was checked' }).first();
   if (await auditDisclosure.getAttribute('open') !== null) {
@@ -162,6 +171,19 @@ try {
   const recalculatedScoreLabel = await scoreTab.textContent();
   if (recalculatedScoreLabel === baselineScoreLabel) {
     throw new Error('Offline candidate review must update the displayed deterministic fit score.');
+  }
+
+  // Verify real browser download events and file extensions for both dossier formats.
+  for (const [label, extension] of [
+    ['Export Verified Dossier as plain text file', '.txt'],
+    ['Export Verified Dossier as Word DOCX file', '.docx'],
+  ]) {
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: label }).click();
+    const download = await downloadPromise;
+    if (!download.suggestedFilename().toLowerCase().endsWith(extension)) {
+      throw new Error(`Expected ${extension} dossier download, received ${download.suggestedFilename()}.`);
+    }
   }
   if (demoAnalysisRequests !== 0) {
     throw new Error('Offline Judge Demo recalculation must not call the Gemini analysis endpoint.');

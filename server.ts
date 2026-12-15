@@ -465,7 +465,8 @@ export function createApp(options: AppConfigOptions = {}) {
   const MAX_TRACKED_CLIENTS = Number.isFinite(requestedMaxTrackedClients)
     ? Math.max(1, Math.floor(requestedMaxTrackedClients))
     : 10_000;
-  const REQUEST_TIMEOUT_MS = options.requestTimeoutMs ?? 90_000;
+  // Allow the full multi-stage Gemini workflow to finish; streaming heartbeats keep proxies from idling out.
+  const REQUEST_TIMEOUT_MS = options.requestTimeoutMs ?? 240_000;
   // Bound expensive in-flight pipelines across both endpoints within this Node process.
   const requestedMaxConcurrentAnalyses = options.maxConcurrentAnalyses ?? 3;
   const MAX_CONCURRENT_ANALYSES = Number.isFinite(requestedMaxConcurrentAnalyses)
@@ -676,6 +677,14 @@ export function createApp(options: AppConfigOptions = {}) {
         abortController.abort();
       }
     });
+    // Keep the streaming connection active while an individual Gemini stage is running.
+    // Heartbeats are transport-only and do not alter pipeline state or candidate data.
+    const heartbeatHandle = setInterval(() => {
+      if (!res.writableEnded && !res.destroyed && !abortController.signal.aborted) {
+        res.write('{"type":"heartbeat"}\n');
+      }
+    }, 15_000);
+    res.on('close', () => clearInterval(heartbeatHandle));
 
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -724,6 +733,7 @@ export function createApp(options: AppConfigOptions = {}) {
       res.end();
     } finally {
       clearTimeout(timeoutHandle);
+      clearInterval(heartbeatHandle);
       releaseAnalysisCapacity();
     }
   });

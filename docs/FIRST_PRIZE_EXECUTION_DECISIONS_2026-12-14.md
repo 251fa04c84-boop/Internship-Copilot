@@ -28,11 +28,11 @@ Do not position InternPilot as another generic AI resume writer, job-board crawl
 - Staging must have its own correctly configured Gemini secret and allowed model; do not modify the shared Supabase project's global Auth/SMTP settings.
 - Verify health reports provider configured without exposing secret values.
 - Complete at least three end-to-end analyses with distinct CV/JD fixtures; verify stream completion, structured errors, timeout/cancellation, retry, and export.
-- Staging currently has auto-deploy disabled and tracks the auth feature branch. Verify deploy commit before any manual staging deploy.
+- Staging auto-deploy is disabled. Latest observed live deploy is `55650d319320850b427be9907417923c8cec95ba`, older than PR #9 head `a6e8ffea397ee0219ace8523a6dee8ba808d3d5d`. Verify the exact service/branch and obtain owner approval before any manual staging deploy.
 - Production tracks main and auto-deploys on commits. Never push/merge to main or trigger production deploy without explicit approval.
 
 ### Gate 2: auth and account isolation
-- PR #6 auth and PR #8 tracker isolation remain draft/open; PR #8 now has a green CI run (#776 / 49207145228) including browser smoke.
+- PR #6 auth, PR #8 tracker isolation, and PR #9 eligibility triage remain draft/open and unmerged. PR #9 head `a6e8ffea397ee0219ace8523a6dee8ba808d3d5d` passed full CI run [#49334631381](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/49334631381), including type-check/lint, deterministic/adversarial suite, build, readiness, and browser smoke. Live identity isolation and authenticated quota acceptance are still not established by CI.
 - Review dependency chain and all PR checks before merge. Merge only after explicit owner approval.
 - Verify same-browser sign-out/account-switch: account A tracker never appears for B; sign-out clears sensitive transient state; account B gets only B's tracker namespace.
 - Verify server-side quota isolation with two valid accounts and ensure client-supplied userId/role cannot override verified identity.
@@ -54,8 +54,8 @@ Do not position InternPilot as another generic AI resume writer, job-board crawl
 - PR #8 head: 093f3bf8189aba2c0800c5f0ebf66a0be5fa3316.
 - GitHub Actions run #776 (49207145228): **success**. Type-check/lint, 240 deterministic/adversarial tests (0 failed, 1 skipped), production build, server readiness, and Playwright browser smoke all completed successfully.
 - PR #8 remains draft/open and targets PR #6's auth feature branch; PR #6 remains draft/open and targets main.
-- Staging Render service: auto-deploy disabled, tracks auth feature branch. Production Render service: auto-deploy enabled, tracks main.
-- Live Gemini success, same-browser account-switch, live quota isolation, and full judge-flow export remain unverified. Do not claim them complete.
+- Staging Render service: auto-deploy disabled; latest observed live deploy `55650d319320850b427be9907417923c8cec95ba`, older than PR #9 head. Production Render service: auto-deploy enabled, tracks main; no production action was taken.
+- Latest PR #9 CI is green. Live Gemini success, same-browser account-switch, live quota isolation, manual TXT/DOCX export acceptance, held-out evaluation, and full judge-flow recording remain unverified. Do not claim them complete.
 - No production deployment or shared Supabase project-wide configuration change is authorized by this decision record.
 
 ## Decision rule

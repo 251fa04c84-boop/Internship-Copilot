@@ -1,5 +1,5 @@
 # InternPilot AI — Competitive Reassessment
-**Snapshot:** 14 December 2026 (updated after PR #8 CI run #778)  
+**Snapshot:** 14 December 2026 (updated after eligibility triage implementation and CI runs #829/#830)  
 **Competition:** BuildWithBold India 2026 National Hackathon  
 **Track:** Agentic AI + Full-Stack Product Engineering
 
@@ -49,9 +49,9 @@ This is a public capability comparison, not an exhaustive survey. A feature abse
 
 ## Honest gaps and release blockers
 
-- **Live AI proof:** the staging environment previously reported `geminiConfigured: false`. A healthy server and passing offline tests do not prove a real Gemini analysis can complete. Production must not be changed just to fix staging.
+- **Live AI proof:** Render's latest observed staging deployment is commit `55650d319320850b427be9907417923c8cec95ba`, which predates PR #9 head `a6e8ffea397ee0219ace8523a6dee8ba808d3d5d`. CI is green on the PR head, but no successful authenticated live Gemini analysis is evidenced here. Do not change production to resolve staging.
 - **Authentication release:** PR #6 (Supabase auth) and PR #8 (tracker isolation) remain draft/open at this snapshot. The user observed two distinct account sessions, but live per-account quota isolation and same-browser account-switch behavior still need end-to-end verification.
-- **Browser CI:** Runs #776 and #778 passed the complete CI workflow, including browser smoke. The stale unscoped-key test assumption was corrected.
+- **Browser CI:** PR #9 head `a6e8ffea397ee0219ace8523a6dee8ba808d3d5d` passed complete workflow [#49334631381](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/49334631381), including browser smoke. This is automated CI evidence, not live mobile or authenticated acceptance.
 - **Docs/deployment parity:** production main and the auth feature branch are not the same release. Feature-branch security documentation must not be represented as production behavior.
 - **Real-user evidence:** no measured user retention, internship placement outcomes, or verified recruiter feedback is available. Do not invent adoption, placement, or accuracy statistics.
 
@@ -62,16 +62,16 @@ The Round 1 proposal draft commits to these three Round 3 improvements. They mus
 | Promised improvement | Evidence at this snapshot | Status |
 |---|---|---|
 | 1 — Verification clarity | Candidate-reviewed JD ledger, claim-level CV evidence drawers, supported/rewritten/removed outcomes, sentence-level outreach audits, and DOCX/TXT exports with supporting lines and claim breakdowns. | **Core capability implemented.** Verify that unresolved/unsupported claims are visibly differentiated in the final judge flow and that the exported dossier is readable on mobile/desktop. |
-| 2 — Analysis reliability | API deadlines, cancellation, retry-safe streaming, cold-start state, structured provider errors, 240 passing deterministic/adversarial tests. | **Strong offline engineering evidence.** Live Gemini success and the updated Playwright browser smoke are not yet green; the browser failure on the previous run was caused by a stale storage-key interceptor and has been corrected in the test. |
+| 2 — Analysis reliability | API deadlines, cancellation, retry-safe streaming, cold-start state, structured provider errors, 240 passing deterministic/adversarial tests. | **Strong offline engineering evidence.** Latest Playwright browser smoke is green on PR #9 head; authenticated live Gemini success remains unverified. |
 | 3 — Application usability | Mobile-first three-step flow, PDF upload/paste, three outreach tones, tracker metadata, follow-up dates, CSV export, and the account-scoped tracker changes in PR #8. | **Substantial functionality implemented.** The latest account-isolation branch has green browser CI; same-browser account-switch verification and an end-to-end live staging check remain. |
 
-The internship eligibility triage has a detailed safety and product specification in [INTERNSHIP_ELIGIBILITY_TRIAGE_SPEC.md](INTERNSHIP_ELIGIBILITY_TRIAGE_SPEC.md); it is a design only, not an implemented capability. A measured benchmark report with per-category error rates and further proof-carrying dossier improvements remain strategic opportunities—not substitutes for the three commitments.
+The internship eligibility triage is implemented on draft PR #9, stacked on PR #8. It has deterministic source spans, conservative required/preferred/unknown classification, exact CV phrase evidence, candidate review controls, TXT/DOCX exports, Judge Demo wiring, and regression/browser tests. Code CI runs #829/#830 passed. The feature is not deployed or live-verified; candidate review state is session-local and is included in exports only at export time. A measured benchmark report with per-category error rates remains a strategic opportunity—not a substitute for the three commitments.
 
 ## Priority order to maximize judging strength
 
 1. **Make the central workflow work live:** staging Gemini key/configuration, successful real analysis, no provider leakage, reliable streaming, and clean mobile/desktop run. Keep production untouched until separately approved.
 2. **Close privacy/auth release gates:** green CI, live two-account quota isolation, same-browser sign-out/account-switch test, and clear account-scoped local tracker behavior.
-3. **Finish the three-round proof:** build the missing internship eligibility classification (explicit hard requirement vs preference vs unknown), create a measured benchmark report from the existing synthetic corpus, and validate DOCX/TXT evidence exports.
+3. **Finish the three-round proof:** live-verify eligibility triage, create a measured benchmark report from the existing synthetic corpus, manually validate DOCX/TXT evidence exports, and clearly document the session-local review limitation.
 4. **Produce judge evidence:** 90–120 second demo, one intentionally fabricated JD requirement rejected, one unsupported CV claim/metric removed after Critic, visible score recalculation after candidate review, exported dossier, and reproducible CI run.
 5. **Freeze:** stop adding agents and broad integrations. Prioritize reliability, UX, and evidence over feature count.
 
@@ -82,7 +82,7 @@ Qualitative readiness, not an official score or probability:
 - Technical implementation: **Strong**
 - Evidence-integrity originality: **Strong**
 - Product functionality: **Promising, but live staging proof incomplete**
-- User experience: **Promising, mobile/browser smoke still needs a green run**
+- User experience: **Promising; latest CI browser smoke is green, live authenticated/mobile staging walkthrough remains pending**
 - Improvement across rounds: **Partially evidenced; complete all three with measured proof**
 - Completion/reliability: **Not release-ready while PRs and live gates remain open**
 - Practical value/future potential: **Strong problem relevance; real-user validation still missing**

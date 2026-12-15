@@ -29,6 +29,7 @@ import { SAMPLE_CV_TEXT, SAMPLE_JOB_DESCRIPTION_TEXT, SAMPLE_LABEL } from '../da
 import { validateAnalysisInputs } from '../utils/validation.ts';
 import { formatReportAsTxt, triggerTxtDownload } from '../utils/exportTxt.ts';
 import { requirementDecisionKey, type RequirementReviewStatus } from '../utils/jobRequirementLedger.ts';
+import type { EligibilityAssessmentState } from '../utils/eligibilityTriage.ts';
 import { InputPanel, ResultsSummary, BulletsPanel, EmailPanel, AgentTimelinePanel } from './AnalysisPanels.tsx';
 import { buildPlainLanguageSummary } from '../utils/plainLanguageSummary.ts';
 
@@ -81,6 +82,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<ResultTab>('fit_score');
   const [requirementReviews, setRequirementReviews] = useState<Record<string, RequirementReviewStatus>>({});
+  const [eligibilityReviews, setEligibilityReviews] = useState<Record<string, EligibilityAssessmentState>>({});
   const [hasPendingRequirementChanges, setHasPendingRequirementChanges] = useState(false);
 
   // The server-returned ledger is authoritative after every completed analysis.
@@ -97,6 +99,30 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
     );
     setHasPendingRequirementChanges(false);
   }, [report?.generatedAt]);
+
+  // Eligibility review is separate from the skill-scoring review and never changes the fit score.
+  useEffect(() => {
+    setEligibilityReviews(
+      Object.fromEntries(
+        (report?.eligibilityTriage?.criteria ?? []).map((item) => [item.id, item.state])
+      )
+    );
+  }, [report?.generatedAt]);
+
+  const getReportWithEligibilityReviews = (source: FullAnalysisReport): FullAnalysisReport => {
+    if (!source.eligibilityTriage) return source;
+    return {
+      ...source,
+      eligibilityTriage: {
+        ...source.eligibilityTriage,
+        criteria: source.eligibilityTriage.criteria.map((item) => ({
+          ...item,
+          state: eligibilityReviews[item.id] ?? item.state,
+        })),
+      },
+    };
+  };
+
   const [expandedEvidenceIds, setExpandedEvidenceIds] = useState<Record<string, boolean>>({
     bullet_1: true,
     v_bullet_1: true,
@@ -242,7 +268,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
 
   const handleExportTxt = () => {
     if (!report) return;
-    const content = formatReportAsTxt(report);
+    const content = formatReportAsTxt(getReportWithEligibilityReviews(report));
     const safeCompany = report.jobAnalysis.companyName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     triggerTxtDownload(`internpilot-dossier-${safeCompany || 'report'}.txt`, content);
     setExportedFeedback(true);
@@ -254,7 +280,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
     const safeCompany = report.jobAnalysis.companyName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     // The DOCX generator is loaded only when the user explicitly exports a Word dossier.
     const { triggerDocxDownload } = await import('../utils/exportDocx.ts');
-    await triggerDocxDownload(`internpilot-dossier-${safeCompany || 'report'}.docx`, report);
+    await triggerDocxDownload(`internpilot-dossier-${safeCompany || 'report'}.docx`, getReportWithEligibilityReviews(report));
     setExportedDocxFeedback(true);
     setTimeout(() => setExportedDocxFeedback(false), 2500);
   };
@@ -599,6 +625,14 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               <strong className="font-semibold">Sample result:</strong> a pre-written example, not generated from your CV.
             </div>
           )}
+          {!report.isDeterministicDemo && typeof report.totalDurationMs === 'number' && (
+            <div role="status" aria-live="polite" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-900">
+              <span className="font-medium text-slate-700 dark:text-slate-300">Complete analysis time</span>
+              <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                {(report.totalDurationMs / 1000).toFixed(1)}s
+              </span>
+            </div>
+          )}
           <ResultsSummary report={report} />
           <details className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <summary className="cursor-pointer text-sm font-semibold text-slate-900 dark:text-slate-100">How this was checked</summary>
@@ -626,6 +660,57 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               {plainSummary.explanationSentence}
             </p>
           </div>
+
+          {/* Separate internship eligibility triage — never affects the fit score */}
+          {report.eligibilityTriage && (
+            <div className="rounded-xl border border-indigo-200 bg-white p-5 dark:border-indigo-900 dark:bg-slate-900 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold text-sm text-slate-900 dark:text-slate-100">Internship Eligibility Triage</h3>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Separate from the 0–100 fit score. Review each original job-post line and the exact CV evidence, if found.</p>
+                </div>
+                <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                  {report.eligibilityTriage.hardGateCount} hard gates · {report.eligibilityTriage.preferredCount} preferred · {report.eligibilityTriage.unknownCount} unknown
+                </div>
+              </div>
+              {report.eligibilityTriage.criteria.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400">No explicit internship eligibility or logistics criteria were safely identified. This does not mean there are no employer requirements.</p>
+              ) : (
+                <div className="space-y-3">
+                  {report.eligibilityTriage.criteria.map((item) => {
+                    const state = eligibilityReviews[item.id] ?? item.state;
+                    return (
+                      <div key={item.id} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <strong className="text-sm text-slate-900 dark:text-slate-100">{item.text}</strong>
+                          <span className="text-[10px] font-semibold uppercase tracking-wide rounded-full bg-slate-100 px-2 py-1 text-slate-700 dark:bg-slate-800 dark:text-slate-300">{item.type.replace('_', ' ')}</span>
+                        </div>
+                        <blockquote className="border-l-2 border-indigo-400 pl-3 text-xs text-slate-600 dark:text-slate-300">
+                          JD source (line {item.sourceLine}): “{item.sourceExcerpt}”
+                        </blockquote>
+                        {item.cvEvidenceLine ? (
+                          <p className="text-xs text-emerald-700 dark:text-emerald-400">Exact CV evidence: “{item.cvEvidenceLine}”</p>
+                        ) : (
+                          <p className="text-xs text-amber-700 dark:text-amber-400">Not found in supplied CV — unknown, not a disqualification.</p>
+                        )}
+                        <p className="text-xs text-slate-600 dark:text-slate-300">{item.rationale}</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">Review: {state.replaceAll('_', ' ')}</span>
+                          <button type="button" aria-pressed={state === 'CANDIDATE_CONFIRMED'} onClick={() => setEligibilityReviews((current) => ({ ...current, [item.id]: 'CANDIDATE_CONFIRMED' }))} className="rounded-md border border-emerald-300 px-2.5 py-1.5 text-[11px] text-emerald-700 dark:border-emerald-800 dark:text-emerald-300">Confirm (self-reported)</button>
+                          <button type="button" aria-pressed={state === 'CANDIDATE_DISPUTED'} onClick={() => setEligibilityReviews((current) => ({ ...current, [item.id]: 'CANDIDATE_DISPUTED' }))} className="rounded-md border border-amber-300 px-2.5 py-1.5 text-[11px] text-amber-700 dark:border-amber-800 dark:text-amber-300">Dispute</button>
+                          <button type="button" aria-pressed={state === 'NEEDS_CLARIFICATION'} onClick={() => setEligibilityReviews((current) => ({ ...current, [item.id]: 'NEEDS_CLARIFICATION' }))} className="rounded-md border border-slate-300 px-2.5 py-1.5 text-[11px] text-slate-600 dark:border-slate-700 dark:text-slate-300">Needs clarification</button>
+                          <button type="button" disabled={state === item.state} onClick={() => setEligibilityReviews((current) => ({ ...current, [item.id]: item.state }))} className="rounded-md border border-slate-300 px-2.5 py-1.5 text-[11px] text-slate-600 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300">Reset</button>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">{item.nextAction}</p>
+                        {(state === 'CANDIDATE_CONFIRMED') && <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">Candidate self-report — not independently verified by the CV.</p>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="border-t border-slate-200 pt-3 text-[11px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">{report.eligibilityTriage.disclaimer} Candidate review states are included in TXT/DOCX exports; they do not alter the fit score or trigger an application decision.</p>
+            </div>
+          )}
 
           {/* Job Description Evidence Ledger */}
           {report.jobRequirementLedger && (
