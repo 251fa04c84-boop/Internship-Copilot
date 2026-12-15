@@ -88,6 +88,10 @@ Also report:
 
 Use “not applicable” when a denominator is zero. Do not average category percentages without reporting the underlying counts.
 
+### Live synthetic judge script boundary
+
+The opt-in `scripts/runLiveGeminiSynthetic.ts` currently makes one Gemini call to classify the fixed 34 synthetic claims. It is a provider/judge smoke test, not Baseline A (plain Gemini resume tailoring) or a same-input end-to-end comparison against InternPilot. Its confusion matrix treats **unsupported-claim rejection as the positive class**: TP = unsupported claim correctly rejected; FN = unsupported claim incorrectly accepted; FP = supported claim incorrectly rejected; TN = supported claim correctly retained. The report includes this definition to prevent metric-direction ambiguity. A fair generation baseline still requires a separate, matched-prompt experiment as described in Section 4.
+
 ## 6. Required adversarial slices
 
 At minimum, publish a separate result row for:
