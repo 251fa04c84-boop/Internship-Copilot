@@ -1,6 +1,6 @@
 # InternPilot AI — Judge Demo Runbook
 
-Date: 2026-12-07
+Date: 2026-12-15
 
 ## Demo objective
 
@@ -95,7 +95,7 @@ Close with: “InternPilot does not just generate a stronger application. It sho
 
 ## Current release caveat
 
-This runbook describes the draft PR implementation. The public Render service currently tracks `main`; the draft PR changes are not live. Do not claim the live URL contains these changes until the dependent PRs are reviewed, approved, merged, and a deployment is verified.
+The evidence-first UX, candidate-controlled requirement ledger, tracker, and DOCX/CSV export are included in the `main` release `0cc8894` and deployed at https://internship-copilot-sz6x.onrender.com. The release's GitHub Actions push workflow [#725](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/49097503924) passed type-check/lint, deterministic/adversarial tests, production build, server readiness, and browser smoke. The offline workflow sets `RUN_LIVE_GEMINI_TEST=false`; it does not prove a real Gemini request. Use the deployed site for the current product walkthrough, but describe the Judge Demo as a deterministic fixture unless a separate live CV/JD run has been completed and recorded.
 
 ## Judge Q&A
 
@@ -124,7 +124,7 @@ No. The optional live test is skipped in offline CI. The browser cancellation/re
 
 Complete this checklist before screen-sharing. It is an operator aid, not a substitute for a live product test.
 
-- [ ] Open the exact build intended for judging. The public Render service currently follows `main`; the draft PR implementation is not available there until reviewed, merged, and deployed. Do not use the public URL as proof of the draft branch.
+- [ ] Open the deployed `main` build at https://internship-copilot-sz6x.onrender.com and confirm the visible release matches the current product. Do not present the deterministic Judge Demo as live Gemini output.
 - [ ] Use the deterministic Judge Demo and confirm the visible sample-data label before discussing candidate details. All names, employers, institutions, roles, and metrics in this scenario are fictional fixture data.
 - [ ] Confirm the requirement ledger shows source excerpts and distinguishes explicit requirements from inferred proposals. Explain that the preloaded accepted decisions belong only to this fictional fixture.
 - [ ] Change one verified explicit requirement decision and invoke the local sample-score recalculation. Point out that this recalculates the rubric only; it does not rerun the agents or regenerate outputs.
@@ -135,6 +135,48 @@ Complete this checklist before screen-sharing. It is an operator aid, not a subs
 
 ### Evidence boundary for the demo
 
-The latest offline CI evidence on 2026-12-09 is commit `35686fe339c8e4dce7063fe2f72fe62d5e36874f`, with successful workflow runs [#493](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/48328683160) and [#494](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/48328703301). The reported deterministic suite was 228 passed, 0 failed, and 1 optional live-Gemini test skipped. Browser smoke includes stale PDF extraction invalidation after a manual CV edit, stale analysis stream invalidation after CV/JD edits, and cancellation/retry behavior.
+Release validation on 2026-12-13 is commit `0cc889495f23b52fd85cf6da7570638ab464c419`, with successful GitHub Actions push workflow [#725](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/49097503924). The workflow's type-check/lint, deterministic/adversarial suite, production build, server readiness, and Playwright browser smoke all passed. The live Gemini test is intentionally disabled in this offline workflow. This is evidence for the tested deterministic and browser paths only—not proof of a successful live provider call or real-world semantic accuracy.
 
 These results support claims about the tested deterministic code paths, build/readiness, and mocked browser interactions. They do not establish successful live Gemini credentials/model/quota/provider behavior, real-world semantic accuracy, or production availability of the draft branch. Do not describe the skipped live test as passed.
+
+
+## Detailed synthetic proof crosswalk
+
+The older `JUDGE_DEMO_GUIDE.md` contains a longer 12-checkpoint walkthrough. This section preserves its unique test narrative in the canonical runbook so the guide can later be archived only after a reviewer confirms no unique operational material remains. All names, organizations, metrics, and job details in this scenario are fictional.
+
+1. **Synthetic inputs:** confirm the `[SAMPLE]` label and the fictional Aarav Sharma / Veridian Cloud Systems India pair. Never present it as a real candidate.
+2. **Pipeline stages:** the prepared demonstration displays the eight-agent workflow across nine stages, including the second verification pass. Explain that deterministic Judge Demo output is not evidence of a live Gemini call.
+3. **Requirement extraction:** inspect required versus preferred skills and source evidence. Do not imply that every extracted item is correct without source review.
+4. **Deterministic scoring:** show the 100-point rubric and awarded/deducted points. The score is deterministic only after its inputs are fixed and reviewed.
+5. **Tailored bullets:** show the target requirement attached to each proposed bullet.
+6. **Atomic evidence inspection:** open the claim drawer and trace the source CV line, submitted claim, matched span, unsupported details, and final wording.
+7. **Unsupported technology:** show a fabricated technology such as Kubernetes being removed when it is not evidenced by the relevant CV experience.
+8. **Numeric integrity:** demonstrate why a latency value such as `420ms` cannot be converted into a percentage/revenue claim such as `420%`.
+9. **Critic attack:** show the prepared Critic injection attempting to add an unsupported employer, project, or metric.
+10. **Pass 2 interception:** show the independent second verification stage rejecting the injected content against the original CV.
+11. **Outreach audit:** inspect email subject, email body, and LinkedIn sentences independently; distinguish factual claims from greetings/closings.
+12. **Final dossier:** show the improvement checklist and TXT/DOCX export only after reviewing the final accepted output; confirm removed claims are absent.
+
+### Reproducibility note
+
+The authoritative executable regression command is `npm test` (see the current package scripts). The exact pass/fail/skip counts must be taken from the CI run for the commit being demonstrated. Do not reuse historical counts from this guide as current results. The deterministic Judge Demo is a fixture, and the optional live Gemini path remains a separate validation item.
+
+
+## Regression-suite coverage map
+
+Use `npm test` for the executable suite. The current test runner includes coverage in these areas; exact pass/fail/skip counts must come from the workflow for the commit under review.
+
+- **Evidence provenance:** authentic source-line binding, atomic claim IDs, source spans, unrelated-line exclusion, multi-claim attribution, paraphrase handling, and cross-project/employer metric-splice rejection.
+- **Numeric integrity:** values, unit categories, scale, subject association, and before/after direction (including latency/time, percentage, counts, team size, and duration).
+- **Outreach:** independent email-subject and sentence checks for email/LinkedIn content, across supported tone variants.
+- **Post-Critic verification:** adversarial injections of technologies, employers, metrics, organizations, achievements, and altered quantities are checked again against the original CV.
+- **Fit scoring:** deterministic rubric repeatability and evidence-tier weighting, including the distinction between a skills-list-only mention and project/employment evidence.
+- **Requirement ledger:** source-backed requirement decisions, scoring eligibility, stale-state handling, and reconciliation of bullets/recommendations to approved requirements.
+- **PDF and export safety:** browser PDF extraction edge cases, scanned/image-only PDF detection, and exclusion of removed claims from TXT/DOCX output.
+- **Application tracker:** local metadata storage, filtering, status updates, deletion, limits, and corrupted-storage recovery.
+- **API/provider boundary:** strict Origin parsing, trusted-origin configuration, proxy-hop-aware rate limiting, JSON content-type enforcement, payload limits, request cancellation, secret redaction, structured-output validation, and provider error handling.
+- **Browser journey:** responsive navigation, requirement review, offline score recalculation, export gating, stale-input invalidation, cancellation, and retry. The analysis endpoint in browser smoke is mocked; it is not a live Gemini proof.
+
+### Historical guide disposition
+
+The former `JUDGE_DEMO_GUIDE.md` has been consolidated into this runbook: the 12-point walkthrough is now the “Detailed synthetic proof crosswalk” above, and the test coverage summary is now maintained here. Keep this runbook as the single operational judge-demo document. The separate strategy and competitive matrix documents remain supporting research references until their unique material is reviewed and consolidated; do not delete them solely to reduce file count.
