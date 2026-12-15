@@ -235,4 +235,48 @@ assert.equal(
   'Eligibility triage and candidate self-report must not modify the fit score',
 );
 
+
+// Additional conservative-boundary cases from the published product safety spec.
+// These remain authored regression fixtures, not independent or held-out accuracy data.
+const openDiscipline = buildEligibilityTriage(
+  'Students from any academic discipline may apply.',
+  'Education: B.Tech Computer Science.'
+);
+assert.equal(openDiscipline.criteria.length, 0, 'Open-to-all wording must not be invented into a degree hard gate');
+
+const neutralDuration = buildEligibilityTriage(
+  'ROLE OVERVIEW:\\nThis is a six-month internship with the engineering team.',
+  'Available for six months.'
+);
+assert.equal(neutralDuration.criteria.length, 0, 'A role duration must not be confused with a candidate availability requirement');
+
+const preferredIdeally = buildEligibilityTriage(
+  'PREFERRED QUALIFICATIONS:\\nCandidates should ideally know Python.',
+  'Python project experience.'
+);
+assert.equal(preferredIdeally.criteria.length, 1);
+assert.equal(preferredIdeally.criteria[0].type, 'PREFERRED', 'Ideally wording in a preferred section must not become a hard gate');
+
+const explicitLocationGate = buildEligibilityTriage(
+  'ELIGIBILITY REQUIREMENTS:\\nApplicants must be based in Hyderabad.',
+  'Education: B.Tech Computer Science.'
+);
+assert.equal(explicitLocationGate.criteria.length, 1);
+assert.equal(explicitLocationGate.criteria[0].type, 'HARD_GATE');
+assert.equal(explicitLocationGate.criteria[0].state, 'NOT_FOUND_IN_CV');
+assert.match(explicitLocationGate.criteria[0].nextAction, /unknown, not a disqualification/i);
+
+const neutralSectionReset = buildEligibilityTriage(
+  'REQUIRED QUALIFICATIONS:\\nBachelor degree in Computer Science.\\nROLE OVERVIEW:\\nThe internship is six months long.',
+  'Education: Bachelor degree in Computer Science.'
+);
+assert.equal(neutralSectionReset.criteria.length, 1, 'Neutral role-overview text must not inherit a previous required-section heading');
+assert.equal(neutralSectionReset.criteria[0].type, 'HARD_GATE');
+
+const protectedOnly = buildEligibilityTriage(
+  'Applicants aged 21+ must apply; candidates of any gender are welcome.',
+  'Age: 22.'
+);
+assert.equal(protectedOnly.criteria.length, 0, 'Protected-trait criteria must remain excluded even when mandatory wording is present');
+
 console.log('ELIGIBILITY TRIAGE EXPORTS: demo, TXT, DOCX, and score-isolation assertions passed');
