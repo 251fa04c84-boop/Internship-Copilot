@@ -138,3 +138,25 @@ Complete this checklist before screen-sharing. It is an operator aid, not a subs
 Release validation on 2026-12-13 is commit `0cc889495f23b52fd85cf6da7570638ab464c419`, with successful GitHub Actions push workflow [#725](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/49097503924). The workflow's type-check/lint, deterministic/adversarial suite, production build, server readiness, and Playwright browser smoke all passed. The live Gemini test is intentionally disabled in this offline workflow. This is evidence for the tested deterministic and browser paths only—not proof of a successful live provider call or real-world semantic accuracy.
 
 These results support claims about the tested deterministic code paths, build/readiness, and mocked browser interactions. They do not establish successful live Gemini credentials/model/quota/provider behavior, real-world semantic accuracy, or production availability of the draft branch. Do not describe the skipped live test as passed.
+
+
+## Detailed synthetic proof crosswalk
+
+The older `JUDGE_DEMO_GUIDE.md` contains a longer 12-checkpoint walkthrough. This section preserves its unique test narrative in the canonical runbook so the guide can later be archived only after a reviewer confirms no unique operational material remains. All names, organizations, metrics, and job details in this scenario are fictional.
+
+1. **Synthetic inputs:** confirm the `[SAMPLE]` label and the fictional Aarav Sharma / Veridian Cloud Systems India pair. Never present it as a real candidate.
+2. **Pipeline stages:** the prepared demonstration displays the eight-agent workflow across nine stages, including the second verification pass. Explain that deterministic Judge Demo output is not evidence of a live Gemini call.
+3. **Requirement extraction:** inspect required versus preferred skills and source evidence. Do not imply that every extracted item is correct without source review.
+4. **Deterministic scoring:** show the 100-point rubric and awarded/deducted points. The score is deterministic only after its inputs are fixed and reviewed.
+5. **Tailored bullets:** show the target requirement attached to each proposed bullet.
+6. **Atomic evidence inspection:** open the claim drawer and trace the source CV line, submitted claim, matched span, unsupported details, and final wording.
+7. **Unsupported technology:** show a fabricated technology such as Kubernetes being removed when it is not evidenced by the relevant CV experience.
+8. **Numeric integrity:** demonstrate why a latency value such as `420ms` cannot be converted into a percentage/revenue claim such as `420%`.
+9. **Critic attack:** show the prepared Critic injection attempting to add an unsupported employer, project, or metric.
+10. **Pass 2 interception:** show the independent second verification stage rejecting the injected content against the original CV.
+11. **Outreach audit:** inspect email subject, email body, and LinkedIn sentences independently; distinguish factual claims from greetings/closings.
+12. **Final dossier:** show the improvement checklist and TXT/DOCX export only after reviewing the final accepted output; confirm removed claims are absent.
+
+### Reproducibility note
+
+The authoritative executable regression command is `npm test` (see the current package scripts). The exact pass/fail/skip counts must be taken from the CI run for the commit being demonstrated. Do not reuse historical counts from this guide as current results. The deterministic Judge Demo is a fixture, and the optional live Gemini path remains a separate validation item.
