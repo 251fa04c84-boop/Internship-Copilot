@@ -149,10 +149,18 @@ export interface ClaimBenchmarkCaseResult {
   unsupportedReasons: string[];
 }
 
+export interface ClaimBenchmarkCategoryMetrics {
+  totalClaims: number;
+  confusionMatrix: { tp: number; fp: number; tn: number; fn: number };
+  unsupportedClaimCatchRate: { numerator: number; denominator: number; value: number | null };
+  supportedClaimRetentionRate: { numerator: number; denominator: number; value: number | null };
+}
+
 export interface ClaimBenchmarkReport {
   datasetVersion: string;
   totalClaims: number;
   confusionMatrix: { tp: number; fp: number; tn: number; fn: number };
+  categoryMetrics: Record<ClaimBenchmarkCategory, ClaimBenchmarkCategoryMetrics>;
   metrics: {
     precision: { numerator: number; denominator: number; value: number | null };
     recall: { numerator: number; denominator: number; value: number | null };
@@ -191,6 +199,39 @@ export function runClaimVerificationBenchmark(): ClaimBenchmarkReport {
     };
   });
 
+  const categoryCounts = {} as Record<ClaimBenchmarkCategory, { totalClaims: number; confusionMatrix: { tp: number; fp: number; tn: number; fn: number } }>;
+  for (const item of cases) {
+    const bucket = categoryCounts[item.category] ??= {
+      totalClaims: 0,
+      confusionMatrix: { tp: 0, fp: 0, tn: 0, fn: 0 },
+    };
+    bucket.totalClaims += 1;
+    if (item.expectedDecision === 'REJECT' && item.actualDecision === 'REJECT') bucket.confusionMatrix.tp += 1;
+    else if (item.expectedDecision === 'REJECT' && item.actualDecision === 'ACCEPT') bucket.confusionMatrix.fn += 1;
+    else if (item.expectedDecision === 'ACCEPT' && item.actualDecision === 'REJECT') bucket.confusionMatrix.fp += 1;
+    else bucket.confusionMatrix.tn += 1;
+  }
+
+  const categoryMetrics = Object.fromEntries(
+    Object.entries(categoryCounts).map(([category, bucket]) => {
+      const unsupportedDenominator = bucket.confusionMatrix.tp + bucket.confusionMatrix.fn;
+      const supportedDenominator = bucket.confusionMatrix.tn + bucket.confusionMatrix.fp;
+      return [category, {
+        ...bucket,
+        unsupportedClaimCatchRate: {
+          numerator: bucket.confusionMatrix.tp,
+          denominator: unsupportedDenominator,
+          value: ratio(bucket.confusionMatrix.tp, unsupportedDenominator),
+        },
+        supportedClaimRetentionRate: {
+          numerator: bucket.confusionMatrix.tn,
+          denominator: supportedDenominator,
+          value: ratio(bucket.confusionMatrix.tn, supportedDenominator),
+        },
+      }];
+    })
+  ) as Record<ClaimBenchmarkCategory, ClaimBenchmarkCategoryMetrics>;
+
   const precisionDenominator = confusionMatrix.tp + confusionMatrix.fp;
   const recallDenominator = confusionMatrix.tp + confusionMatrix.fn;
   const retentionDenominator = confusionMatrix.tn + confusionMatrix.fp;
@@ -204,6 +245,7 @@ export function runClaimVerificationBenchmark(): ClaimBenchmarkReport {
     datasetVersion: CLAIM_BENCHMARK_DATASET_VERSION,
     totalClaims: cases.length,
     confusionMatrix,
+    categoryMetrics,
     metrics: {
       precision: { numerator: confusionMatrix.tp, denominator: precisionDenominator, value: precision },
       recall: { numerator: confusionMatrix.tp, denominator: recallDenominator, value: recall },
