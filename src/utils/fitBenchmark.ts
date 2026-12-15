@@ -70,6 +70,7 @@ export function runFitBenchmark() {
     totalRequirements: results.reduce((sum, item) => sum + item.totalRequirements, 0),
     verifiedRequirements: results.reduce((sum, item) => sum + item.verifiedRequirements, 0),
     unverifiedRequirements: results.reduce((sum, item) => sum + item.unverifiedRequirements, 0),
+    fabricatedRequirementCount: results.filter((item) => item.fabricatedRequirementRejected).length,
     allFabricatedRequirementsRejected: results.every((item) => item.fabricatedRequirementRejected),
     allVerifiedSourceSpansValid: results.every((item) => item.sourceSpansValid),
     profiles: results,
