@@ -71,6 +71,19 @@ const exactNumericMatch = buildEligibilityTriage(
 );
 assert.equal(exactNumericMatch.criteria[0].state, 'CV_EVIDENCE_FOUND', 'An exact contiguous numeric phrase should still match');
 
+const connectorWordMatch = buildEligibilityTriage(
+  'At least 2 years of internship experience is mandatory.',
+  'Experience: 2 years internship experience.'
+);
+assert.equal(connectorWordMatch.criteria[0].state, 'CV_EVIDENCE_FOUND', 'Harmless grammatical connector differences must not hide equivalent evidence');
+
+const connectorWordNearMiss = buildEligibilityTriage(
+  'At least 2 years of internship experience is mandatory.',
+  'Experience: 12 years internship experience.'
+);
+assert.equal(connectorWordNearMiss.criteria[0].state, 'NOT_FOUND_IN_CV', 'Connector normalization must preserve whole-number boundaries');
+
+
 const preferredGate = buildEligibilityTriage('Currently enrolled in a B.Tech program is preferred.', '');
 assert.equal(preferredGate.criteria[0].type, 'PREFERRED', 'Preferred wording must override mandatory-like phrase fragments');
 
