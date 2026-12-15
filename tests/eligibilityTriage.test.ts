@@ -279,4 +279,21 @@ const protectedOnly = buildEligibilityTriage(
 );
 assert.equal(protectedOnly.criteria.length, 0, 'Protected-trait criteria must remain excluded even when mandatory wording is present');
 
+
+const cgpaGate = buildEligibilityTriage(
+  'ELIGIBILITY REQUIREMENTS:\\nMinimum CGPA 8.0 is required.',
+  'Education: B.Tech Computer Science. CGPA: 8.5.'
+);
+assert.equal(cgpaGate.criteria.length, 1, 'Academic performance thresholds must be recognized as eligibility criteria');
+assert.equal(cgpaGate.criteria[0].type, 'HARD_GATE');
+assert.equal(cgpaGate.criteria[0].state, 'NOT_FOUND_IN_CV', 'A nearby but different CGPA must not satisfy an exact numeric threshold');
+
+const graduationYearGate = buildEligibilityTriage(
+  'ELIGIBILITY REQUIREMENTS:\\nApplicants must graduate in 2027.',
+  'Education: B.Tech Computer Science. Expected graduation: 2028.'
+);
+assert.equal(graduationYearGate.criteria.length, 1, 'Graduation-year requirements must be recognized');
+assert.equal(graduationYearGate.criteria[0].type, 'HARD_GATE');
+assert.equal(graduationYearGate.criteria[0].state, 'NOT_FOUND_IN_CV', 'A different graduation year must not count as evidence');
+
 console.log('ELIGIBILITY TRIAGE EXPORTS: demo, TXT, DOCX, and score-isolation assertions passed');
