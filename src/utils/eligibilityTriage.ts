@@ -58,10 +58,14 @@ function evidencePhrase(line: string): string {
 
 /** Match complete normalized tokens so "2 years" cannot match "12 years". */
 function containsEvidencePhrase(candidateLine: string, phrase: string): boolean {
+  // Ignore grammatical connector words so equivalent phrases such as
+  // "2 years of experience" and "2 years experience" can match without
+  // weakening exact numeric or substantive-token boundaries.
+  const connectors = new Set(['a', 'an', 'and', 'in', 'of', 'the', 'with']);
   const tokens = (value: string) => normalize(value)
     .split(' ')
     .map((token) => token.replace(/^[.]+|[.]+$/g, ''))
-    .filter(Boolean);
+    .filter((token) => Boolean(token) && !connectors.has(token));
   const candidateTokens = tokens(candidateLine);
   const phraseTokens = tokens(phrase);
   if (phraseTokens.length === 0 || phraseTokens.length > candidateTokens.length) return false;
