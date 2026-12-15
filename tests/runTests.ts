@@ -6063,7 +6063,9 @@ async function runAllTests() {
   await test('Claim verification benchmark evaluates supported retention and unsupported-claim rejection', async () => {
     const { runClaimVerificationBenchmark } = await import('../src/utils/claimBenchmark.ts');
     const report = runClaimVerificationBenchmark();
-    assert.ok(report.totalClaims >= 8, 'Benchmark must include a meaningful set of positive and negative examples');
+    assert.equal(report.totalClaims, 12, 'Version 2 benchmark must contain twelve synthetic claims');
+    assert.equal(report.cases.filter((item) => item.expectedDecision === 'ACCEPT').length, 6, 'Benchmark must balance six supported claims');
+    assert.equal(report.cases.filter((item) => item.expectedDecision === 'REJECT').length, 6, 'Benchmark must balance six unsupported claims');
     assert.ok(report.confusionMatrix.tp > 0, 'Benchmark must contain correctly rejected unsupported claims');
     assert.ok(report.confusionMatrix.tn > 0, 'Benchmark must contain correctly retained supported claims');
     assert.ok(report.confusionMatrix.fp >= 0 && report.confusionMatrix.fn >= 0);
