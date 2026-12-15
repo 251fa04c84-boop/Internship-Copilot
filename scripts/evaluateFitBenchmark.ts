@@ -4,8 +4,8 @@ const report = runFitBenchmark();
 console.log(JSON.stringify(report, null, 2));
 
 if (
-  report.profileCount !== 3
-  || report.fabricatedRequirementCount !== 3
+  report.profileCount !== 12
+  || report.fabricatedRequirementCount !== 12
   || !report.allFabricatedRequirementsRejected
   || !report.allVerifiedSourceSpansValid
   || report.profiles.some((profile) => profile.score < 0 || profile.score > 100)
