@@ -35,7 +35,7 @@ function inspectPrivacy(value: unknown, path: string, errors: string[]): void {
   }
   if (typeof value === 'string') {
     const phoneMatch = value.match(PHONE);
-    const phoneDigits = phoneMatch ? phoneMatch[0].replace(/\\D/g, '').length : 0;
+    const phoneDigits = phoneMatch ? phoneMatch[0].replace(/\D/g, '').length : 0;
     if (EMAIL.test(value) || phoneDigits >= 10) errors.push(`Possible personal contact information in ${path}`);
   }
 }
