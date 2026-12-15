@@ -53,7 +53,7 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
     caseId: 'CB-002',
     category: 'supported_paraphrase',
     cvText,
-    generatedClaim: 'Improved ticket query performance by reducing latency from 420ms to 145ms using Express and PostgreSQL connection pooling.',
+    generatedClaim: 'Average ticket query latency was reduced from 420ms to 145ms using Express and PostgreSQL connection pooling.',
     supportingEvidence: [campusMetric],
     expectedSupported: true,
   },
