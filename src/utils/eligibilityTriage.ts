@@ -38,7 +38,7 @@ export interface EligibilityTriage {
 
 const PREFERRED_LANGUAGE = /\b(preferred|preferably|ideally|nice[- ]to[- ]have|bonus|desirable|advantageous)\b/i;
 const MANDATORY_LANGUAGE = /\b(must|required|mandatory|minimum|at least|shall|eligibility criteria|only candidates who)\b/i;
-const RELEVANT_CRITERION = /\b(education|degree|bachelor|master|diploma|enrol(?:l)?ed|pursu(?:e|ing)|graduat(?:e|ion)|semester|year of study|internship|experience|available|availability|duration|months?|weeks?|onsite|on-site|relocat|location|based in|work authori[sz]ation|visa)\b/i;
+const RELEVANT_CRITERION = /\b(education|degree|bachelor|master|diploma|enrol(?:l)?ed|pursu(?:e|ing)|graduat(?:e|ion)|graduation year|expected graduation|semester|year of study|gpa|cgpa|grade point|academic standing|percentage|marks|internship|experience|available|availability|duration|months?|weeks?|onsite|on-site|relocat|location|based in|work authori[sz]ation|visa)\b/i;
 const PROTECTED_OR_SENSITIVE = /\b(age|citizenship|nationality|race|ethnicity|gender|sex|religion|caste|disability)\b/i;
 const WORK_AUTHORIZATION = /\b(work authori[sz]ation|visa|immigration status)\b/i;
 
