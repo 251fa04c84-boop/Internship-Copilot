@@ -34,11 +34,12 @@ function inspectPrivacy(value: unknown, path: string, errors: string[]): void {
     return;
   }
   if (typeof value === 'string') {
-    const phoneMatch = value.match(PHONE);
-    const phoneDigits = phoneMatch ? phoneMatch[0].replace(/\D/g, '').length : 0;
+    // Commit identifiers are opaque hexadecimal metadata, not contact details.
+    const isCommitSha = /\\.metadata\\.commitSha$/i.test(path);
+    const phoneMatch = isCommitSha ? null : value.match(PHONE);
+    const phoneDigits = phoneMatch ? phoneMatch[0].replace(/\\D/g, '').length : 0;
     if (EMAIL.test(value) || phoneDigits >= 10) errors.push(`Possible personal contact information in ${path}`);
-  }
-}
+  }}
 
 export function validateHumanReviewAggregate(report: unknown): ValidationResult {
   const errors: string[] = [];
