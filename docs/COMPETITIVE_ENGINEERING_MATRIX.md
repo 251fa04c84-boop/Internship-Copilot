@@ -1,8 +1,8 @@
 # InternPilot AI — Competitive Engineering Benchmark Matrix
 
-> **Scope note (6 December 2026):** This is a historical engineering comparison of selected repositories, not an exhaustive competitor survey. A feature not listed here must not be treated as proof that a competitor lacks it. Competitor products evolve; use `docs/COMPETITIVE_STRATEGY_2026-12-06.md` for the current public-capability reassessment and cite primary sources in any public comparison.
+> **Scope note (15 December 2026):** This is a historical engineering comparison of selected repositories, not an exhaustive competitor survey. A feature not listed here must not be treated as proof that a competitor lacks it. Competitor products evolve; use `docs/COMPETITIVE_STRATEGY_2026-12-06.md` for the current public-capability reassessment and cite primary sources in any public comparison.
 
-This document records a review of public repositories, selected source files, and project documentation for the 12 benchmark and reference projects specified for the **BuildWithBold India 2026** evaluation, followed by a feature-by-feature comparison of documented capabilities and implementation differences. This is not a ranking or proof of overall superiority.
+This document records a review of selected public repositories, source files, and project documentation for the **BuildWithBold India 2026** evaluation. It is a dated feature benchmark, not a ranking or proof of overall superiority. The December 15 refresh below adds the user's additional reference repositories; some are architecture/evaluation references rather than direct job-copilot competitors.
 
 ---
 
@@ -38,3 +38,40 @@ This document records a review of public repositories, selected source files, an
 | **Fit Score Repeatability** | Varies by implementation | LLM-guessed integer | **Deterministic code-side rubric (`0–100`) once the requirement list is fixed**; Job Analyst requirement extraction is model-assisted today, so the full CV+JD-to-score pipeline is not guaranteed to extract an identical list on every run |
 | **CV Input & Dossier Export** | PDF upload or text paste; `.docx` cover letter (Repo 3) | Text paste + `.txt` export only | **Browser-local PDF CV upload (`pdfjs-dist`) + paste**, plus **`.DOCX` and `.TXT` verified dossier exports** that exclude all `REMOVED` claims |
 | **API & Proxy Security** | Often exposes keys or trusts wildcard origins/headers | Basic server route | **Strict RFC 6454 serialized `Origin` validation**, **`TRUST_PROXY_HOPS` rate limiting**, **RFC 9110 `application/json` check**, **`150KB` body cap**, and **`MODEL_UNAVAILABLE` error code** |
+
+
+---
+
+## 3. Additional reference repositories — 15 December 2026 refresh
+
+These projects are useful architecture references, not a leaderboard. The observations below are based on public repository metadata and the available project descriptions/README-level context; they are not claims that every source file, release, or runtime path was audited.
+
+| Reference | Relevant pattern to study | InternPilot decision |
+|---|---|---|
+| [LLM-Evaluations-with-Promptfoo](https://github.com/Rupesh4113/LLM-Evaluations-with-Promptfoo) | Prompt/evaluation configuration, datasets, assertions, repeatable scoring. | Adopt the evaluation discipline: version inputs, expected outcomes, assertions, and run metadata. Do not add Promptfoo as a runtime dependency. Before reusing code, review its AGPL-3.0 license and compatibility obligations. |
+| [cavaquinho](https://github.com/felipetp-ctrl/cavaquinho) | Claim-level faithfulness checking and explainability. | Compare verifier outputs at atomic-claim level; record evidence spans and reasons, not only a pass/fail summary. Do not claim semantic parity without a measured comparison. |
+| [Epistemic-Audit-Engine](https://github.com/addyvantage/Epistemic-Audit-Engine) | Epistemic risk scoring, evidence linkage, and auditing of LLM output. | Add category-level risk reporting to the benchmark only when ground truth exists; avoid a single opaque “hallucination score.” |
+| [llm-mock](https://github.com/piyook/llm-mock) | Provider-shaped mock responses and failure/latency simulation. | Use mocks for deterministic transport, timeout, malformed-response, and retry tests. A mock can never prove Gemini credentials, model availability, quota, or live response quality. |
+| [prompt-anonymizer](https://github.com/akazah/prompt-anonymizer) | Reversible placeholder-based prompt privacy. | Keep as a future opt-in research direction. Names, employers, dates, and institutions are evidence-bearing fields; redaction must preserve referential consistency and must be tested before adoption. |
+| [musadiq7860/job-copilot](https://github.com/musadiq7860/job-copilot) | Job-copilot workflow and resume/job matching reference. | Compare the end-to-end applicant workflow, but keep InternPilot's differentiator focused on internship-specific evidence traceability and candidate approval. |
+| [Auto-Jobs AI Assistant](https://github.com/NK12131/Auto-Jobs-AI-Job-Application-Assistant-with-ATS-Scoring-Resume-Tailoring-and-Cover-Letters) | PDF resume input, ATS matching, tailoring, cover-letter export, and application tracking. | Treat broad application convenience as table stakes. Win on verifiable claims, explicit evidence, and safe review—not by adding automatic submission. |
+| [Job-Journal](https://github.com/dontoisme/Job-Journal) | Career-management CLI, JD-aware resume optimization, bullet ranking, job monitoring, and compliance-oriented workflow. | Study its focused workflow and operational simplicity. Do not add job monitoring/crawling until the core analysis proof and privacy story are stronger. |
+
+### Strategic conclusion
+
+InternPilot should not compete on the number of agents, number of job boards, or the strongest-sounding fit score. Its strongest defensible wedge is a **proof-carrying internship application**:
+
+1. Every scored job requirement points back to the original JD.
+2. Every generated factual claim points back to CV evidence.
+3. Every rewrite is checked again after the Critic stage.
+4. The user can inspect what was accepted, rewritten, or removed before export.
+5. The candidate retains final control over applications and outreach.
+
+The highest-value next investment is a reproducible benchmark that measures both unsupported-claim acceptance and supported-claim rejection. A high rejection rate alone is not quality: a verifier that rejects every sentence would appear “safe” while being useless.
+
+### Comparison limits and licensing
+
+- Repository descriptions and README statements are not independent runtime validation. Re-check current branches before publishing competitor comparisons.
+- Do not copy source, prompts, text, branding, or visual assets. Reuse only general engineering patterns.
+- The Promptfoo reference repository declares AGPL-3.0 in its public GitHub metadata. Treat it as a study reference unless licensing obligations are reviewed before any code reuse.
+- The other references have not all received a complete license audit in this refresh.
