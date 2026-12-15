@@ -1,7 +1,7 @@
 # InternPilot AI — Claim Verification Benchmark Protocol
 
 **Protocol version:** 1.0  
-**Status:** Evaluation design; no benchmark scores are claimed by this document.  
+**Status:** Synthetic regression implementation is active; CI validates the committed fixtures. No live Gemini or plain-Gemini comparison scores are claimed.  
 **Scope:** Synthetic CV-to-internship-JD claim verification, followed by a separately consented real-world evaluation.
 
 ## 1. Why this benchmark exists
@@ -23,7 +23,7 @@ Never label Track A or B as a live AI evaluation. Track C is not a real-candidat
 
 ## 3. Dataset design
 
-Start with 12 synthetic CV/JD pairs: four Computer Science/full-stack, four ECE/embedded, and four data/business analytics. Use fictional names, institutions, employers, and metrics. Include different CV formats: structured bullets, sparse CV, dense CV, skills-heavy CV, and noisy/plain-text extraction.
+The deterministic fit/provenance benchmark currently contains 12 fictional CV/JD pairs across Computer Science/full-stack, ECE/embedded, data/business analytics, Java backend, Python automation, React frontend, C++ systems, FPGA, cloud operations, database engineering, Node.js APIs, and data science. The separate claim-verification corpus currently contains 16 labeled claims across three fictional profiles (CS/full-stack, ECE/embedded, and analytics). These are distinct datasets and must not be described as 12 claim profiles. The claim corpus covers positive and negative examples including exact support, paraphrase, invented technology, altered metric/unit, skills-list promotion, invented employer, cross-entity metric, and unsupported credential.
 
 Each pair should include:
 - stable `case_id` and `dataset_version`;
@@ -134,9 +134,9 @@ Initial target values should be selected only after a baseline run. Do not set a
 
 ## 9. Current implementation boundary
 
-The current `tests/runTests.ts` suite already imports and exercises the claim verifier, numeric checks, evidence tiers, outreach verification, pipeline orchestration, deterministic Judge Demo, PDF parsing, and TXT/DOCX export. The synthetic Judge Demo is fictional and deterministic. Existing test assertions are regression evidence, not a scored comparison between plain Gemini and InternPilot.
+The current `tests/runTests.ts` suite exercises the claim verifier, numeric checks, evidence tiers, outreach verification, pipeline orchestration, deterministic Judge Demo, PDF parsing, and TXT/DOCX export. The synthetic Judge Demo is fictional and deterministic. The claim evaluator emits per-case, per-category, and per-profile decisions plus confusion counts; the fit evaluator emits profile-level fit and JD source-provenance results. Both run offline in CI and use no provider credentials.
 
-The next implementation step is to add a small fixture manifest and deterministic evaluator around the existing testable functions, then produce a machine-readable report. Keep it in the existing TypeScript test stack; do not add Promptfoo, a mock server, Redis, or other production dependencies just to produce this benchmark.
+The 12-profile fit benchmark and 16-claim verification corpus are now executable regression tracks. They establish repeatability for these authored synthetic fixtures only. They do not establish live Gemini operation, a fair plain-Gemini comparison, human-reviewed ground truth, or real-world accuracy. Remaining evaluation work includes broadening claim-level coverage across all 12 profiles, adding the missing adversarial slices listed in Section 6 to the scored claim corpus, export-integrity assertions against actual exported artifacts, and a separately controlled live Gemini baseline. Keep this in the existing TypeScript test stack; do not add Promptfoo, a mock server, Redis, or other production dependencies just to produce this benchmark.
 
 ## 10. Strategic interpretation
 
