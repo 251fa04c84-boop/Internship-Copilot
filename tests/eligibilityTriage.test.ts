@@ -251,7 +251,7 @@ const neutralDuration = buildEligibilityTriage(
 assert.equal(neutralDuration.criteria.length, 0, 'A role duration must not be confused with a candidate availability requirement');
 
 const preferredIdeally = buildEligibilityTriage(
-  'PREFERRED QUALIFICATIONS:\\nCandidates should ideally know Python.',
+  'PREFERRED QUALIFICATIONS:\\nCandidates should ideally have Python experience.',
   'Python project experience.'
 );
 assert.equal(preferredIdeally.criteria.length, 1);
