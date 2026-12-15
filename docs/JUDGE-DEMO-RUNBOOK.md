@@ -1,6 +1,6 @@
 # InternPilot AI — Judge Demo Runbook
 
-Date: 2026-12-07
+Date: 2026-12-15
 
 ## Demo objective
 
@@ -160,3 +160,23 @@ The older `JUDGE_DEMO_GUIDE.md` contains a longer 12-checkpoint walkthrough. Thi
 ### Reproducibility note
 
 The authoritative executable regression command is `npm test` (see the current package scripts). The exact pass/fail/skip counts must be taken from the CI run for the commit being demonstrated. Do not reuse historical counts from this guide as current results. The deterministic Judge Demo is a fixture, and the optional live Gemini path remains a separate validation item.
+
+
+## Regression-suite coverage map
+
+Use `npm test` for the executable suite. The current test runner includes coverage in these areas; exact pass/fail/skip counts must come from the workflow for the commit under review.
+
+- **Evidence provenance:** authentic source-line binding, atomic claim IDs, source spans, unrelated-line exclusion, multi-claim attribution, paraphrase handling, and cross-project/employer metric-splice rejection.
+- **Numeric integrity:** values, unit categories, scale, subject association, and before/after direction (including latency/time, percentage, counts, team size, and duration).
+- **Outreach:** independent email-subject and sentence checks for email/LinkedIn content, across supported tone variants.
+- **Post-Critic verification:** adversarial injections of technologies, employers, metrics, organizations, achievements, and altered quantities are checked again against the original CV.
+- **Fit scoring:** deterministic rubric repeatability and evidence-tier weighting, including the distinction between a skills-list-only mention and project/employment evidence.
+- **Requirement ledger:** source-backed requirement decisions, scoring eligibility, stale-state handling, and reconciliation of bullets/recommendations to approved requirements.
+- **PDF and export safety:** browser PDF extraction edge cases, scanned/image-only PDF detection, and exclusion of removed claims from TXT/DOCX output.
+- **Application tracker:** local metadata storage, filtering, status updates, deletion, limits, and corrupted-storage recovery.
+- **API/provider boundary:** strict Origin parsing, trusted-origin configuration, proxy-hop-aware rate limiting, JSON content-type enforcement, payload limits, request cancellation, secret redaction, structured-output validation, and provider error handling.
+- **Browser journey:** responsive navigation, requirement review, offline score recalculation, export gating, stale-input invalidation, cancellation, and retry. The analysis endpoint in browser smoke is mocked; it is not a live Gemini proof.
+
+### Historical guide disposition
+
+The former `JUDGE_DEMO_GUIDE.md` has been consolidated into this runbook: the 12-point walkthrough is now the “Detailed synthetic proof crosswalk” above, and the test coverage summary is now maintained here. Keep this runbook as the single operational judge-demo document. The separate strategy and competitive matrix documents remain supporting research references until their unique material is reviewed and consolidated; do not delete them solely to reduce file count.
