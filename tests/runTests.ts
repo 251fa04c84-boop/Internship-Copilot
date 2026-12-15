@@ -6108,15 +6108,15 @@ async function runAllTests() {
 test('Claim verification benchmark evaluates supported retention and unsupported-claim rejection', async () => {
     const { runClaimVerificationBenchmark } = await import('../src/utils/claimBenchmark.ts');
     const report = runClaimVerificationBenchmark();
-    assert.equal(report.totalClaims, 16, 'Version 3 benchmark must contain sixteen synthetic claims across three profiles');
-    assert.equal(report.cases.filter((item) => item.expectedDecision === 'ACCEPT').length, 8, 'Benchmark must balance eight supported claims');
-    assert.equal(report.cases.filter((item) => item.expectedDecision === 'REJECT').length, 8, 'Benchmark must balance eight unsupported claims');
+    assert.equal(report.totalClaims, 34, 'Version 4 benchmark must contain thirty-four synthetic claims across twelve profiles');
+    assert.equal(report.cases.filter((item) => item.expectedDecision === 'ACCEPT').length, 17, 'Benchmark must balance seventeen supported claims');
+    assert.equal(report.cases.filter((item) => item.expectedDecision === 'REJECT').length, 17, 'Benchmark must balance seventeen unsupported claims');
     assert.ok(report.confusionMatrix.tp > 0, 'Benchmark must contain correctly rejected unsupported claims');
     assert.ok(report.confusionMatrix.tn > 0, 'Benchmark must contain correctly retained supported claims');
     assert.ok(report.confusionMatrix.fp >= 0 && report.confusionMatrix.fn >= 0);
     assert.equal(report.metrics.unsupportedClaimCatchRate.denominator, report.confusionMatrix.tp + report.confusionMatrix.fn);
     assert.equal(report.metrics.supportedClaimRetentionRate.denominator, report.confusionMatrix.tn + report.confusionMatrix.fp);
-    assert.equal(Object.keys(report.profileMetrics).length, 3, 'Benchmark must exercise three distinct synthetic candidate profiles');
+    assert.equal(Object.keys(report.profileMetrics).length, 12, 'Benchmark must exercise all twelve synthetic candidate profiles');
     assert.equal(Object.values(report.profileMetrics).reduce((sum, item) => sum + item.totalClaims, 0), report.totalClaims, 'Profile slices must account for every claim exactly once');
     assert.ok(report.cases.every((item) => item.profileId), 'Every benchmark claim must identify its source profile');
     for (const item of Object.values(report.profileMetrics)) {
