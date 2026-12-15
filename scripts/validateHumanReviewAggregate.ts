@@ -84,10 +84,10 @@ export function validateHumanReviewAggregate(report: unknown): ValidationResult 
   if (confusion) {
     for (const key of ['TP', 'FN', 'FP', 'TN']) if (!finiteCount(confusion[key])) errors.push(`confusion.${key} must be a non-negative integer.`);
     if (labels && ['TP','FN','FP','TN'].every(key => finiteCount(confusion[key]))) {
-      if (confusion.TP + confusion.FN !== (Number(labels.UNSUPPORTED) || 0) + (Number(labels.CONTRADICTED) || 0)) {
+      const tp = Number(confusion.TP), fn = Number(confusion.FN), fp = Number(confusion.FP), tn = Number(confusion.TN);\n      if (tp + fn !== (Number(labels.UNSUPPORTED) || 0) + (Number(labels.CONTRADICTED) || 0)) {
         errors.push('TP + FN must equal UNSUPPORTED + CONTRADICTED label count.');
       }
-      if (confusion.TN + confusion.FP !== (Number(labels.SUPPORTED) || 0)) {
+      if (tn + fp !== (Number(labels.SUPPORTED) || 0)) {
         errors.push('TN + FP must equal SUPPORTED label count.');
       }
     }
