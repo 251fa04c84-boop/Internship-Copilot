@@ -1,7 +1,7 @@
 # InternPilot AI — Claim Verification Benchmark Protocol
 
 **Protocol version:** 1.0  
-**Status:** Evaluation design; no benchmark scores are claimed by this document.  
+**Status:** Synthetic regression implementation is active; CI validates the committed fixtures. No live Gemini or plain-Gemini comparison scores are claimed.  
 **Scope:** Synthetic CV-to-internship-JD claim verification, followed by a separately consented real-world evaluation.
 
 ## 1. Why this benchmark exists
@@ -23,7 +23,7 @@ Never label Track A or B as a live AI evaluation. Track C is not a real-candidat
 
 ## 3. Dataset design
 
-Start with 12 synthetic CV/JD pairs: four Computer Science/full-stack, four ECE/embedded, and four data/business analytics. Use fictional names, institutions, employers, and metrics. Include different CV formats: structured bullets, sparse CV, dense CV, skills-heavy CV, and noisy/plain-text extraction.
+The deterministic fit/provenance benchmark currently contains 12 fictional CV/JD pairs across Computer Science/full-stack, ECE/embedded, data/business analytics, Java backend, Python automation, React frontend, C++ systems, FPGA, cloud operations, database engineering, Node.js APIs, and data science. The separate claim-verification corpus now contains 34 labeled claims across all 12 fictional profiles represented in the fit/provenance benchmark. These are distinct datasets: the fit benchmark contains 12 CV/JD pairs, while the claim benchmark contains 34 claim-level examples mapped across the same 12 profile domains. The claim corpus includes balanced supported and unsupported examples across all 12 profiles, including exact support, paraphrase, invented technology, altered metric/unit, skills-list promotion, invented employer, cross-entity metric, and unsupported credential.
 
 Each pair should include:
 - stable `case_id` and `dataset_version`;
@@ -88,6 +88,10 @@ Also report:
 
 Use “not applicable” when a denominator is zero. Do not average category percentages without reporting the underlying counts.
 
+### Live synthetic judge script boundary
+
+The opt-in `scripts/runLiveGeminiSynthetic.ts` currently makes one Gemini call to classify the fixed 34 synthetic claims. It is a provider/judge smoke test, not Baseline A (plain Gemini resume tailoring) or a same-input end-to-end comparison against InternPilot. Its confusion matrix treats **unsupported-claim rejection as the positive class**: TP = unsupported claim correctly rejected; FN = unsupported claim incorrectly accepted; FP = supported claim incorrectly rejected; TN = supported claim correctly retained. The report includes this definition to prevent metric-direction ambiguity. A fair generation baseline still requires a separate, matched-prompt experiment as described in Section 4.
+
 ## 6. Required adversarial slices
 
 At minimum, publish a separate result row for:
@@ -134,10 +138,29 @@ Initial target values should be selected only after a baseline run. Do not set a
 
 ## 9. Current implementation boundary
 
-The current `tests/runTests.ts` suite already imports and exercises the claim verifier, numeric checks, evidence tiers, outreach verification, pipeline orchestration, deterministic Judge Demo, PDF parsing, and TXT/DOCX export. The synthetic Judge Demo is fictional and deterministic. Existing test assertions are regression evidence, not a scored comparison between plain Gemini and InternPilot.
+The current `tests/runTests.ts` suite exercises the claim verifier, numeric checks, evidence tiers, outreach verification, pipeline orchestration, deterministic Judge Demo, PDF parsing, and TXT/DOCX export. The synthetic Judge Demo is fictional and deterministic. The claim evaluator emits per-case, per-category, and per-profile decisions plus confusion counts; the fit evaluator emits profile-level fit and JD source-provenance results. Both run offline in CI and use no provider credentials.
 
-The next implementation step is to add a small fixture manifest and deterministic evaluator around the existing testable functions, then produce a machine-readable report. Keep it in the existing TypeScript test stack; do not add Promptfoo, a mock server, Redis, or other production dependencies just to produce this benchmark.
+The 12-profile fit benchmark and 34-claim, 12-profile verification corpus are executable regression tracks. They establish repeatability for these authored synthetic fixtures only. They do not establish live Gemini operation, a fair plain-Gemini comparison, human-reviewed ground truth, or real-world accuracy. The six-case focused adversarial suite calls only `decomposeAndVerifyBulletClaims`: its appended-outreach and appended-critic cases simulate unsupported text being added to a bullet, but do not themselves execute the outreach agent, Critic agent, or PDF extraction pipeline. Separately, the broader `tests/runTests.ts` suite contains full-pipeline Critic verification and sentence-level outreach verification coverage. The Playwright browser smoke suite exercises valid PDF extraction, malformed-PDF error handling, and recovery while preserving user edits. DOCX export integrity tests now open the generated ZIP package and inspect `word/document.xml`, confirming the accepted rewritten bullet is present and a raw draft leak marker is absent. CI run #993 passed the offline deterministic, synthetic claim, focused adversarial, 12-profile fit/provenance, production build/readiness, and browser smoke gates for commit `f34d0bdc563bba5bed1ee4d2fb92b433a523d996`. Its focused adversarial report recorded 6/6 correct decisions, 0 false accepts, and 0 false rejects. Its fit/provenance report covered 12 synthetic profiles and 78 requirements (59 verified, 19 unverified), rejected all 12 fabricated requirement proposals, and validated all accepted source spans. These are fixture-level regression results, not population estimates or real-world accuracy. Remaining work includes broader adversarial slices in the scored corpus, human-reviewed ground truth, and a separately controlled live Gemini baseline. Keep this in the existing TypeScript test stack; do not add Promptfoo, a mock server, Redis, or other production dependencies just to produce this benchmark.
 
 ## 10. Strategic interpretation
 
 InternPilot's competitive story should be “more inspectable and more careful,” not “hallucination-free.” The benchmark must penalize both unsupported claims that slip through and supported claims that are unnecessarily removed. This balances safety with usefulness and creates a credible proof point against generic resume tailoring tools.
+
+## 11. Opt-in live Gemini synthetic judge smoke test
+
+A separate one-call live-provider check is available through `npm run benchmark:gemini:synthetic`. It is deliberately opt-in and refuses to run unless both `CLAIM_BENCHMARK_LIVE=true` and `GEMINI_API_KEY` are present. It sends only the committed fictional CV/claim fixtures to the configured Gemini model, asks for one supported/unsupported decision per case, validates complete case coverage, and reports per-case decisions plus confusion counts alongside the deterministic verifier decisions.
+
+Example (run locally; never place the key in source control):
+
+```sh
+CLAIM_BENCHMARK_LIVE=true GEMINI_API_KEY="$GEMINI_API_KEY" GEMINI_MODEL="gemini-2.5-flash" npm run benchmark:gemini:synthetic
+```
+
+This is a **live Gemini judge smoke test**, not a fair plain-Gemini resume-generation baseline and not a run of InternPilot's full multi-agent pipeline. It makes one provider call, uses a single model for claim classification, and does not persist raw CV fixtures to a file. The report includes model, SDK family, timestamp, duration, provider-call count, and case-level decisions. Model/settings parity and a separately versioned generation baseline remain required before claiming a controlled competitive comparison. CI must continue to use the offline deterministic tracks and must never receive a Gemini secret.
+
+
+### Matched generation/verifier comparison (opt-in)
+
+The opt-in `npm run benchmark:gemini:comparison` experiment sends the same 34 fictional CV/draft-claim cases in one Gemini request and asks for conservative factual rewrites. It then evaluates each returned bullet with InternPilot's existing deterministic claim verifier. The report records per-case input hashes, a prompt hash, model and decoding settings, timestamp, duration, and one provider call. It emits both the raw synthetic Gemini bullet and the verifier-filtered accepted output to stdout; it does not persist the raw response or synthetic CV fixtures to disk.
+
+This is a paired generation-versus-post-verification comparison: the treatment receives the exact same generated text as the baseline, with the deterministic verifier applied. It is **not** a comparison against the full multi-agent InternPilot application, and verifier status counts are not human-ground-truth accuracy, precision, recall, or evidence of superiority. The original 34-case labels describe the authored draft claims, not the new Gemini-generated output. Run only with synthetic fixtures and explicit opt-in; never pass real CV/JD data to this script.

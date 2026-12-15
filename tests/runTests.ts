@@ -75,9 +75,11 @@ import {
   buildToneSpecificSampleOutreach,
 } from '../src/utils/judgeDemoProof.ts';
 import { buildPlainLanguageSummary } from '../src/utils/plainLanguageSummary.ts';
+import { runFitBenchmark } from '../src/utils/fitBenchmark.ts';
 import { consumeAnalysisStream } from '../src/utils/analysisStream.ts';
 import type { AgentId, CommunicationTone, CriticEvaluationResult } from '../src/types/internpilot.ts';
 import fs from 'node:fs';
+import { inflateRawSync } from 'node:zlib';
 
 const validFitScorePayload = () => ({
   overallScore: 50,
@@ -98,6 +100,41 @@ const validImprovementRecommendations = () => Array.from({ length: 5 }, (_, inde
   concreteAction: `Complete action ${index + 1}`,
   priority: index % 2 === 0 ? 'HIGH' as const : 'MEDIUM' as const,
 }));
+
+
+function readDocxZipEntry(buffer: Buffer, targetName: string): string {
+  // Read the ZIP central directory so this checks the packaged DOCX entry, not a text preview.
+  const eocdSignature = 0x06054b50;
+  let eocdOffset = -1;
+  for (let offset = buffer.length - 22; offset >= Math.max(0, buffer.length - 65557); offset--) {
+    if (buffer.readUInt32LE(offset) === eocdSignature) { eocdOffset = offset; break; }
+  }
+  assert.notEqual(eocdOffset, -1, 'DOCX ZIP end-of-central-directory record must exist');
+  const entryCount = buffer.readUInt16LE(eocdOffset + 10);
+  let cursor = buffer.readUInt32LE(eocdOffset + 16);
+  for (let index = 0; index < entryCount; index++) {
+    assert.equal(buffer.readUInt32LE(cursor), 0x02014b50, 'ZIP central directory entry must be valid');
+    const method = buffer.readUInt16LE(cursor + 10);
+    const compressedSize = buffer.readUInt32LE(cursor + 20);
+    const nameLength = buffer.readUInt16LE(cursor + 28);
+    const extraLength = buffer.readUInt16LE(cursor + 30);
+    const commentLength = buffer.readUInt16LE(cursor + 32);
+    const localOffset = buffer.readUInt32LE(cursor + 42);
+    const name = buffer.toString('utf8', cursor + 46, cursor + 46 + nameLength);
+    if (name === targetName) {
+      assert.equal(buffer.readUInt32LE(localOffset), 0x04034b50, 'ZIP local file header must be valid');
+      const localNameLength = buffer.readUInt16LE(localOffset + 26);
+      const localExtraLength = buffer.readUInt16LE(localOffset + 28);
+      const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
+      const compressed = buffer.subarray(dataOffset, dataOffset + compressedSize);
+      if (method === 0) return compressed.toString('utf8');
+      if (method === 8) return inflateRawSync(compressed).toString('utf8');
+      throw new Error(`Unsupported DOCX ZIP compression method: ${method}`);
+    }
+    cursor += 46 + nameLength + extraLength + commentLength;
+  }
+  throw new Error(`DOCX ZIP entry not found: ${targetName}`);
+}
 
 class InMemoryStorage implements StorageLike {
   private store = new Map<string, string>();
@@ -3568,6 +3605,33 @@ async function runAllTests() {
     assert.ok(removedClaimDocxPreview.includes('No supporting CV lines retained.'));
     assert.ok(removedClaimDocxPreview.includes('No exact CV source span matched.'));
 
+    // Rewritten bullets must export only the accepted final text, never the raw generated draft.
+    const rawDraftLeakMarker = 'RAW_ORIGINAL_GENERATION_ONLY_DO_NOT_EXPORT_8472';
+    const acceptedBulletText = 'Built a verified ticketing workflow with source-backed evidence.';
+    const rewrittenDraftReport: typeof judgeReport = {
+      ...judgeReport,
+      finalVerification: {
+        ...judgeReport.finalVerification,
+        bullets: judgeReport.finalVerification.bullets.map((bullet, idx) => idx === 0
+          ? {
+              ...bullet,
+              originalBulletText: rawDraftLeakMarker,
+              finalBulletText: acceptedBulletText,
+              status: 'REWRITTEN' as const,
+            }
+          : bullet),
+      },
+    };
+    const rewrittenTxt = formatReportAsTxt(rewrittenDraftReport);
+    assert.ok(rewrittenTxt.includes(acceptedBulletText), 'TXT must export the accepted rewritten bullet');
+    assert.ok(!rewrittenTxt.includes(rawDraftLeakMarker), 'TXT must never export the raw generated draft');
+    const { buffer: rewrittenDocxBuffer, serializedTextPreview: rewrittenDocxPreview } = await generateReportDocxBuffer(rewrittenDraftReport);
+    assert.ok(rewrittenDocxPreview.includes(acceptedBulletText), 'DOCX preview must export the accepted rewritten bullet');
+    assert.ok(!rewrittenDocxPreview.includes(rawDraftLeakMarker), 'DOCX preview must never export the raw generated draft');
+    const rewrittenDocumentXml = readDocxZipEntry(rewrittenDocxBuffer, 'word/document.xml');
+    assert.ok(rewrittenDocumentXml.includes(acceptedBulletText), 'Actual DOCX document.xml must contain the accepted rewritten bullet');
+    assert.ok(!rewrittenDocumentXml.includes(rawDraftLeakMarker), 'Actual DOCX document.xml must exclude the raw generated draft');
+
     const docxModel = buildVerifiedDocxDossierModel(reportWithLedger);
     assert.equal(docxModel.requirementLedger.length, 3);
     assert.ok(docxModel.requirementLedgerSummary.includes('Accepted for skill scoring: 1'));
@@ -6058,6 +6122,57 @@ async function runAllTests() {
     assert.equal(requestBody?.systemInstruction ? true : false, true);
     assert.equal(requestBody?.generationConfig ? true : false, true);
     assert.ok(!JSON.stringify(requestBody).includes('synthetic-test-key-not-a-real-credential'));
+  });
+
+  await test('Synthetic CV/JD fit benchmark checks three profiles and rejects fabricated JD requirements', () => {
+  const report = runFitBenchmark();
+  assert.equal(report.datasetVersion, 'synthetic-fit-v1');
+  assert.equal(report.profileCount, 12);
+  assert.equal(report.profiles.length, 12);
+  assert.equal(report.fabricatedRequirementCount, 12, 'Each profile must include exactly one deliberately fabricated requirement');
+  assert.ok(report.unverifiedRequirements >= report.fabricatedRequirementCount, 'All fabricated requirements must be included in the unverified total');
+  assert.equal(report.allFabricatedRequirementsRejected, true);
+  assert.equal(report.allVerifiedSourceSpansValid, true);
+  assert.ok(report.verifiedRequirements > 0);
+  assert.equal(new Set(report.profiles.map((profile) => profile.profileId)).size, 12, 'Every CV/JD pair must have a distinct synthetic profile ID');
+  for (const profile of report.profiles) {
+    assert.ok(profile.score >= 0 && profile.score <= 100);
+    assert.ok(profile.requiredSkills > 0);
+    assert.ok(profile.verifiedRequirements > 0);
+    assert.equal(profile.fabricatedRequirementRejected, true);
+    assert.equal(profile.sourceSpansValid, true);
+  }
+});
+
+test('Claim verification benchmark evaluates supported retention and unsupported-claim rejection', async () => {
+    const { runClaimVerificationBenchmark } = await import('../src/utils/claimBenchmark.ts');
+    const report = runClaimVerificationBenchmark();
+    assert.equal(report.totalClaims, 34, 'Version 4 benchmark must contain thirty-four synthetic claims across twelve profiles');
+    assert.equal(report.cases.filter((item) => item.expectedDecision === 'ACCEPT').length, 17, 'Benchmark must balance seventeen supported claims');
+    assert.equal(report.cases.filter((item) => item.expectedDecision === 'REJECT').length, 17, 'Benchmark must balance seventeen unsupported claims');
+    assert.ok(report.confusionMatrix.tp > 0, 'Benchmark must contain correctly rejected unsupported claims');
+    assert.ok(report.confusionMatrix.tn > 0, 'Benchmark must contain correctly retained supported claims');
+    assert.ok(report.confusionMatrix.fp >= 0 && report.confusionMatrix.fn >= 0);
+    assert.equal(report.metrics.unsupportedClaimCatchRate.denominator, report.confusionMatrix.tp + report.confusionMatrix.fn);
+    assert.equal(report.metrics.supportedClaimRetentionRate.denominator, report.confusionMatrix.tn + report.confusionMatrix.fp);
+    assert.equal(Object.keys(report.profileMetrics).length, 12, 'Benchmark must exercise all twelve synthetic candidate profiles');
+    assert.equal(Object.values(report.profileMetrics).reduce((sum, item) => sum + item.totalClaims, 0), report.totalClaims, 'Profile slices must account for every claim exactly once');
+    assert.ok(report.cases.every((item) => item.profileId), 'Every benchmark claim must identify its source profile');
+    for (const item of Object.values(report.profileMetrics)) {
+      const profileMatrixTotal = item.confusionMatrix.tp + item.confusionMatrix.fp + item.confusionMatrix.tn + item.confusionMatrix.fn;
+      assert.equal(profileMatrixTotal, item.totalClaims, 'Each profile confusion matrix must reconcile to its denominator');
+    }
+    const categoryResults = Object.values(report.categoryMetrics);
+    assert.equal(categoryResults.length, 8, 'Every authored benchmark category must have a separate result slice');
+    assert.equal(categoryResults.reduce((sum, item) => sum + item.totalClaims, 0), report.totalClaims, 'Category slices must account for every claim exactly once');
+    for (const item of categoryResults) {
+      const matrixTotal = item.confusionMatrix.tp + item.confusionMatrix.fp + item.confusionMatrix.tn + item.confusionMatrix.fn;
+      assert.equal(matrixTotal, item.totalClaims, 'Each category confusion matrix must reconcile to its denominator');
+      assert.equal(item.unsupportedClaimCatchRate.denominator, item.confusionMatrix.tp + item.confusionMatrix.fn);
+      assert.equal(item.supportedClaimRetentionRate.denominator, item.confusionMatrix.tn + item.confusionMatrix.fp);
+    }
+    assert.ok(report.cases.every((item) => item.caseId && item.category && item.expectedDecision && item.actualDecision));
+    assert.ok(report.cases.every((item) => item.correct), `Synthetic benchmark regressions: ${report.cases.filter((item) => !item.correct).map((item) => `${item.caseId}:${item.verifierStatus}`).join(', ')}`);
   });
 
   // Optional Live Gemini Test (only runs when RUN_LIVE_GEMINI_TEST=true and live key exists)
