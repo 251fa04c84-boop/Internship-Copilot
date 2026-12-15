@@ -5,7 +5,7 @@ type JsonRecord = Record<string, unknown>;
 type ValidationResult = { valid: boolean; errors: string[]; warnings: string[] };
 
 const LABELS = ['SUPPORTED', 'UNSUPPORTED', 'CONTRADICTED', 'AMBIGUOUS', 'NON_FACTUAL'] as const;
-const FORBIDDEN_KEYS = /^(claim_?text|cv_?text|resume_?text|job_?description_?text|raw_?(input|output|response)|email|phone|address|full_?name|candidate_?name|source_?text|annotation_?notes)$/i;
+const FORBIDDEN_KEYS = /^(claim_?text|cv_?text|resume_?text|job_?description_?text|raw_?(input|output|response)|.*email|.*phone|.*address|full_?name|candidate_?name|source_?text|annotation_?notes)$/i;
 const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
 const PHONE = /(?:\+?\d[\d .()\-]{7,}\d)/;
 
