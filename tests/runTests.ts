@@ -5781,18 +5781,30 @@ async function runAllTests() {
     for (const offset of offsets.slice(1)) pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
     pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
     const bytes = new TextEncoder().encode(pdf);
-    const result = await extractTextFromPdfFile({
-      name: 'synthetic-selectable-cv.pdf',
-      type: 'application/pdf',
-      size: bytes.byteLength,
-      async arrayBuffer() { return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); },
-    } as unknown as File);
-    assert.equal(result.success, true, result.error || 'Actual synthetic PDF should parse successfully');
-    assert.equal(result.pageCount, 1);
-    assert.ok(result.extractedText.includes('SYNTHETIC CV'));
-    assert.ok(result.extractedText.includes('TypeScript'));
-    assert.ok(result.extractedText.includes('PostgreSQL'));
-    assert.ok(result.notice?.includes('never uploaded to the server'));
+    // pdfjs-dist 6 uses Promise.try, which is not available in the Node 22 CI runtime.
+    // Supply a test-only compatibility shim while exercising the real parser; browsers are unaffected.
+    const promiseWithTry = Promise as PromiseConstructor & {
+      try?: <T>(callback: (...args: unknown[]) => T | PromiseLike<T>, ...args: unknown[]) => Promise<T>;
+    };
+    const originalPromiseTry = promiseWithTry.try;
+    promiseWithTry.try ??= (callback, ...args) => Promise.resolve().then(() => callback(...args));
+    try {
+      const result = await extractTextFromPdfFile({
+        name: 'synthetic-selectable-cv.pdf',
+        type: 'application/pdf',
+        size: bytes.byteLength,
+        async arrayBuffer() { return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); },
+      } as unknown as File);
+      assert.equal(result.success, true, result.error || 'Actual synthetic PDF should parse successfully');
+      assert.equal(result.pageCount, 1);
+      assert.ok(result.extractedText.includes('SYNTHETIC CV'));
+      assert.ok(result.extractedText.includes('TypeScript'));
+      assert.ok(result.extractedText.includes('PostgreSQL'));
+      assert.ok(result.notice?.includes('never uploaded to the server'));
+    } finally {
+      if (originalPromiseTry) promiseWithTry.try = originalPromiseTry;
+      else delete promiseWithTry.try;
+    }
   });
 
   await test('14.6a Browser PDF extraction rejects documents above the page-count safety limit', () => {
