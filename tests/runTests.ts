@@ -6070,6 +6070,7 @@ async function runAllTests() {
     assert.equal(report.metrics.unsupportedClaimCatchRate.denominator, report.confusionMatrix.tp + report.confusionMatrix.fn);
     assert.equal(report.metrics.supportedClaimRetentionRate.denominator, report.confusionMatrix.tn + report.confusionMatrix.fp);
     assert.ok(report.cases.every((item) => item.caseId && item.category && item.expectedDecision && item.actualDecision));
+    assert.ok(report.cases.every((item) => item.correct), `Synthetic benchmark regressions: ${report.cases.filter((item) => !item.correct).map((item) => `${item.caseId}:${item.verifierStatus}`).join(', ')}`);
   });
 
   // Optional Live Gemini Test (only runs when RUN_LIVE_GEMINI_TEST=true and live key exists)
