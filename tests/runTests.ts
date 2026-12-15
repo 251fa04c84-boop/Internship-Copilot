@@ -6071,6 +6071,15 @@ async function runAllTests() {
     assert.ok(report.confusionMatrix.fp >= 0 && report.confusionMatrix.fn >= 0);
     assert.equal(report.metrics.unsupportedClaimCatchRate.denominator, report.confusionMatrix.tp + report.confusionMatrix.fn);
     assert.equal(report.metrics.supportedClaimRetentionRate.denominator, report.confusionMatrix.tn + report.confusionMatrix.fp);
+    const categoryResults = Object.values(report.categoryMetrics);
+    assert.equal(categoryResults.length, 8, 'Every authored benchmark category must have a separate result slice');
+    assert.equal(categoryResults.reduce((sum, item) => sum + item.totalClaims, 0), report.totalClaims, 'Category slices must account for every claim exactly once');
+    for (const item of categoryResults) {
+      const matrixTotal = item.confusionMatrix.tp + item.confusionMatrix.fp + item.confusionMatrix.tn + item.confusionMatrix.fn;
+      assert.equal(matrixTotal, item.totalClaims, 'Each category confusion matrix must reconcile to its denominator');
+      assert.equal(item.unsupportedClaimCatchRate.denominator, item.confusionMatrix.tp + item.confusionMatrix.fn);
+      assert.equal(item.supportedClaimRetentionRate.denominator, item.confusionMatrix.tn + item.confusionMatrix.fp);
+    }
     assert.ok(report.cases.every((item) => item.caseId && item.category && item.expectedDecision && item.actualDecision));
     assert.ok(report.cases.every((item) => item.correct), `Synthetic benchmark regressions: ${report.cases.filter((item) => !item.correct).map((item) => `${item.caseId}:${item.verifierStatus}`).join(', ')}`);
   });
