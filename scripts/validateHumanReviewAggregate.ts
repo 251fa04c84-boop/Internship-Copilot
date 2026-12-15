@@ -37,7 +37,8 @@ function inspectPrivacy(value: unknown, path: string, errors: string[]): void {
   if (typeof value === 'string') {
     const phoneMatch = value.match(PHONE);
     const phoneDigits = phoneMatch ? phoneMatch[0].replace(/\D/g, '').length : 0;
-    const looksLikeCommitSha = /^[a-f0-9]{7,40}$/i.test(value);\n    if (EMAIL.test(value) || (!looksLikeCommitSha && phoneDigits >= 10)) errors.push(`Possible personal contact information in ${path}`);
+    const looksLikeCommitSha = /^[a-f0-9]{7,40}$/i.test(value);
+    if (EMAIL.test(value) || (!looksLikeCommitSha && phoneDigits >= 10)) errors.push(`Possible personal contact information in ${path}`);
   }
 }
 
