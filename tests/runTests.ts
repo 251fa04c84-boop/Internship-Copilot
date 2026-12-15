@@ -79,6 +79,7 @@ import { runFitBenchmark } from '../src/utils/fitBenchmark.ts';
 import { consumeAnalysisStream } from '../src/utils/analysisStream.ts';
 import type { AgentId, CommunicationTone, CriticEvaluationResult } from '../src/types/internpilot.ts';
 import fs from 'node:fs';
+import { inflateRawSync } from 'node:zlib';
 
 const validFitScorePayload = () => ({
   overallScore: 50,
@@ -99,6 +100,41 @@ const validImprovementRecommendations = () => Array.from({ length: 5 }, (_, inde
   concreteAction: `Complete action ${index + 1}`,
   priority: index % 2 === 0 ? 'HIGH' as const : 'MEDIUM' as const,
 }));
+
+
+function readDocxZipEntry(buffer: Buffer, targetName: string): string {
+  // Read the ZIP central directory so this checks the packaged DOCX entry, not a text preview.
+  const eocdSignature = 0x06054b50;
+  let eocdOffset = -1;
+  for (let offset = buffer.length - 22; offset >= Math.max(0, buffer.length - 65557); offset--) {
+    if (buffer.readUInt32LE(offset) === eocdSignature) { eocdOffset = offset; break; }
+  }
+  assert.notEqual(eocdOffset, -1, 'DOCX ZIP end-of-central-directory record must exist');
+  const entryCount = buffer.readUInt16LE(eocdOffset + 10);
+  let cursor = buffer.readUInt32LE(eocdOffset + 16);
+  for (let index = 0; index < entryCount; index++) {
+    assert.equal(buffer.readUInt32LE(cursor), 0x02014b50, 'ZIP central directory entry must be valid');
+    const method = buffer.readUInt16LE(cursor + 10);
+    const compressedSize = buffer.readUInt32LE(cursor + 20);
+    const nameLength = buffer.readUInt16LE(cursor + 28);
+    const extraLength = buffer.readUInt16LE(cursor + 30);
+    const commentLength = buffer.readUInt16LE(cursor + 32);
+    const localOffset = buffer.readUInt32LE(cursor + 42);
+    const name = buffer.toString('utf8', cursor + 46, cursor + 46 + nameLength);
+    if (name === targetName) {
+      assert.equal(buffer.readUInt32LE(localOffset), 0x04034b50, 'ZIP local file header must be valid');
+      const localNameLength = buffer.readUInt16LE(localOffset + 26);
+      const localExtraLength = buffer.readUInt16LE(localOffset + 28);
+      const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
+      const compressed = buffer.subarray(dataOffset, dataOffset + compressedSize);
+      if (method === 0) return compressed.toString('utf8');
+      if (method === 8) return inflateRawSync(compressed).toString('utf8');
+      throw new Error(`Unsupported DOCX ZIP compression method: ${method}`);
+    }
+    cursor += 46 + nameLength + extraLength + commentLength;
+  }
+  throw new Error(`DOCX ZIP entry not found: ${targetName}`);
+}
 
 class InMemoryStorage implements StorageLike {
   private store = new Map<string, string>();
@@ -3589,9 +3625,12 @@ async function runAllTests() {
     const rewrittenTxt = formatReportAsTxt(rewrittenDraftReport);
     assert.ok(rewrittenTxt.includes(acceptedBulletText), 'TXT must export the accepted rewritten bullet');
     assert.ok(!rewrittenTxt.includes(rawDraftLeakMarker), 'TXT must never export the raw generated draft');
-    const { serializedTextPreview: rewrittenDocxPreview } = await generateReportDocxBuffer(rewrittenDraftReport);
-    assert.ok(rewrittenDocxPreview.includes(acceptedBulletText), 'DOCX must export the accepted rewritten bullet');
-    assert.ok(!rewrittenDocxPreview.includes(rawDraftLeakMarker), 'DOCX must never export the raw generated draft');
+    const { buffer: rewrittenDocxBuffer, serializedTextPreview: rewrittenDocxPreview } = await generateReportDocxBuffer(rewrittenDraftReport);
+    assert.ok(rewrittenDocxPreview.includes(acceptedBulletText), 'DOCX preview must export the accepted rewritten bullet');
+    assert.ok(!rewrittenDocxPreview.includes(rawDraftLeakMarker), 'DOCX preview must never export the raw generated draft');
+    const rewrittenDocumentXml = readDocxZipEntry(rewrittenDocxBuffer, 'word/document.xml');
+    assert.ok(rewrittenDocumentXml.includes(acceptedBulletText), 'Actual DOCX document.xml must contain the accepted rewritten bullet');
+    assert.ok(!rewrittenDocumentXml.includes(rawDraftLeakMarker), 'Actual DOCX document.xml must exclude the raw generated draft');
 
     const docxModel = buildVerifiedDocxDossierModel(reportWithLedger);
     assert.equal(docxModel.requirementLedger.length, 3);
