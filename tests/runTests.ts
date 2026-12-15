@@ -3569,6 +3569,30 @@ async function runAllTests() {
     assert.ok(removedClaimDocxPreview.includes('No supporting CV lines retained.'));
     assert.ok(removedClaimDocxPreview.includes('No exact CV source span matched.'));
 
+    // Rewritten bullets must export only the accepted final text, never the raw generated draft.
+    const rawDraftLeakMarker = 'RAW_ORIGINAL_GENERATION_ONLY_DO_NOT_EXPORT_8472';
+    const acceptedBulletText = 'Built a verified ticketing workflow with source-backed evidence.';
+    const rewrittenDraftReport: typeof judgeReport = {
+      ...judgeReport,
+      finalVerification: {
+        ...judgeReport.finalVerification,
+        bullets: judgeReport.finalVerification.bullets.map((bullet, idx) => idx === 0
+          ? {
+              ...bullet,
+              originalBulletText: rawDraftLeakMarker,
+              finalBulletText: acceptedBulletText,
+              status: 'REWRITTEN' as const,
+            }
+          : bullet),
+      },
+    };
+    const rewrittenTxt = formatReportAsTxt(rewrittenDraftReport);
+    assert.ok(rewrittenTxt.includes(acceptedBulletText), 'TXT must export the accepted rewritten bullet');
+    assert.ok(!rewrittenTxt.includes(rawDraftLeakMarker), 'TXT must never export the raw generated draft');
+    const { serializedTextPreview: rewrittenDocxPreview } = await generateReportDocxBuffer(rewrittenDraftReport);
+    assert.ok(rewrittenDocxPreview.includes(acceptedBulletText), 'DOCX must export the accepted rewritten bullet');
+    assert.ok(!rewrittenDocxPreview.includes(rawDraftLeakMarker), 'DOCX must never export the raw generated draft');
+
     const docxModel = buildVerifiedDocxDossierModel(reportWithLedger);
     assert.equal(docxModel.requirementLedger.length, 3);
     assert.ok(docxModel.requirementLedgerSummary.includes('Accepted for skill scoring: 1'));
