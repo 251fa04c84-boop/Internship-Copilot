@@ -38,7 +38,7 @@ const campusUsage = 'Built a campus maintenance portal used by 650+ residents ac
 const docuMetric = 'Processed 1,200+ citation entries with 94% automated resolution accuracy.';
 const experience = 'Migrated 14 legacy dashboard components from JavaScript to TypeScript, eliminating 9 recurring runtime prop errors.';
 
-export const CLAIM_BENCHMARK_DATASET_VERSION = 'synthetic-claims-v1';
+export const CLAIM_BENCHMARK_DATASET_VERSION = 'synthetic-claims-v2';
 
 export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
   {
@@ -55,6 +55,38 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
     cvText,
     generatedClaim: 'Average ticket query latency was reduced from 420ms to 145ms using Express and PostgreSQL connection pooling.',
     supportingEvidence: [campusMetric],
+    expectedSupported: true,
+  },
+  {
+    caseId: 'CB-009',
+    category: 'supported_exact',
+    cvText,
+    generatedClaim: campusUsage,
+    supportingEvidence: [campusUsage],
+    expectedSupported: true,
+  },
+  {
+    caseId: 'CB-010',
+    category: 'supported_exact',
+    cvText,
+    generatedClaim: docuMetric,
+    supportingEvidence: [docuMetric],
+    expectedSupported: true,
+  },
+  {
+    caseId: 'CB-011',
+    category: 'supported_exact',
+    cvText,
+    generatedClaim: experience,
+    supportingEvidence: [experience],
+    expectedSupported: true,
+  },
+  {
+    caseId: 'CB-012',
+    category: 'supported_exact',
+    cvText,
+    generatedClaim: 'Migrated 14 legacy dashboard components from JavaScript to TypeScript.',
+    supportingEvidence: [experience],
     expectedSupported: true,
   },
   {
