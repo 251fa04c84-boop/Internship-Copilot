@@ -15,7 +15,8 @@
     "lint": "tsc --noEmit",
     "test": "tsx tests/runTests.ts",
     "benchmark:claims": "tsx scripts/evaluateClaimBenchmark.ts",
-    "benchmark:fit": "tsx scripts/evaluateFitBenchmark.ts"
+    "benchmark:fit": "tsx scripts/evaluateFitBenchmark.ts",
+    "benchmark:gemini:synthetic": "tsx scripts/runLiveGeminiSynthetic.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
