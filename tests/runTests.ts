@@ -6060,6 +6060,18 @@ async function runAllTests() {
     assert.ok(!JSON.stringify(requestBody).includes('synthetic-test-key-not-a-real-credential'));
   });
 
+  await test('Claim verification benchmark evaluates supported retention and unsupported-claim rejection', async () => {
+    const { runClaimVerificationBenchmark } = await import('../src/utils/claimBenchmark.ts');
+    const report = runClaimVerificationBenchmark();
+    assert.ok(report.totalClaims >= 8, 'Benchmark must include a meaningful set of positive and negative examples');
+    assert.ok(report.confusionMatrix.tp > 0, 'Benchmark must contain correctly rejected unsupported claims');
+    assert.ok(report.confusionMatrix.tn > 0, 'Benchmark must contain correctly retained supported claims');
+    assert.ok(report.confusionMatrix.fp >= 0 && report.confusionMatrix.fn >= 0);
+    assert.equal(report.metrics.unsupportedClaimCatchRate.denominator, report.confusionMatrix.tp + report.confusionMatrix.fn);
+    assert.equal(report.metrics.supportedClaimRetentionRate.denominator, report.confusionMatrix.tn + report.confusionMatrix.fp);
+    assert.ok(report.cases.every((item) => item.caseId && item.category && item.expectedDecision && item.actualDecision));
+  });
+
   // Optional Live Gemini Test (only runs when RUN_LIVE_GEMINI_TEST=true and live key exists)
   let skipped = 0;
   const rawApiKey = (process.env.GEMINI_API_KEY || '').trim();
