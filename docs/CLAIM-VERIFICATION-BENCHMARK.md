@@ -157,3 +157,10 @@ CLAIM_BENCHMARK_LIVE=true GEMINI_API_KEY="$GEMINI_API_KEY" GEMINI_MODEL="gemini-
 ```
 
 This is a **live Gemini judge smoke test**, not a fair plain-Gemini resume-generation baseline and not a run of InternPilot's full multi-agent pipeline. It makes one provider call, uses a single model for claim classification, and does not persist raw CV fixtures to a file. The report includes model, SDK family, timestamp, duration, provider-call count, and case-level decisions. Model/settings parity and a separately versioned generation baseline remain required before claiming a controlled competitive comparison. CI must continue to use the offline deterministic tracks and must never receive a Gemini secret.
+
+
+### Matched generation/verifier comparison (opt-in)
+
+The opt-in `npm run benchmark:gemini:comparison` experiment sends the same 34 fictional CV/draft-claim cases in one Gemini request and asks for conservative factual rewrites. It then evaluates each returned bullet with InternPilot's existing deterministic claim verifier. The report records per-case input hashes, a prompt hash, model and decoding settings, timestamp, duration, and one provider call. It emits both the raw synthetic Gemini bullet and the verifier-filtered accepted output to stdout; it does not persist the raw response or synthetic CV fixtures to disk.
+
+This is a paired generation-versus-post-verification comparison: the treatment receives the exact same generated text as the baseline, with the deterministic verifier applied. It is **not** a comparison against the full multi-agent InternPilot application, and verifier status counts are not human-ground-truth accuracy, precision, recall, or evidence of superiority. The original 34-case labels describe the authored draft claims, not the new Gemini-generated output. Run only with synthetic fixtures and explicit opt-in; never pass real CV/JD data to this script.
