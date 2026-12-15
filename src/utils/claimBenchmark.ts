@@ -83,7 +83,7 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
   },
   {
     caseId: 'CB-012',
-    category: 'supported_exact',
+    category: 'supported_paraphrase',
     cvText,
     generatedClaim: 'Migrated 14 legacy dashboard components from JavaScript to TypeScript.',
     supportingEvidence: [experience],
