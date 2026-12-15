@@ -24,6 +24,7 @@ export interface FitBenchmarkProfileResult {
   score: number;
   requiredSkills: number;
   preferredSkills: number;
+  totalRequirements: number;
   verifiedRequirements: number;
   unverifiedRequirements: number;
   fabricatedRequirementRejected: boolean;
@@ -55,6 +56,7 @@ export function runFitBenchmark() {
       score: score.overallScore,
       requiredSkills: extracted.requiredSkills.length,
       preferredSkills: extracted.preferredSkills.length,
+      totalRequirements: ledger.requirements.length,
       verifiedRequirements: ledger.verifiedCount,
       unverifiedRequirements: ledger.unverifiedCount,
       fabricatedRequirementRejected: Boolean(fabricated && fabricated.sourceStatus === 'UNVERIFIED'),
@@ -65,7 +67,7 @@ export function runFitBenchmark() {
   return {
     datasetVersion: FIT_BENCHMARK_VERSION,
     profileCount: results.length,
-    totalRequirements: results.reduce((sum, item) => sum + item.requiredSkills + item.preferredSkills + 1, 0),
+    totalRequirements: results.reduce((sum, item) => sum + item.totalRequirements, 0),
     verifiedRequirements: results.reduce((sum, item) => sum + item.verifiedRequirements, 0),
     unverifiedRequirements: results.reduce((sum, item) => sum + item.unverifiedRequirements, 0),
     allFabricatedRequirementsRejected: results.every((item) => item.fabricatedRequirementRejected),
