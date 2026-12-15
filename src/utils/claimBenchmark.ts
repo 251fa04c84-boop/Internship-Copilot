@@ -43,7 +43,7 @@ const eceCvText = 'EDUCATION\nB.Tech Electronics and Communication Engineering, 
 
 const analyticsCvText = 'EDUCATION\nBBA Business Analytics, Sample City College (2022-2025)\nPROJECTS\nRetailLens\nCleaned 3,200 retail transaction rows using Python and pandas.\nEXPERIENCE\nMarketOps\nPrepared weekly sales summaries for a five-person operations team.\nSKILLS\nSQL, Power BI';
 
-export const CLAIM_BENCHMARK_DATASET_VERSION = 'synthetic-claims-v3';
+export const CLAIM_BENCHMARK_DATASET_VERSION = 'synthetic-claims-v4';
 
 export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
   {
