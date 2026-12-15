@@ -52,6 +52,12 @@ jobs:
           GEMINI_API_KEY: "MY_GEMINI_API_KEY"
           RUN_LIVE_GEMINI_TEST: "false"
 
+      - name: Run synthetic claim verification benchmark
+        run: npm run benchmark:claims
+        env:
+          GEMINI_API_KEY: "MY_GEMINI_API_KEY"
+          RUN_LIVE_GEMINI_TEST: "false"
+
       - name: Build production frontend bundle
         run: npm run build
 
