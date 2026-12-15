@@ -101,7 +101,7 @@ async function main(): Promise<void> {
       category: item.category,
       inputSha256: sha256(JSON.stringify(input)),
       rawGeneratedBullet,
-      rawOutputSupportedByVerifier: verification?.status === 'VERIFIED' ?? false,
+      rawOutputSupportedByVerifier: verification?.status === 'VERIFIED',
       verifierStatus: verification?.status ?? 'EMPTY',
       acceptedOutput,
       unsupportedReasons: verification?.unsupportedClaimsFound ?? [],
