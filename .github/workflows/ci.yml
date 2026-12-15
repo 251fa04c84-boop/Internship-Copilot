@@ -52,6 +52,9 @@ jobs:
           GEMINI_API_KEY: "MY_GEMINI_API_KEY"
           RUN_LIVE_GEMINI_TEST: "false"
 
+      - name: Validate synthetic human-review aggregate fixture
+        run: npm run validate:human-review -- tests/fixtures/human-review-aggregate-valid.json
+
       - name: Run synthetic claim verification benchmark
         run: npm run benchmark:claims
         env:
