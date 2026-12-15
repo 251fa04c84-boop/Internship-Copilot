@@ -15,6 +15,7 @@
     "lint": "tsc --noEmit",
     "test": "tsx tests/runTests.ts",
     "benchmark:claims": "tsx scripts/evaluateClaimBenchmark.ts",
+    "benchmark:claims:adversarial": "tsx scripts/evaluateAdversarialClaimBenchmark.ts",
     "benchmark:fit": "tsx scripts/evaluateFitBenchmark.ts",
     "benchmark:gemini:synthetic": "tsx scripts/runLiveGeminiSynthetic.ts"
   },
