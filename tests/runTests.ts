@@ -75,6 +75,7 @@ import {
   buildToneSpecificSampleOutreach,
 } from '../src/utils/judgeDemoProof.ts';
 import { buildPlainLanguageSummary } from '../src/utils/plainLanguageSummary.ts';
+import { runFitBenchmark } from '../src/utils/fitBenchmark.ts';
 import { consumeAnalysisStream } from '../src/utils/analysisStream.ts';
 import type { AgentId, CommunicationTone, CriticEvaluationResult } from '../src/types/internpilot.ts';
 import fs from 'node:fs';
@@ -6060,7 +6061,25 @@ async function runAllTests() {
     assert.ok(!JSON.stringify(requestBody).includes('synthetic-test-key-not-a-real-credential'));
   });
 
-  await test('Claim verification benchmark evaluates supported retention and unsupported-claim rejection', async () => {
+  await test('Synthetic CV/JD fit benchmark checks three profiles and rejects fabricated JD requirements', () => {
+  const report = runFitBenchmark();
+  assert.equal(report.datasetVersion, 'synthetic-fit-v1');
+  assert.equal(report.profileCount, 3);
+  assert.equal(report.profiles.length, 3);
+  assert.equal(report.unverifiedRequirements, 3, 'Each profile must include one deliberately fabricated requirement');
+  assert.equal(report.allFabricatedRequirementsRejected, true);
+  assert.equal(report.allVerifiedSourceSpansValid, true);
+  assert.ok(report.verifiedRequirements > 0);
+  for (const profile of report.profiles) {
+    assert.ok(profile.score >= 0 && profile.score <= 100);
+    assert.ok(profile.requiredSkills > 0);
+    assert.ok(profile.verifiedRequirements > 0);
+    assert.equal(profile.fabricatedRequirementRejected, true);
+    assert.equal(profile.sourceSpansValid, true);
+  }
+});
+
+test('Claim verification benchmark evaluates supported retention and unsupported-claim rejection', async () => {
     const { runClaimVerificationBenchmark } = await import('../src/utils/claimBenchmark.ts');
     const report = runClaimVerificationBenchmark();
     assert.equal(report.totalClaims, 16, 'Version 3 benchmark must contain sixteen synthetic claims across three profiles');
