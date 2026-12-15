@@ -141,3 +141,15 @@ The 12-profile fit benchmark and 16-claim verification corpus are now executable
 ## 10. Strategic interpretation
 
 InternPilot's competitive story should be “more inspectable and more careful,” not “hallucination-free.” The benchmark must penalize both unsupported claims that slip through and supported claims that are unnecessarily removed. This balances safety with usefulness and creates a credible proof point against generic resume tailoring tools.
+
+## 11. Opt-in live Gemini synthetic judge smoke test
+
+A separate one-call live-provider check is available through `npm run benchmark:gemini:synthetic`. It is deliberately opt-in and refuses to run unless both `CLAIM_BENCHMARK_LIVE=true` and `GEMINI_API_KEY` are present. It sends only the committed fictional CV/claim fixtures to the configured Gemini model, asks for one supported/unsupported decision per case, validates complete case coverage, and reports per-case decisions plus confusion counts alongside the deterministic verifier decisions.
+
+Example (run locally; never place the key in source control):
+
+```sh
+CLAIM_BENCHMARK_LIVE=true GEMINI_API_KEY="$GEMINI_API_KEY" GEMINI_MODEL="gemini-2.5-flash" npm run benchmark:gemini:synthetic
+```
+
+This is a **live Gemini judge smoke test**, not a fair plain-Gemini resume-generation baseline and not a run of InternPilot's full multi-agent pipeline. It makes one provider call, uses a single model for claim classification, and does not persist raw CV fixtures to a file. The report includes model, SDK family, timestamp, duration, provider-call count, and case-level decisions. Model/settings parity and a separately versioned generation baseline remain required before claiming a controlled competitive comparison. CI must continue to use the offline deterministic tracks and must never receive a Gemini secret.
