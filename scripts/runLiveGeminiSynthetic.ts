@@ -63,6 +63,9 @@ async function main(): Promise<void> {
     throw new Error(`Gemini returned ${decisions.size} decisions; expected ${expectedIds.size}.`);
   }
 
+  // Treat UNSUPPORTED as the positive class: TP = fabricated claim correctly rejected;
+  // FP = supported claim incorrectly rejected; TN = supported claim correctly accepted;
+  // FN = fabricated claim incorrectly accepted. This matches the product's safety priority.
   const confusion = { tp: 0, fp: 0, tn: 0, fn: 0 };
   const verifier = runClaimVerificationBenchmark();
   const rows = CLAIM_BENCHMARK_CASES.map((item) => {
@@ -91,6 +94,13 @@ async function main(): Promise<void> {
   const recall = recallDenominator ? confusion.tp / recallDenominator : null;
   const report = {
     track: 'live-gemini-synthetic-judge-only',
+    positiveClass: 'unsupported_claim_rejected',
+    confusionMatrixDefinition: {
+      tp: 'unsupported claim correctly rejected',
+      fp: 'supported claim incorrectly rejected',
+      tn: 'supported claim correctly accepted',
+      fn: 'unsupported claim incorrectly accepted',
+    },
     datasetVersion: CLAIM_BENCHMARK_DATASET_VERSION,
     model,
     sdk: '@google/genai',
