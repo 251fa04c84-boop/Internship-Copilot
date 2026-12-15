@@ -58,6 +58,12 @@ jobs:
           GEMINI_API_KEY: "MY_GEMINI_API_KEY"
           RUN_LIVE_GEMINI_TEST: "false"
 
+      - name: Run focused adversarial claim benchmark
+        run: npm run benchmark:claims:adversarial
+        env:
+          GEMINI_API_KEY: "MY_GEMINI_API_KEY"
+          RUN_LIVE_GEMINI_TEST: "false"
+
       - name: Run synthetic CV/JD fit and requirement provenance benchmark
         run: npm run benchmark:fit
         env:
