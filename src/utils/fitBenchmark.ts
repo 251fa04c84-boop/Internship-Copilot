@@ -5,11 +5,11 @@ import {
   ECE_JOB_DESCRIPTION_TEXT,
   SAMPLE_CV_TEXT,
   SAMPLE_JOB_DESCRIPTION_TEXT,
-} from '../src/data/sampleData.ts';
+} from '../data/sampleData.ts';
 import {
   buildJobRequirementLedger,
-} from '../src/utils/jobRequirementLedger.ts';
-import { computeDeterministicFitScore, extractSkillsDeterministicallyFromJD } from '../src/utils/fitScoring.ts';
+} from './jobRequirementLedger.ts';
+import { computeDeterministicFitScore, extractSkillsDeterministicallyFromJD } from './fitScoring.ts';
 
 const FIT_BENCHMARK_VERSION = 'synthetic-fit-v1';
 
