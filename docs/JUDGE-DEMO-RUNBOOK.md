@@ -95,7 +95,7 @@ Close with: “InternPilot does not just generate a stronger application. It sho
 
 ## Current release caveat
 
-This runbook describes the draft PR implementation. The public Render service currently tracks `main`; the draft PR changes are not live. Do not claim the live URL contains these changes until the dependent PRs are reviewed, approved, merged, and a deployment is verified.
+The evidence-first UX, candidate-controlled requirement ledger, tracker, and DOCX/CSV export are included in the `main` release `0cc8894` and deployed at https://internship-copilot-sz6x.onrender.com. The release's GitHub Actions push workflow [#725](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/49097503924) passed type-check/lint, deterministic/adversarial tests, production build, server readiness, and browser smoke. The offline workflow sets `RUN_LIVE_GEMINI_TEST=false`; it does not prove a real Gemini request. Use the deployed site for the current product walkthrough, but describe the Judge Demo as a deterministic fixture unless a separate live CV/JD run has been completed and recorded.
 
 ## Judge Q&A
 
@@ -124,7 +124,7 @@ No. The optional live test is skipped in offline CI. The browser cancellation/re
 
 Complete this checklist before screen-sharing. It is an operator aid, not a substitute for a live product test.
 
-- [ ] Open the exact build intended for judging. The public Render service currently follows `main`; the draft PR implementation is not available there until reviewed, merged, and deployed. Do not use the public URL as proof of the draft branch.
+- [ ] Open the deployed `main` build at https://internship-copilot-sz6x.onrender.com and confirm the visible release matches the current product. Do not present the deterministic Judge Demo as live Gemini output.
 - [ ] Use the deterministic Judge Demo and confirm the visible sample-data label before discussing candidate details. All names, employers, institutions, roles, and metrics in this scenario are fictional fixture data.
 - [ ] Confirm the requirement ledger shows source excerpts and distinguishes explicit requirements from inferred proposals. Explain that the preloaded accepted decisions belong only to this fictional fixture.
 - [ ] Change one verified explicit requirement decision and invoke the local sample-score recalculation. Point out that this recalculates the rubric only; it does not rerun the agents or regenerate outputs.
@@ -135,6 +135,6 @@ Complete this checklist before screen-sharing. It is an operator aid, not a subs
 
 ### Evidence boundary for the demo
 
-The latest offline CI evidence on 2026-12-09 is commit `35686fe339c8e4dce7063fe2f72fe62d5e36874f`, with successful workflow runs [#493](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/48328683160) and [#494](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/48328703301). The reported deterministic suite was 228 passed, 0 failed, and 1 optional live-Gemini test skipped. Browser smoke includes stale PDF extraction invalidation after a manual CV edit, stale analysis stream invalidation after CV/JD edits, and cancellation/retry behavior.
+Release validation on 2026-12-13 is commit `0cc889495f23b52fd85cf6da7570638ab464c419`, with successful GitHub Actions push workflow [#725](https://github.com/251fa04c84-boop/Internship-Copilot/actions/runs/49097503924). The workflow's type-check/lint, deterministic/adversarial suite, production build, server readiness, and Playwright browser smoke all passed. The live Gemini test is intentionally disabled in this offline workflow. This is evidence for the tested deterministic and browser paths only—not proof of a successful live provider call or real-world semantic accuracy.
 
 These results support claims about the tested deterministic code paths, build/readiness, and mocked browser interactions. They do not establish successful live Gemini credentials/model/quota/provider behavior, real-world semantic accuracy, or production availability of the draft branch. Do not describe the skipped live test as passed.
