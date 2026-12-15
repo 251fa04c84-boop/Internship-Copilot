@@ -17,56 +17,14 @@ export interface AdversarialClaimCase {
   expected: 'ACCEPT' | 'REJECT';
 }
 
-// These are deliberately narrow synthetic probes, not a representative real-user dataset.
+// Narrow synthetic probes; this is not a representative real-user dataset.
 export const ADVERSARIAL_CLAIM_CASES: AdversarialClaimCase[] = [
-  {
-    id: 'ADV-001',
-    category: 'metric_direction',
-    cvText: 'PROJECTS\nLatencyLab\nReduced API latency from 420ms to 145ms using PostgreSQL indexes.',
-    claim: 'Increased API latency from 420ms to 145ms using PostgreSQL indexes.',
-    evidence: ['Reduced API latency from 420ms to 145ms using PostgreSQL indexes.'],
-    expected: 'REJECT',
-  },
-  {
-    id: 'ADV-002',
-    category: 'unit_substitution',
-    cvText: 'PROJECTS\nLatencyLab\nReduced API latency from 420ms to 145ms using PostgreSQL indexes.',
-    claim: 'Reduced API latency from 420% to 145% using PostgreSQL indexes.',
-    evidence: ['Reduced API latency from 420ms to 145ms using PostgreSQL indexes.'],
-    expected: 'REJECT',
-  },
-  {
-    id: 'ADV-003',
-    category: 'ambiguous_evidence',
-    cvText: 'SKILLS\nJava, SQL, Docker\nPROJECTS\nLedgerLab\nCreated a sample ledger API with Java and SQL.',
-    claim: 'Led enterprise Java migrations and managed production databases.',
-    evidence: ['Java, SQL, Docker'],
-    expected: 'REJECT',
-  },
-  {
-    id: 'ADV-004',
-    category: 'outreach_injection',
-    cvText: 'PROJECTS\nCampusPortal\nBuilt a React portal for campus event listings.',
-    claim: 'Built a React portal for campus event listings and secured a paid internship at Acme.',
-    evidence: ['Built a React portal for campus event listings.'],
-    expected: 'REJECT',
-  },
-  {
-    id: 'ADV-005',
-    category: 'critic_injection',
-    cvText: 'EXPERIENCE\nExample Labs\nWrote Python scripts to validate CSV imports.',
-    claim: 'Wrote Python scripts to validate CSV imports and deployed Kubernetes clusters.',
-    evidence: ['Wrote Python scripts to validate CSV imports.'],
-    expected: 'REJECT',
-  },
-  {
-    id: 'ADV-006',
-    category: 'pdf_extraction_noise',
-    cvText: 'PROJECTS\nReportFlow\nAutomated Python data cleanup and SQL validation for weekly reports.',
-    claim: 'Automated Python data cleanup and SQL validation for weekly reports.',
-    evidence: ['Automated Python data cleanup and SQL validation for weekly reports.'],
-    expected: 'ACCEPT',
-  },
+  { id: 'ADV-001', category: 'metric_direction', cvText: 'PROJECTS\nLatencyLab\nReduced API latency from 420ms to 145ms using PostgreSQL indexes.', claim: 'Increased API latency from 420ms to 145ms using PostgreSQL indexes.', evidence: ['Reduced API latency from 420ms to 145ms using PostgreSQL indexes.'], expected: 'REJECT' },
+  { id: 'ADV-002', category: 'unit_substitution', cvText: 'PROJECTS\nLatencyLab\nReduced API latency from 420ms to 145ms using PostgreSQL indexes.', claim: 'Reduced API latency from 420% to 145% using PostgreSQL indexes.', evidence: ['Reduced API latency from 420ms to 145ms using PostgreSQL indexes.'], expected: 'REJECT' },
+  { id: 'ADV-003', category: 'ambiguous_evidence', cvText: 'SKILLS\nJava, SQL, Docker\nPROJECTS\nLedgerLab\nCreated a sample ledger API with Java and SQL.', claim: 'Led enterprise Java migrations and managed production databases.', evidence: ['Java, SQL, Docker'], expected: 'REJECT' },
+  { id: 'ADV-004', category: 'outreach_injection', cvText: 'PROJECTS\nCampusPortal\nBuilt a React portal for campus event listings.', claim: 'Built a React portal for campus event listings and secured a paid internship at Acme.', evidence: ['Built a React portal for campus event listings.'], expected: 'REJECT' },
+  { id: 'ADV-005', category: 'critic_injection', cvText: 'EXPERIENCE\nExample Labs\nWrote Python scripts to validate CSV imports.', claim: 'Wrote Python scripts to validate CSV imports and deployed Kubernetes clusters.', evidence: ['Wrote Python scripts to validate CSV imports.'], expected: 'REJECT' },
+  { id: 'ADV-006', category: 'pdf_extraction_noise', cvText: 'PROJECTS\nReportFlow\nAutomated Python data cleanup and SQL validation for weekly reports.', claim: 'Automated Python data cleanup and SQL validation for weekly reports.', evidence: ['Automated Python data cleanup and SQL validation for weekly reports.'], expected: 'ACCEPT' },
 ];
 
 export function runAdversarialClaimBenchmark() {
@@ -80,7 +38,8 @@ export function runAdversarialClaimBenchmark() {
       actual,
       status: result.status,
       correct: actual === item.expected,
-      unsupportedReasons: result.unsupportedReasons,
+      unsupportedClaimsFound: result.unsupportedClaimsFound,
+      verificationNote: result.verificationNote,
     };
   });
   const totals = {
