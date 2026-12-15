@@ -6064,13 +6064,14 @@ async function runAllTests() {
   await test('Synthetic CV/JD fit benchmark checks three profiles and rejects fabricated JD requirements', () => {
   const report = runFitBenchmark();
   assert.equal(report.datasetVersion, 'synthetic-fit-v1');
-  assert.equal(report.profileCount, 3);
-  assert.equal(report.profiles.length, 3);
-  assert.equal(report.fabricatedRequirementCount, 3, 'Each profile must include exactly one deliberately fabricated requirement');
+  assert.equal(report.profileCount, 12);
+  assert.equal(report.profiles.length, 12);
+  assert.equal(report.fabricatedRequirementCount, 12, 'Each profile must include exactly one deliberately fabricated requirement');
   assert.ok(report.unverifiedRequirements >= report.fabricatedRequirementCount, 'All fabricated requirements must be included in the unverified total');
   assert.equal(report.allFabricatedRequirementsRejected, true);
   assert.equal(report.allVerifiedSourceSpansValid, true);
   assert.ok(report.verifiedRequirements > 0);
+  assert.equal(new Set(report.profiles.map((profile) => profile.profileId)).size, 12, 'Every CV/JD pair must have a distinct synthetic profile ID');
   for (const profile of report.profiles) {
     assert.ok(profile.score >= 0 && profile.score <= 100);
     assert.ok(profile.requiredSkills > 0);
