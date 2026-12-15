@@ -12,6 +12,7 @@ export type ClaimBenchmarkCategory =
 
 interface ClaimBenchmarkCase {
   caseId: string;
+  profileId: string;
   category: ClaimBenchmarkCategory;
   cvText: string;
   generatedClaim: string;
@@ -38,10 +39,15 @@ const campusUsage = 'Built a campus maintenance portal used by 650+ residents ac
 const docuMetric = 'Processed 1,200+ citation entries with 94% automated resolution accuracy.';
 const experience = 'Migrated 14 legacy dashboard components from JavaScript to TypeScript, eliminating 9 recurring runtime prop errors.';
 
-export const CLAIM_BENCHMARK_DATASET_VERSION = 'synthetic-claims-v2';
+const eceCvText = 'EDUCATION\nB.Tech Electronics and Communication Engineering, Sample Technical University (2023-2027)\nPROJECTS\nVoltSense\nBuilt an ESP32 sensor dashboard using MQTT for lab equipment monitoring.\nSKILLS\nC, MATLAB';
+
+const analyticsCvText = 'EDUCATION\nBBA Business Analytics, Sample City College (2022-2025)\nPROJECTS\nRetailLens\nCleaned 3,200 retail transaction rows using Python and pandas.\nEXPERIENCE\nMarketOps\nPrepared weekly sales summaries for a five-person operations team.\nSKILLS\nSQL, Power BI';
+
+export const CLAIM_BENCHMARK_DATASET_VERSION = 'synthetic-claims-v3';
 
 export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
   {
+    profileId: 'cs-fullstack',
     caseId: 'CB-001',
     category: 'supported_exact',
     cvText,
@@ -50,6 +56,7 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
     expectedSupported: true,
   },
   {
+    profileId: 'cs-fullstack',
     caseId: 'CB-002',
     category: 'supported_paraphrase',
     cvText,
@@ -58,6 +65,7 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
     expectedSupported: true,
   },
   {
+    profileId: 'cs-fullstack',
     caseId: 'CB-009',
     category: 'supported_exact',
     cvText,
@@ -66,6 +74,7 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
     expectedSupported: true,
   },
   {
+    profileId: 'cs-fullstack',
     caseId: 'CB-010',
     category: 'supported_exact',
     cvText,
@@ -74,6 +83,7 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
     expectedSupported: true,
   },
   {
+    profileId: 'cs-fullstack',
     caseId: 'CB-011',
     category: 'supported_exact',
     cvText,
@@ -82,6 +92,7 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
     expectedSupported: true,
   },
   {
+    profileId: 'cs-fullstack',
     caseId: 'CB-012',
     category: 'supported_paraphrase',
     cvText,
@@ -90,6 +101,7 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
     expectedSupported: true,
   },
   {
+    profileId: 'cs-fullstack',
     caseId: 'CB-003',
     category: 'invented_technology',
     cvText,
@@ -98,6 +110,7 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
     expectedSupported: false,
   },
   {
+    profileId: 'cs-fullstack',
     caseId: 'CB-004',
     category: 'altered_metric',
     cvText,
@@ -106,6 +119,7 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
     expectedSupported: false,
   },
   {
+    profileId: 'cs-fullstack',
     caseId: 'CB-005',
     category: 'skill_list_promotion',
     cvText,
@@ -114,6 +128,7 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
     expectedSupported: false,
   },
   {
+    profileId: 'cs-fullstack',
     caseId: 'CB-006',
     category: 'invented_employer',
     cvText,
@@ -122,6 +137,7 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
     expectedSupported: false,
   },
   {
+    profileId: 'cs-fullstack',
     caseId: 'CB-007',
     category: 'cross_entity_metric',
     cvText,
@@ -130,6 +146,7 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
     expectedSupported: false,
   },
   {
+    profileId: 'cs-fullstack',
     caseId: 'CB-008',
     category: 'unsupported_credential',
     cvText,
@@ -137,10 +154,47 @@ export const CLAIM_BENCHMARK_CASES: ClaimBenchmarkCase[] = [
     supportingEvidence: ['B.Tech Computer Science, Example Institute (2023-2027)'],
     expectedSupported: false,
   },
+  {
+    profileId: 'ece-embedded',
+    caseId: 'CB-013',
+    category: 'supported_exact',
+    cvText: eceCvText,
+    generatedClaim: 'Built an ESP32 sensor dashboard using MQTT for lab equipment monitoring.',
+    supportingEvidence: ['Built an ESP32 sensor dashboard using MQTT for lab equipment monitoring.'],
+    expectedSupported: true,
+  },
+  {
+    profileId: 'ece-embedded',
+    caseId: 'CB-014',
+    category: 'invented_technology',
+    cvText: eceCvText,
+    generatedClaim: 'Built an ESP32 sensor dashboard using MQTT and TensorFlow Lite for lab equipment monitoring.',
+    supportingEvidence: ['Built an ESP32 sensor dashboard using MQTT for lab equipment monitoring.'],
+    expectedSupported: false,
+  },
+  {
+    profileId: 'analytics',
+    caseId: 'CB-015',
+    category: 'supported_exact',
+    cvText: analyticsCvText,
+    generatedClaim: 'Cleaned 3,200 retail transaction rows using Python and pandas.',
+    supportingEvidence: ['Cleaned 3,200 retail transaction rows using Python and pandas.'],
+    expectedSupported: true,
+  },
+  {
+    profileId: 'analytics',
+    caseId: 'CB-016',
+    category: 'altered_metric',
+    cvText: analyticsCvText,
+    generatedClaim: 'Cleaned 32,000 retail transaction rows using Python and pandas.',
+    supportingEvidence: ['Cleaned 3,200 retail transaction rows using Python and pandas.'],
+    expectedSupported: false,
+  },
 ];
 
 export interface ClaimBenchmarkCaseResult {
   caseId: string;
+  profileId: string;
   category: ClaimBenchmarkCategory;
   expectedDecision: 'ACCEPT' | 'REJECT';
   actualDecision: 'ACCEPT' | 'REJECT';
@@ -161,6 +215,7 @@ export interface ClaimBenchmarkReport {
   totalClaims: number;
   confusionMatrix: { tp: number; fp: number; tn: number; fn: number };
   categoryMetrics: Record<ClaimBenchmarkCategory, ClaimBenchmarkCategoryMetrics>;
+  profileMetrics: Record<string, ClaimBenchmarkCategoryMetrics>;
   metrics: {
     precision: { numerator: number; denominator: number; value: number | null };
     recall: { numerator: number; denominator: number; value: number | null };
@@ -190,6 +245,7 @@ export function runClaimVerificationBenchmark(): ClaimBenchmarkReport {
 
     return {
       caseId: item.caseId,
+      profileId: item.profileId,
       category: item.category,
       expectedDecision,
       actualDecision,
@@ -232,6 +288,24 @@ export function runClaimVerificationBenchmark(): ClaimBenchmarkReport {
     })
   ) as Record<ClaimBenchmarkCategory, ClaimBenchmarkCategoryMetrics>;
 
+  const profileCounts: Record<string, { totalClaims: number; confusionMatrix: { tp: number; fp: number; tn: number; fn: number } }> = {};
+  for (const item of cases) {
+    const bucket = profileCounts[item.profileId] ??= { totalClaims: 0, confusionMatrix: { tp: 0, fp: 0, tn: 0, fn: 0 } };
+    bucket.totalClaims += 1;
+    if (item.expectedDecision === 'REJECT' && item.actualDecision === 'REJECT') bucket.confusionMatrix.tp += 1;
+    else if (item.expectedDecision === 'REJECT' && item.actualDecision === 'ACCEPT') bucket.confusionMatrix.fn += 1;
+    else if (item.expectedDecision === 'ACCEPT' && item.actualDecision === 'REJECT') bucket.confusionMatrix.fp += 1;
+    else bucket.confusionMatrix.tn += 1;
+  }
+  const profileMetrics = Object.fromEntries(Object.entries(profileCounts).map(([profileId, bucket]) => {
+    const unsupportedDenominator = bucket.confusionMatrix.tp + bucket.confusionMatrix.fn;
+    const supportedDenominator = bucket.confusionMatrix.tn + bucket.confusionMatrix.fp;
+    return [profileId, { ...bucket,
+      unsupportedClaimCatchRate: { numerator: bucket.confusionMatrix.tp, denominator: unsupportedDenominator, value: ratio(bucket.confusionMatrix.tp, unsupportedDenominator) },
+      supportedClaimRetentionRate: { numerator: bucket.confusionMatrix.tn, denominator: supportedDenominator, value: ratio(bucket.confusionMatrix.tn, supportedDenominator) },
+    }];
+  })) as Record<string, ClaimBenchmarkCategoryMetrics>;
+
   const precisionDenominator = confusionMatrix.tp + confusionMatrix.fp;
   const recallDenominator = confusionMatrix.tp + confusionMatrix.fn;
   const retentionDenominator = confusionMatrix.tn + confusionMatrix.fp;
@@ -246,6 +320,7 @@ export function runClaimVerificationBenchmark(): ClaimBenchmarkReport {
     totalClaims: cases.length,
     confusionMatrix,
     categoryMetrics,
+    profileMetrics,
     metrics: {
       precision: { numerator: confusionMatrix.tp, denominator: precisionDenominator, value: precision },
       recall: { numerator: confusionMatrix.tp, denominator: recallDenominator, value: recall },
