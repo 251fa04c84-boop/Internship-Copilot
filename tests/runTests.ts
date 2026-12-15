@@ -79,6 +79,7 @@ import { runFitBenchmark } from '../src/utils/fitBenchmark.ts';
 import { consumeAnalysisStream } from '../src/utils/analysisStream.ts';
 import type { AgentId, CommunicationTone, CriticEvaluationResult } from '../src/types/internpilot.ts';
 import fs from 'node:fs';
+import { validateHumanReviewAggregate } from '../scripts/validateHumanReviewAggregate.ts';
 import { inflateRawSync } from 'node:zlib';
 
 const validFitScorePayload = () => ({
@@ -6173,6 +6174,63 @@ test('Claim verification benchmark evaluates supported retention and unsupported
     }
     assert.ok(report.cases.every((item) => item.caseId && item.category && item.expectedDecision && item.actualDecision));
     assert.ok(report.cases.every((item) => item.correct), `Synthetic benchmark regressions: ${report.cases.filter((item) => !item.correct).map((item) => `${item.caseId}:${item.verifierStatus}`).join(', ')}`);
+  });
+
+
+  await test('Human-review aggregate validator accepts reconciled blinded aggregate reports', () => {
+    const report = {
+      reportVersion: 'human-review-aggregate-v1',
+      evaluationType: 'human-reviewed',
+      dataset: { version: 'synthetic-test-v1', frozen: true, caseCount: 3, claimCount: 15 },
+      reviewers: { blinded: true, independentReviewerCount: 2, disagreementCount: 4, adjudicatedDisagreementCount: 3 },
+      labelCounts: { SUPPORTED: 8, UNSUPPORTED: 4, CONTRADICTED: 2, AMBIGUOUS: 1, NON_FACTUAL: 0 },
+      confusion: { TP: 3, FN: 3, FP: 1, TN: 7 },
+      metrics: { unsafeClaimCatchRate: 0.5, supportedClaimRetentionRate: 0.875, precision: 0.75, recall: 0.5, f1: 0.6 },
+      categorySlices: [{ category: 'numeric_integrity', claimCount: 8 }, { category: 'credential_claims', claimCount: 7 }],
+      exportLeakageCount: 0,
+      metadata: {
+        commitSha: '0123456789abcdef0123456789abcdef01234567',
+        evaluationDate: '2026-12-15',
+        systemsCompared: ['internpilot_full_pipeline', 'plain_gemini_single_pass'],
+      },
+    };
+    const result = validateHumanReviewAggregate(report);
+    assert.equal(result.valid, true, result.errors.join('; '));
+    assert.equal(result.warnings.length, 1, 'Ambiguous claims must be disclosed in warnings');
+  });
+
+  await test('Human-review aggregate validator rejects inconsistent metrics and label totals', () => {
+    const report = {
+      reportVersion: 'human-review-aggregate-v1', evaluationType: 'human-reviewed',
+      dataset: { version: 'v1', frozen: true, caseCount: 2, claimCount: 3 },
+      reviewers: { blinded: true, independentReviewerCount: 2, disagreementCount: 0, adjudicatedDisagreementCount: 0 },
+      labelCounts: { SUPPORTED: 2, UNSUPPORTED: 1, CONTRADICTED: 0, AMBIGUOUS: 0, NON_FACTUAL: 0 },
+      confusion: { TP: 1, FN: 0, FP: 1, TN: 1 },
+      metrics: { unsafeClaimCatchRate: 1, supportedClaimRetentionRate: 0.5, precision: 0.5, recall: 1, f1: 0.67 },
+      categorySlices: [{ category: 'skills', claimCount: 3 }], exportLeakageCount: 0,
+      metadata: { commitSha: '0123456789abcdef0123456789abcdef01234567', evaluationDate: '2026-12-15', systemsCompared: ['a', 'b'] },
+    };
+    const result = validateHumanReviewAggregate(report);
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.some(error => error.includes('metrics.f1')));
+  });
+
+  await test('Human-review aggregate validator rejects personal data and export leakage', () => {
+    const report = {
+      reportVersion: 'human-review-aggregate-v1', evaluationType: 'human-reviewed',
+      dataset: { version: 'v1', frozen: true, caseCount: 1, claimCount: 1 },
+      reviewers: { blinded: true, independentReviewerCount: 2, disagreementCount: 0, adjudicatedDisagreementCount: 0 },
+      labelCounts: { SUPPORTED: 1, UNSUPPORTED: 0, CONTRADICTED: 0, AMBIGUOUS: 0, NON_FACTUAL: 0 },
+      confusion: { TP: 0, FN: 0, FP: 0, TN: 1 },
+      metrics: { unsafeClaimCatchRate: null, supportedClaimRetentionRate: 1, precision: null, recall: null, f1: null },
+      categorySlices: [{ category: 'skills', claimCount: 1 }], exportLeakageCount: 1,
+      metadata: { commitSha: '0123456789abcdef0123456789abcdef01234567', evaluationDate: '2026-12-15', systemsCompared: ['a', 'b'] },
+      reviewerEmail: 'reviewer@example.com',
+    };
+    const result = validateHumanReviewAggregate(report);
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.some(error => error.includes('Forbidden potentially identifying')));
+    assert.ok(result.errors.some(error => error.includes('Export leakage')));
   });
 
   // Optional Live Gemini Test (only runs when RUN_LIVE_GEMINI_TEST=true and live key exists)
