@@ -48,3 +48,16 @@ The example values illustrate the schema only; they are not measured results. Co
 - Never place private annotation worksheets, consent records, raw CV/JD content, or re-identification keys in the repository.
 
 A passing validator means the aggregate report is internally consistent and passes these structural/privacy checks. It does not independently prove reviewer identity, consent, blinding, annotation quality, or statistical significance. Those remain documented human-process controls.
+
+
+## End-to-end evaluation handoff
+
+1. Freeze and version the synthetic evaluation set before generating outputs. Record its version and case/claim counts.
+2. Generate the blinded pack with `CLAIM_BENCHMARK_LIVE=true GEMINI_API_KEY=...` and `npm run benchmark:gemini:full-pipeline`. The default fixtures are synthetic. Do not substitute real CV/JD data unless the data subjects have given informed consent for the external Gemini processing and the evaluation.
+3. Give reviewers only the blinded pack and the annotation instructions in `HUMAN-REVIEW-EVALUATION-PROTOCOL.md`. Keep the condition key private until independent labels and disagreements are frozen.
+4. Obtain two independent reviews, adjudicate disagreements, and calculate the aggregate metrics from adjudicated labels. Do not invent, interpolate, or infer missing human labels.
+5. Produce an aggregate-only JSON report matching the schema above. Exclude raw CV/JD text, reviewer contact details, per-claim annotations, consent records, and the private condition key.
+6. Run the validator locally with `npm run validate:human-review -- path/to/human-review-aggregate.json`. A pass confirms structural consistency and basic privacy checks only; it is not evidence that the human process actually occurred.
+7. Publish accuracy or superiority claims only after the review process is complete and limitations, sample size, cost, and latency are disclosed.
+
+The benchmark generator, blinded review process, and aggregate validator are separate stages. A generated pack is not a completed human evaluation, and a passing aggregate validator is not a substitute for source annotations or reviewer attestations held securely outside the repository.
