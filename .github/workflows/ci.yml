@@ -55,6 +55,9 @@ jobs:
       - name: Validate synthetic human-review aggregate fixture
         run: npm run validate:human-review -- tests/fixtures/human-review-aggregate-valid.json
 
+      - name: Test human-review aggregate validator against adversarial reports
+        run: npm run test:human-review
+
       - name: Run synthetic claim verification benchmark
         run: npm run benchmark:claims
         env:
