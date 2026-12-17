@@ -61,7 +61,7 @@ Avoid claims such as “most accurate”, “better than all competitors”, “
 - The second verifier execution is deliberately after Critic revision. It must not be parallelized with Critic or skipped.
 - Gemini requests already use `ThinkingLevel.LOW`. Further lowering reasoning is not a responsible first optimization.
 - Independent stages are already parallelized in waves. A strict 60-second timeout would cancel valid work; it would not make the pipeline faster.
-- Per-step durations exist in the agent timeline. The next performance task is to collect real end-to-end and per-agent timing distributions (p50/p95) from consented synthetic CV/JD runs.
+- The pipeline already returns `totalDurationMs` and records per-step `durationMs` in its agent timeline. The missing evidence is a measured distribution across real staging requests; the next performance task is to collect end-to-end and per-agent p50/p95 timings from consented synthetic CV/JD runs.
 - This review does not establish a measured live Gemini latency distribution or a guaranteed sub-60-second completion rate.
 
 ### Evidence and limitations
