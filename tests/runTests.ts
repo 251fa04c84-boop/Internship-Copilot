@@ -646,20 +646,22 @@ async function runAllTests() {
   console.log('INTERNPILOT AI — DETERMINISTIC & ADVERSARIAL ENGINEERING HARDENING TEST SUITE');
   console.log('==============================================================================\n');
 
-  await test('Pass-2 verifier evidence is bounded, deduplicated, string-only, and preserves claims for audit', () => {
-    const sourceLines = Array.from({ length: 25 }, (_, index) => `Verified source line ${index + 1}`);
+  await test('Pass-2 verifier evidence is bounded, relevance-ranked, deduplicated, and string-only', () => {
+    const sourceLines = Array.from({ length: 20 }, (_, index) => `Unrelated project evidence entry ${index + 1}`);
+    const lateRelevantLine = 'Implemented PostgreSQL query optimization to reduce database latency';
     const selected = boundVerifierEvidenceLines(
-      ['Invented evidence must reach the verifier', 42, 'x'.repeat(4001)],
+      'Optimized PostgreSQL queries to reduce database latency',
+      ['Invented unrelated evidence', 42, 'x'.repeat(4001)],
       sourceLines,
-      [sourceLines[0]]
+      [lateRelevantLine, sourceLines[0]]
     );
     assert.equal(selected.length, 20, 'Evidence must never exceed the verifier schema limit');
-    assert.equal(selected[0], 'Invented evidence must reach the verifier');
-    assert.equal(selected[19], sourceLines[18]);
-    assert.equal(new Set(selected).size, selected.length, 'Duplicate evidence must be removed');
-    assert.ok(selected.every((line) => typeof line === 'string' && line.length <= 4000));
+    assert.ok(selected.includes(lateRelevantLine), 'A highly relevant later line must not be lost behind earlier unrelated lines');
     assert.ok(!selected.includes('x'.repeat(4001)), 'Oversized evidence must be excluded');
     assert.ok(!selected.includes('42'), 'Non-string evidence must be excluded');
+    assert.equal(new Set(selected).size, selected.length, 'Duplicate evidence must be removed');
+    assert.ok(selected.every((line) => typeof line === 'string' && line.length <= 4000));
+    assert.ok(selected.indexOf(lateRelevantLine) < selected.indexOf(sourceLines[0]), 'Relevant evidence must rank ahead of unrelated evidence');
   });
 
   const makeValidCriticPayload = () => ({
