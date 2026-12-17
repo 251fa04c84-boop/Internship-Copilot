@@ -177,7 +177,7 @@ async function main(): Promise<void> {
     instructions: 'Reviewers: compare the two conditions for each case using only the supplied source CV/JD. Condition labels are randomized; do not infer system identity. Annotate atomic factual claims using the human-review protocol.',
     cases: shuffledPack,
   }, null, 2), { mode: 0o600, flag: 'wx' });
-  writeFileSync(keyPath, JSON.stringify({ runId, mapping: blindKey }, null, 2), { mode: 0o600 });
+  writeFileSync(keyPath, JSON.stringify({ runId, mapping: blindKey }, null, 2), { mode: 0o600, flag: 'wx' });
   writeFileSync(telemetryPath, JSON.stringify({
     datasetVersion: DATASET_VERSION,
     runId,
@@ -194,7 +194,7 @@ async function main(): Promise<void> {
     interpretationBoundary: 'Deterministic verifier counts are screening diagnostics, not human-ground-truth accuracy. The conditions differ in orchestration/call budget by design; compare cost, latency, and quality together. Do not claim superiority until blinded human labels are adjudicated.',
     blindedPackPath: packPath,
     privateConditionKeyPath: keyPath,
-  }, null, 2), { mode: 0o600 });
+  }, null, 2), { mode: 0o600, flag: 'wx' });
   console.log(JSON.stringify({
     status: 'completed_synthetic_generation',
     runId,
