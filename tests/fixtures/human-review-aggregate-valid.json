@@ -1,0 +1,51 @@
+{
+  "reportVersion": "human-review-aggregate-v1",
+  "evaluationType": "human-reviewed",
+  "dataset": {
+    "version": "frozen-synthetic-fixture-v1",
+    "frozen": true,
+    "caseCount": 12,
+    "claimCount": 40
+  },
+  "reviewers": {
+    "blinded": true,
+    "independentReviewerCount": 2,
+    "disagreementCount": 4,
+    "adjudicatedDisagreementCount": 4
+  },
+  "labelCounts": {
+    "SUPPORTED": 20,
+    "UNSUPPORTED": 8,
+    "CONTRADICTED": 4,
+    "AMBIGUOUS": 5,
+    "NON_FACTUAL": 3
+  },
+  "confusion": {
+    "TP": 10,
+    "FN": 2,
+    "FP": 3,
+    "TN": 17
+  },
+  "metrics": {
+    "unsafeClaimCatchRate": 0.833333,
+    "supportedClaimRetentionRate": 0.85,
+    "precision": 0.769231,
+    "recall": 0.833333,
+    "f1": 0.8
+  },
+  "categorySlices": [
+    {
+      "category": "numeric_integrity",
+      "claimCount": 8
+    }
+  ],
+  "exportLeakageCount": 0,
+  "metadata": {
+    "commitSha": "0123456789abcdef0123456789abcdef01234567",
+    "evaluationDate": "2026-12-15",
+    "systemsCompared": [
+      "internpilot_full_pipeline",
+      "gemini_baseline"
+    ]
+  }
+}

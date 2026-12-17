@@ -18,7 +18,10 @@
     "benchmark:claims:adversarial": "tsx scripts/evaluateAdversarialClaimBenchmark.ts",
     "benchmark:fit": "tsx scripts/evaluateFitBenchmark.ts",
     "benchmark:gemini:synthetic": "tsx scripts/runLiveGeminiSynthetic.ts",
-    "benchmark:gemini:comparison": "tsx scripts/runMatchedGeminiVerifierComparison.ts"
+    "benchmark:gemini:comparison": "tsx scripts/runMatchedGeminiVerifierComparison.ts",
+    "benchmark:gemini:full-pipeline": "tsx scripts/runFullPipelineGeminiComparison.ts",
+    "validate:human-review": "tsx scripts/validateHumanReviewAggregate.ts",
+    "test:human-review": "tsx scripts/testHumanReviewAggregate.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
