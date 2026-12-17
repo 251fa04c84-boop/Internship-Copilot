@@ -83,12 +83,6 @@ export function getToneStyleInstruction(tone: CommunicationTone): string {
  * truncating or weakening the deterministic verification rules.
  */
 export function selectExactCvEvidenceLines(originalCvText: string, ...candidateGroups: unknown[]): string[] {
-  const sourceLines = new Set(
-    originalCvText
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0 && line.length <= 4000)
-  );
   const selected = new Set<string>();
 
   for (const group of candidateGroups) {
@@ -96,7 +90,7 @@ export function selectExactCvEvidenceLines(originalCvText: string, ...candidateG
     for (const candidate of group) {
       if (typeof candidate !== 'string') continue;
       const line = candidate.trim();
-      if (!line || line.length > 4000 || !sourceLines.has(line)) continue;
+      if (!line || line.length > 4000 || !originalCvText.includes(line)) continue;
       selected.add(line);
       if (selected.size >= 20) return Array.from(selected);
     }
