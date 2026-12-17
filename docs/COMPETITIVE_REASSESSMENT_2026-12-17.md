@@ -50,6 +50,7 @@ Avoid claims such as “most accurate”, “better than all competitors”, “
 
 ### Release and integration
 - The production README says the live Render service tracks `main`.
+- Render staging service `internpilot-auth-staging` is live on `feat/explicit-data-transfer-consent-2026-12-17`, deployed from commit `0f410e7db57ec1cb6f5483262cb3ccac0f002f1c` (deployment `dep-dchu7u0m7kps73aqqi60`, live at 2026-12-17 13:31 UTC). Auto-deploy is off. The inspected `/api/analyze` and `/api/analyze/stream` request-log query returned no records, so a successful live analysis is not evidenced.
 - PRs #20, #21, and #22 are open, draft, and unmerged; they form a dependent PR chain.
 - PR #22 head: `0f410e7db57ec1cb6f5483262cb3ccac0f002f1c`. Its latest observed pull-request CI run completed successfully.
 - PR #9 (internship eligibility triage) is also open and draft; it is not in production main.
