@@ -17,7 +17,8 @@ const ALLOWED_KEYS: Record<string, readonly string[]> = {
 };
 const FORBIDDEN_KEYS = /^(claim_?text|cv_?text|resume_?text|job_?description_?text|raw_?(input|output|response)|.*email|.*phone|.*address|full_?name|candidate_?name|source_?text|annotation_?notes)$/i;
 const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
-const PHONE = /(?:\+?\d[\d .()\-]{7,}\d)/;\nconst SAFE_TOKEN = /^[a-z][a-z0-9_-]{0,63}$/;
+const PHONE = /(?:\+?\d[\d .()\-]{7,}\d)/;
+const SAFE_TOKEN = /^[a-z][a-z0-9_-]{0,63}$/;
 
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
