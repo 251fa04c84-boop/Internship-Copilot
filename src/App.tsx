@@ -226,11 +226,11 @@ export default function App() {
   };
 
   const handleRunAnalysis = async (requirementDecisions: Record<string, 'PENDING' | 'ACCEPTED' | 'REJECTED'> = {}) => {
-    // Measures the candidate-visible request-to-final-report wall clock, including auth/session setup.
-    const analysisStartedAt = performance.now();
     activeAnalysisController.current?.abort();
     const controller = new AbortController();
     activeAnalysisController.current = controller;
+    // Measures this run from before session lookup through receipt of the final streamed report.
+    const analysisStartedAt = performance.now();
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     setReport(null);
     setIsRunning(true);
