@@ -25,6 +25,7 @@ rejected('raw text hidden in allowed system label', report => { report.metadata.
 rejected('raw text hidden in allowed category label', report => { report.categorySlices[0].category = 'Candidate worked at Example Corp'; }, /category identifier/);
 rejected('contact information', report => { report.metadata.coordinator = 'reviewer@example.com'; }, /contact information/);
 rejected('unfrozen dataset', report => { report.dataset.frozen = false; }, /dataset\.frozen/);
+rejected('unadjudicated reviewer disagreement', report => { report.reviewers.adjudicatedDisagreementCount = 3; }, /All reviewer disagreements must be adjudicated/);
 rejected('label/confusion mismatch', report => { report.confusion.TP = 9; }, /TP \+ FN/);
 rejected('export leakage', report => { report.exportLeakageCount = 1; }, /Export leakage/);
 
