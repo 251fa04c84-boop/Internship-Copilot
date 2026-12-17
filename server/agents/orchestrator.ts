@@ -76,6 +76,42 @@ export function getToneStyleInstruction(tone: CommunicationTone): string {
   }
 }
 
+/**
+ * Bound model-provided Pass-2 evidence while retaining lines most relevant to
+ * the revised text. Relevance only controls selection; every selected line is
+ * still checked against the original CV by the deterministic verifier.
+ */
+export function boundVerifierEvidenceLines(targetText: unknown, ...candidateGroups: unknown[]): string[] {
+  const selected = new Set<string>();
+
+  for (const group of candidateGroups) {
+    if (!Array.isArray(group)) continue;
+    for (const candidate of group) {
+      if (typeof candidate !== 'string') continue;
+      const line = candidate.trim();
+      if (!line || line.length > 4000) continue;
+      selected.add(line);
+    }
+  }
+
+  const targetTokens = new Set(
+    (typeof targetText === 'string' ? targetText : '')
+      .toLowerCase()
+      .match(/[a-z0-9+#.]{3,}/g) || []
+  );
+
+  return Array.from(selected)
+    .map((line, index) => ({
+      line,
+      index,
+      relevance: (line.toLowerCase().match(/[a-z0-9+#.]{3,}/g) || [])
+        .reduce((score, token) => score + (targetTokens.has(token) ? 1 : 0), 0),
+    }))
+    .sort((a, b) => b.relevance - a.relevance || a.index - b.index)
+    .slice(0, 20)
+    .map(({ line }) => line);
+}
+
 export interface StructuredLLMGenerator {
   generateJson<T>(params: {
     agentId: AgentId;
@@ -596,7 +632,7 @@ CRITICAL CONSTRAINT: You are STRICTLY FORBIDDEN from introducing any new facts, 
       agentName: 'Agent G: Independent Verifier (Pass 2 — Post-Critic)',
       systemInstruction: `You are Agent G (Independent Verifier — Pass 2) of InternPilot AI.
 Audit the Critic-revised CV bullets and outreach messages against the ORIGINAL CV text to guarantee the Critic did not introduce any new unverified facts, numbers, or skills during stylistic revision.
-Return exact verbatim supporting CV lines for every item. Automatically rewrite or remove any claim that drifted from the original CV.`,
+Return only the 1–3 most relevant exact verbatim CV source lines for each item (never more than 20 lines per evidence array; each line must be at most 4000 characters). Do not return the full CV, paragraphs, explanations, or non-string evidence. Automatically rewrite or remove any claim that drifted from the original CV.`,
       prompt: `--- ORIGINAL CV (GROUND TRUTH) ---\n${cvText}\n\n--- CRITIC-REVISED BULLETS TO AUDIT ---\n${JSON.stringify(criticEvaluation.revisedBullets)}\n\n--- CRITIC-REVISED COMMUNICATION TO AUDIT ---\n${JSON.stringify(criticEvaluation.revisedCommunication)}`,
       schema: independentVerifierSchema,
       validator: (raw) => {
@@ -614,14 +650,10 @@ Return exact verbatim supporting CV lines for every item. Automatically rewrite 
           // for a revised bullet containing multiple independently supported claims.
           // Pass 2 still re-verifies every supplied line and binds each claim to its own
           // evidence, so retaining the full candidate set does not bypass the gate.
-          const candidateLines = Array.from(
-            new Set([
-              ...(criticBullet.claimedEvidenceLine && criticBullet.claimedEvidenceLine.trim()
-                ? [criticBullet.claimedEvidenceLine]
-                : []),
-              ...(modelBullet && Array.isArray(modelBullet.supportingCvLines) ? modelBullet.supportingCvLines : []),
-              ...(pass1Bullet ? pass1Bullet.supportingCvLines : []),
-            ])
+          const candidateLines = boundVerifierEvidenceLines(criticBullet.bulletText,
+            criticBullet.claimedEvidenceLine ? [criticBullet.claimedEvidenceLine] : [],
+            modelBullet?.supportingCvLines,
+            pass1Bullet?.supportingCvLines
           );
 
           return {
@@ -646,11 +678,12 @@ Return exact verbatim supporting CV lines for every item. Automatically rewrite 
           originalLinkedinMessage: criticEvaluation.revisedCommunication.linkedinMessage,
           finalLinkedinMessage: criticEvaluation.revisedCommunication.linkedinMessage,
           status: rawObj.communication?.status || 'VERIFIED',
-          supportingCvLines: [
-            ...(criticEvaluation.revisedCommunication.claimedEvidenceLines || []),
-            ...(rawObj.communication?.supportingCvLines || []),
-            ...(initialVerification.communication.supportingCvLines || []),
-          ],
+          supportingCvLines: boundVerifierEvidenceLines(
+            [criticEvaluation.revisedCommunication.emailBody, criticEvaluation.revisedCommunication.linkedinMessage].join('\n'),
+            criticEvaluation.revisedCommunication.claimedEvidenceLines,
+            rawObj.communication?.supportingCvLines,
+            initialVerification.communication.supportingCvLines
+          ),
           unsupportedClaimsRemoved: rawObj.communication?.unsupportedClaimsRemoved || [],
           verificationNote: rawObj.communication?.verificationNote || 'Post-Critic communication audit.',
         };
