@@ -77,12 +77,11 @@ export function getToneStyleInstruction(tone: CommunicationTone): string {
 }
 
 /**
- * Bound model-provided Pass-2 evidence without hiding unsupported claims.
- * The deterministic verifier must receive questionable evidence so it can
- * rewrite or remove the associated claim; this helper only enforces shape,
- * size, deduplication, and the schema's maximum item count.
+ * Bound model-provided Pass-2 evidence while retaining lines most relevant to
+ * the revised text. Relevance only controls selection; every selected line is
+ * still checked against the original CV by the deterministic verifier.
  */
-export function boundVerifierEvidenceLines(...candidateGroups: unknown[]): string[] {
+export function boundVerifierEvidenceLines(targetText: unknown, ...candidateGroups: unknown[]): string[] {
   const selected = new Set<string>();
 
   for (const group of candidateGroups) {
@@ -92,11 +91,25 @@ export function boundVerifierEvidenceLines(...candidateGroups: unknown[]): strin
       const line = candidate.trim();
       if (!line || line.length > 4000) continue;
       selected.add(line);
-      if (selected.size >= 20) return Array.from(selected);
     }
   }
 
-  return Array.from(selected);
+  const targetTokens = new Set(
+    (typeof targetText === 'string' ? targetText : '')
+      .toLowerCase()
+      .match(/[a-z0-9+#.]{3,}/g) || []
+  );
+
+  return Array.from(selected)
+    .map((line, index) => ({
+      line,
+      index,
+      relevance: (line.toLowerCase().match(/[a-z0-9+#.]{3,}/g) || [])
+        .reduce((score, token) => score + (targetTokens.has(token) ? 1 : 0), 0),
+    }))
+    .sort((a, b) => b.relevance - a.relevance || a.index - b.index)
+    .slice(0, 20)
+    .map(({ line }) => line);
 }
 
 export interface StructuredLLMGenerator {
@@ -637,7 +650,8 @@ Return only the 1–3 most relevant exact verbatim CV source lines for each item
           // for a revised bullet containing multiple independently supported claims.
           // Pass 2 still re-verifies every supplied line and binds each claim to its own
           // evidence, so retaining the full candidate set does not bypass the gate.
-          const candidateLines = boundVerifierEvidenceLines(criticBullet.claimedEvidenceLine ? [criticBullet.claimedEvidenceLine] : [],
+          const candidateLines = boundVerifierEvidenceLines(criticBullet.bulletText,
+            criticBullet.claimedEvidenceLine ? [criticBullet.claimedEvidenceLine] : [],
             modelBullet?.supportingCvLines,
             pass1Bullet?.supportingCvLines
           );
@@ -664,7 +678,9 @@ Return only the 1–3 most relevant exact verbatim CV source lines for each item
           originalLinkedinMessage: criticEvaluation.revisedCommunication.linkedinMessage,
           finalLinkedinMessage: criticEvaluation.revisedCommunication.linkedinMessage,
           status: rawObj.communication?.status || 'VERIFIED',
-          supportingCvLines: boundVerifierEvidenceLines(criticEvaluation.revisedCommunication.claimedEvidenceLines,
+          supportingCvLines: boundVerifierEvidenceLines(
+            [criticEvaluation.revisedCommunication.emailBody, criticEvaluation.revisedCommunication.linkedinMessage].join('\n'),
+            criticEvaluation.revisedCommunication.claimedEvidenceLines,
             rawObj.communication?.supportingCvLines,
             initialVerification.communication.supportingCvLines
           ),
