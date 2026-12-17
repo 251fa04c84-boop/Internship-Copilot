@@ -20,9 +20,12 @@ rejected('unknown root field carrying raw CV', report => { report.candidateProfi
 rejected('unknown nested metadata field carrying disguised PII', report => { (report.metadata as Record<string, unknown>).reviewContext = { privateMemo: 'Contact candidate at reviewer@example.com' }; }, /reviewContext/);
 rejected('unexpected nested object in compared systems', report => { (report.metadata as Record<string, unknown>).systemsCompared = ['InternPilot', { label: 'candidate@example.com' }]; }, /systemsCompared must identify/);
 rejected('unknown category slice field', report => { report.categorySlices[0].reviewerNotes = 'synthetic raw annotation'; }, /reviewerNotes/);
+rejected('raw text hidden in allowed dataset version', report => { report.dataset.version = 'Candidate CV: worked at Example Corp'; }, /dataset.version must be a short lowercase identifier/);
+rejected('raw text hidden in allowed system label', report => { report.metadata.systemsCompared = ['InternPilot full candidate resume text', 'gemini_baseline']; }, /systemsCompared must identify/);
+rejected('raw text hidden in allowed category label', report => { report.categorySlices[0].category = 'Candidate worked at Example Corp'; }, /category identifier/);
 rejected('contact information', report => { report.metadata.coordinator = 'reviewer@example.com'; }, /contact information/);
 rejected('unfrozen dataset', report => { report.dataset.frozen = false; }, /dataset\.frozen/);
 rejected('label/confusion mismatch', report => { report.confusion.TP = 9; }, /TP \+ FN/);
 rejected('export leakage', report => { report.exportLeakageCount = 1; }, /Export leakage/);
 
-console.log('Human-review aggregate validator tests passed: 1 valid fixture + 10 rejected adversarial cases.');
+console.log('Human-review aggregate validator tests passed: 1 valid fixture + 13 rejected adversarial cases.');
