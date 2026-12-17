@@ -117,7 +117,7 @@ export function validateHumanReviewAggregate(report: unknown): ValidationResult 
 
   const metrics = isRecord(report.metrics) ? report.metrics : null;
   if (!metrics) errors.push('metrics object is required.');
-  if (metrics) rejectUnknownKeys(metrics, 'metrics', '$.metrics', errors);\n  if (metrics) rejectUnknownKeys(metrics, 'metrics', '$.metrics', errors);
+  if (metrics) rejectUnknownKeys(metrics, 'metrics', '$.metrics', errors);
   if (metrics && confusion && ['TP','FN','FP','TN'].every(key => finiteCount(confusion[key]))) {
     const tp = Number(confusion.TP), fn = Number(confusion.FN), fp = Number(confusion.FP), tn = Number(confusion.TN);
     const precision = ratio(tp, tp + fp);
@@ -152,7 +152,9 @@ export function validateHumanReviewAggregate(report: unknown): ValidationResult 
     report.categorySlices.forEach((slice, index) => {
       if (!isRecord(slice) || typeof slice.category !== 'string' || !slice.category.trim()) {
         errors.push(`categorySlices[${index}] requires a category name.`);
-      } else {\n        rejectUnknownKeys(slice, 'categorySlice', `categorySlices[${index}]`, errors);\n        if (!finiteCount(slice.claimCount) || slice.claimCount < 1) {
+      } else {
+        rejectUnknownKeys(slice, 'categorySlice', `categorySlices[${index}]`, errors);
+        if (!finiteCount(slice.claimCount) || slice.claimCount < 1) {
         errors.push(`categorySlices[${index}].claimCount must be a positive integer.`);
       }
     });
