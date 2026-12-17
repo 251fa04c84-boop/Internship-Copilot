@@ -54,7 +54,7 @@ import {
   getConfiguredModelName,
   isRetryableGeminiError,
   runInternPilotPipeline,
-  selectExactCvEvidenceLines,
+  boundVerifierEvidenceLines,
   waitForRetryDelay,
 } from '../server/agents/orchestrator.ts';
 import {
@@ -646,18 +646,20 @@ async function runAllTests() {
   console.log('INTERNPILOT AI — DETERMINISTIC & ADVERSARIAL ENGINEERING HARDENING TEST SUITE');
   console.log('==============================================================================\n');
 
-  await test('Pass-2 verifier evidence is exact, deduplicated, string-only, and capped at 20 CV lines', () => {
+  await test('Pass-2 verifier evidence is bounded, deduplicated, string-only, and preserves claims for audit', () => {
     const sourceLines = Array.from({ length: 25 }, (_, index) => `Verified source line ${index + 1}`);
-    const selected = selectExactCvEvidenceLines(
-      sourceLines.join('\n'),
+    const selected = boundVerifierEvidenceLines(
+      ['Invented evidence must reach the verifier', 42, 'x'.repeat(4001)],
       sourceLines,
-      [sourceLines[0], 42, 'Invented evidence line', 'x'.repeat(4001)]
+      [sourceLines[0]]
     );
     assert.equal(selected.length, 20, 'Evidence must never exceed the verifier schema limit');
-    assert.equal(selected[0], sourceLines[0]);
-    assert.equal(selected[19], sourceLines[19]);
+    assert.equal(selected[0], 'Invented evidence must reach the verifier');
+    assert.equal(selected[19], sourceLines[18]);
     assert.equal(new Set(selected).size, selected.length, 'Duplicate evidence must be removed');
-    assert.ok(selected.every((line) => sourceLines.includes(line)), 'Only exact original CV lines may survive');
+    assert.ok(selected.every((line) => typeof line === 'string' && line.length <= 4000));
+    assert.ok(!selected.includes('x'.repeat(4001)), 'Oversized evidence must be excluded');
+    assert.ok(!selected.includes('42'), 'Non-string evidence must be excluded');
   });
 
   const makeValidCriticPayload = () => ({
