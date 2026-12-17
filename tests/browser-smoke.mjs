@@ -119,6 +119,18 @@ try {
   await page.getByText('Sample result:', { exact: false }).waitFor();
   await page.getByRole('status').filter({ hasText: 'Sample result:' }).filter({ hasText: 'a pre-written example, not generated from your CV.' }).waitFor();
 
+  // The results summary must explain when the displayed fit score is provisional.
+  const provisionalNoticeTitle = page.locator('#step-3-results')
+    .getByText('Provisional fit score — job requirements still need your review.', { exact: true });
+  await provisionalNoticeTitle.waitFor();
+  const provisionalNotice = provisionalNoticeTitle.locator('xpath=..');
+  const initialNoticeText = await provisionalNotice.textContent();
+  const initialNoticeCounts = initialNoticeText?.match(/(\d+) of 15 extracted requirements are pending review; (\d+) source-verified requirements are currently approved for skill scoring/);
+  if (!initialNoticeCounts || Number(initialNoticeCounts[1]) <= 0 || Number(initialNoticeCounts[2]) <= 0) {
+    throw new Error(`The provisional-score notice must show non-zero pending and approved counts; received: ${initialNoticeText}`);
+  }
+  const initialApprovedRequirementCount = Number(initialNoticeCounts[2]);
+
   await page.getByRole('heading', { name: 'Internship Eligibility Triage' }).waitFor();
   const scoreBeforeEligibilityReview = await page.getByRole('tab', { name: /Fit Score/ }).textContent();
   await page.getByRole('button', { name: 'Confirm (self-reported)' }).first().click();
@@ -159,6 +171,14 @@ try {
   const recalculateDemoButton = page.getByRole('button', { name: 'Recalculate sample score' });
   await recalculateDemoButton.waitFor();
   await recalculateDemoButton.click();
+
+  const recalculatedNoticeText = await provisionalNotice.textContent();
+  const recalculatedNoticeCounts = recalculatedNoticeText?.match(/(\d+) of 15 extracted requirements are pending review; (\d+) source-verified requirements are currently approved for skill scoring/);
+  if (!recalculatedNoticeCounts
+    || Number(recalculatedNoticeCounts[1]) <= 0
+    || Number(recalculatedNoticeCounts[2]) !== initialApprovedRequirementCount - 1) {
+    throw new Error(`The provisional-score notice must update its approved count after rejecting Docker; received: ${recalculatedNoticeText}`);
+  }
 
   await page.getByRole('tab', { name: /Tailored Bullets/ }).click();
   await page.getByRole('button', { name: 'Copy All Verified Bullets' }).waitFor();
