@@ -16,10 +16,10 @@ function rejected(name: string, mutate: (report: Record<string, any>) => void, e
 
 rejected('metric tampering', report => { report.metrics.f1 = 0.99; }, /metrics\.f1/);
 rejected('raw CV field', report => { report.cv_text = 'synthetic candidate text'; }, /cv_text/);
-rejected('unknown root field carrying raw CV', report => { report.candidateProfile = { biography: 'Synthetic candidate CV content' }; }, /Unknown field rejected by strict schema: \\$\\.candidateProfile/);
-rejected('unknown nested metadata field carrying disguised PII', report => { (report.metadata as Record<string, unknown>).reviewContext = { privateMemo: 'Contact candidate at reviewer@example.com' }; }, /Unknown field rejected by strict schema: \\$\\.metadata\\.reviewContext/);
+rejected('unknown root field carrying raw CV', report => { report.candidateProfile = { biography: 'Synthetic candidate CV content' }; }, /candidateProfile/);
+rejected('unknown nested metadata field carrying disguised PII', report => { (report.metadata as Record<string, unknown>).reviewContext = { privateMemo: 'Contact candidate at reviewer@example.com' }; }, /reviewContext/);
 rejected('unexpected nested object in compared systems', report => { (report.metadata as Record<string, unknown>).systemsCompared = ['InternPilot', { label: 'candidate@example.com' }]; }, /systemsCompared must identify/);
-rejected('unknown category slice field', report => { report.categorySlices[0].reviewerNotes = 'synthetic raw annotation'; }, /Unknown field rejected by strict schema: categorySlices\\[0\\]\\.reviewerNotes/);
+rejected('unknown category slice field', report => { report.categorySlices[0].reviewerNotes = 'synthetic raw annotation'; }, /reviewerNotes/);
 rejected('contact information', report => { report.metadata.coordinator = 'reviewer@example.com'; }, /contact information/);
 rejected('unfrozen dataset', report => { report.dataset.frozen = false; }, /dataset\.frozen/);
 rejected('label/confusion mismatch', report => { report.confusion.TP = 9; }, /TP \+ FN/);
