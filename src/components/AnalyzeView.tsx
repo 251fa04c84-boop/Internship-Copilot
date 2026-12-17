@@ -84,6 +84,67 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   const [requirementReviews, setRequirementReviews] = useState<Record<string, RequirementReviewStatus>>({});
   const [eligibilityReviews, setEligibilityReviews] = useState<Record<string, EligibilityAssessmentState>>({});
   const [hasPendingRequirementChanges, setHasPendingRequirementChanges] = useState(false);
+  const [pendingAnalysisDecisions, setPendingAnalysisDecisions] = useState<Record<string, RequirementReviewStatus> | null>(null);
+  const consentDialogRef = useRef<HTMLElement | null>(null);
+  const consentTriggerRef = useRef<HTMLElement | null>(null);
+
+  // Require a fresh, explicit confirmation before each real CV/JD transfer.
+  const requestAnalysis = (decisions?: Record<string, RequirementReviewStatus>) => {
+    consentTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPendingAnalysisDecisions(decisions ?? {});
+  };
+
+  // Keep keyboard users inside the consent dialog and restore focus when it closes.
+  const isConsentOpen = pendingAnalysisDecisions !== null;
+  useEffect(() => {
+    if (!isConsentOpen) return;
+    const dialog = consentDialogRef.current;
+    const getFocusable = () => dialog
+      ? Array.from(dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )).filter((element) => element.getAttribute('aria-hidden') !== 'true')
+      : [];
+    const focusable = getFocusable();
+    (focusable[0] ?? dialog)?.focus();
+
+    const handleDialogKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setPendingAnalysisDecisions(null);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const items = getFocusable();
+      if (items.length === 0) {
+        event.preventDefault();
+        dialog?.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !dialog?.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !dialog?.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleDialogKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleDialogKeyDown);
+      consentTriggerRef.current?.focus();
+      consentTriggerRef.current = null;
+    };
+  }, [isConsentOpen]);
+
+  const confirmAnalysisTransfer = () => {
+    if (pendingAnalysisDecisions === null) return;
+    const decisions = pendingAnalysisDecisions;
+    setPendingAnalysisDecisions(null);
+    onRunAnalysis(Object.keys(decisions).length > 0 ? decisions : undefined);
+  };
 
   // The server-returned ledger is authoritative after every completed analysis.
   // This prevents decisions from a previous JD/run lingering in the review controls.
@@ -225,7 +286,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
       return;
     }
     setLocalValidationErrors({});
-    onRunAnalysis();
+    requestAnalysis();
   };
 
   const handleCopyText = async (id: string, text: string) => {
@@ -357,6 +418,36 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
           </button>
         </div>
       </div>
+
+      {pendingAnalysisDecisions !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="presentation">
+          <section
+            ref={consentDialogRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="data-transfer-consent-title"
+            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+          >
+            <div className="flex items-start gap-3">
+              <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <div>
+                <h2 id="data-transfer-consent-title" className="text-lg font-semibold text-slate-900 dark:text-slate-100">Before you send your data</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-300">
+                  Your CV and job-description text will be sent to the InternPilot server and configured Google Gemini model to generate this analysis. The analysis input fields are held in app memory and are not automatically saved to the Tracker or browser storage. Tracker entries can contain application details and optional notes that you choose to save. Hosting and AI providers may apply their own retention policies; InternPilot cannot guarantee provider-side deletion.
+                </p>
+                <p className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-300">
+                  Continue only if you have the right to share these documents with these services. You can cancel without sending them.
+                </p>
+              </div>
+            </div>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setPendingAnalysisDecisions(null)} className="min-h-[44px] rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button>
+              <button type="button" onClick={confirmAnalysisTransfer} className="min-h-[44px] rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Continue and send for analysis</button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* Clearly labeled SAMPLE banner when sample data is loaded */}
       {isSampleLoaded && (
@@ -763,7 +854,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
               )}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 pt-4">
                 <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Only accepted, source-verified skills affect the required/preferred skill components. Inferred-category items cannot be accepted. Project/experience and education components remain separately scored. {report.isDeterministicDemo ? 'The synthetic Judge Demo recalculates its score locally with the same deterministic scoring function; other agent outputs remain the prepared sample.' : 'Recalculating reruns the full analysis pipeline.'}</p>
-                <button type="button" disabled={isRunning || report.jobRequirementLedger.requirements.length === 0} onClick={() => report.isDeterministicDemo ? onRecalculateJudgeDemo(requirementReviews) : onRunAnalysis(requirementReviews)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50">{report.isDeterministicDemo ? 'Recalculate sample score' : 'Recalculate using my reviews'}</button>
+                <button type="button" disabled={isRunning || report.jobRequirementLedger.requirements.length === 0} onClick={() => report.isDeterministicDemo ? onRecalculateJudgeDemo(requirementReviews) : requestAnalysis(requirementReviews)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50">{report.isDeterministicDemo ? 'Recalculate sample score' : 'Recalculate using my reviews'}</button>
               </div>
             </div></details>
           )}

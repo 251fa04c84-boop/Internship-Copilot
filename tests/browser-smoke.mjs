@@ -251,11 +251,52 @@ try {
   });
 
   const runButton = page.getByRole('button', { name: /Analyze my fit/i });
+  const confirmFreshTransfer = async () => {
+    const dialog = page.getByRole('dialog', { name: 'Before you send your data' });
+    await dialog.waitFor();
+    await dialog.getByRole('button', { name: 'Continue and send for analysis' }).click();
+  };
   const firstRequest = page.waitForRequest(
     (request) => request.method() === 'POST' && request.url().endsWith('/api/analyze/stream'),
     { timeout: 10000 }
   );
   await runButton.click();
+  const consentDialog = page.getByRole('dialog', { name: 'Before you send your data' });
+  await consentDialog.waitFor();
+  const analyzeButton = runButton;
+  const consentButtons = consentDialog.getByRole('button');
+  await consentButtons.first().waitFor();
+  await page.keyboard.press('Shift+Tab');
+  if (await consentButtons.last().evaluate((element) => element !== document.activeElement)) {
+    throw new Error('Shift+Tab must wrap focus to the last control in the consent dialog.');
+  }
+  await page.keyboard.press('Tab');
+  if (await consentButtons.first().evaluate((element) => element !== document.activeElement)) {
+    throw new Error('Tab must wrap focus to the first control in the consent dialog.');
+  }
+  await page.keyboard.press('Escape');
+  if (await consentDialog.count() !== 0 || await analyzeButton.evaluate((element) => element !== document.activeElement)) {
+    throw new Error('Escape must close consent and restore focus to the Analyze button.');
+  }
+  await runButton.click();
+  await consentDialog.waitFor();
+  const consentDisclosure = await consentDialog.textContent();
+  if (!consentDisclosure?.includes('not automatically saved to the Tracker or browser storage')
+    || !consentDisclosure.includes('optional notes that you choose to save')
+    || !consentDisclosure.includes('cannot guarantee provider-side deletion')) {
+    throw new Error(`The transfer confirmation must accurately disclose app storage and provider retention boundaries; received: ${consentDisclosure}`);
+  }
+  if (requestCount !== 0) {
+    throw new Error('CV/JD data must not be sent before explicit transfer confirmation.');
+  }
+  await consentDialog.getByRole('button', { name: 'Cancel' }).click();
+  if (requestCount !== 0 || await consentDialog.count() !== 0) {
+    throw new Error('Cancelling data-transfer confirmation must close the dialog without sending CV/JD data.');
+  }
+  await runButton.click();
+  const confirmedDialog = page.getByRole('dialog', { name: 'Before you send your data' });
+  await confirmedDialog.waitFor();
+  await confirmedDialog.getByRole('button', { name: 'Continue and send for analysis' }).click();
   await firstRequest;
   const cancelButton = page.getByRole('button', { name: /Cancel current analysis/i });
   await cancelButton.waitFor();
@@ -263,6 +304,7 @@ try {
   await page.getByText('Analysis cancelled. You can safely retry.').waitFor();
   await runButton.waitFor();
   await runButton.click();
+  await confirmFreshTransfer();
   await page.getByText('Preview retry check: request reached the server.').waitFor();
   if (requestCount !== 2) {
     throw new Error(`Expected 2 analysis attempts after cancellation and retry; received ${requestCount}.`);
@@ -275,6 +317,7 @@ try {
     { timeout: 10000 }
   );
   await runButton.click();
+  await confirmFreshTransfer();
   await editRequest;
   await page.locator('#cv-textarea').fill('REPLACEMENT TEST CANDIDATE\nBSc Computer Science\nBuilt a React application and a Node.js API with REST endpoints.\nWrote automated tests and improved reliability through debugging.\nThis updated CV content is intentionally long enough to pass client-side validation.');
   await runButton.waitFor({ state: 'visible' });
@@ -362,6 +405,7 @@ try {
     { timeout: 10000 }
   );
   await runButton.click();
+  await confirmFreshTransfer();
   await jdEditRequest;
   await page.locator('#jd-textarea').fill('Software Engineering Intern role. Required skills include React, Node.js, REST APIs, automated testing, debugging, collaboration, and clear technical communication. The candidate will build and test web application features with the engineering team.');
   if (!(await runButton.isEnabled())) {
