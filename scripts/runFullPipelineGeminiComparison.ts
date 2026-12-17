@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, lstatSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import {
   runInternPilotPipeline,
@@ -60,9 +60,16 @@ function shuffle<T>(items: T[]): T[] {
 async function main(): Promise<void> {
   const apiKey = requireOptIn();
   const model = getConfiguredModelName(process.env.GEMINI_MODEL);
-  const outputDir = process.env.HUMAN_REVIEW_OUTPUT_DIR || 'human-review-private';
-  mkdirSync(outputDir, { recursive: true, mode: 0o700 });
-  // Tighten existing directories too; mkdir's mode is ignored when the path already exists.
+  const outputRoot = resolve(process.env.HUMAN_REVIEW_OUTPUT_DIR || 'human-review-private');
+  mkdirSync(outputRoot, { recursive: true });
+  const rootStat = lstatSync(outputRoot);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) throw new Error('HUMAN_REVIEW_OUTPUT_DIR must resolve to a real directory, not a symlink or file.');
+  const timestamp = new Date().toISOString();
+  const runId = timestamp.replace(/[:.]/g, '-') + '-' + randomUUID().slice(0, 8);
+  const outputDir = join(outputRoot, 'run-' + runId);
+  mkdirSync(outputDir, { mode: 0o700 });
+  const runStat = lstatSync(outputDir);
+  if (runStat.isSymbolicLink() || !runStat.isDirectory()) throw new Error('Private review run directory could not be created safely.');
   chmodSync(outputDir, 0o700);
   let pipelineHttpRequests = 0;
   let baselineHttpRequests = 0;
@@ -159,8 +166,6 @@ async function main(): Promise<void> {
     });
   }
 
-  const timestamp = new Date().toISOString();
-  const runId = timestamp.replace(/[:.]/g, '-');
   const shuffledPack = shuffle(reviewCases);
   const packPath = join(outputDir, `blinded-review-pack-${runId}.json`);
   const keyPath = join(outputDir, `condition-key-private-${runId}.json`);
@@ -171,7 +176,7 @@ async function main(): Promise<void> {
     timestamp,
     instructions: 'Reviewers: compare the two conditions for each case using only the supplied source CV/JD. Condition labels are randomized; do not infer system identity. Annotate atomic factual claims using the human-review protocol.',
     cases: shuffledPack,
-  }, null, 2), { mode: 0o600 });
+  }, null, 2), { mode: 0o600, flag: 'wx' });
   writeFileSync(keyPath, JSON.stringify({ runId, mapping: blindKey }, null, 2), { mode: 0o600 });
   writeFileSync(telemetryPath, JSON.stringify({
     datasetVersion: DATASET_VERSION,
