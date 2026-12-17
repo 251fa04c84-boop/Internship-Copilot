@@ -226,6 +226,8 @@ export default function App() {
   };
 
   const handleRunAnalysis = async (requirementDecisions: Record<string, 'PENDING' | 'ACCEPTED' | 'REJECTED'> = {}) => {
+    // Measures the candidate-visible request-to-final-report wall clock, including auth/session setup.
+    const analysisStartedAt = performance.now();
     activeAnalysisController.current?.abort();
     const controller = new AbortController();
     activeAnalysisController.current = controller;
@@ -301,7 +303,9 @@ export default function App() {
         }
       });
       if (activeAnalysisController.current !== controller) return;
-      setReport(finalReport);
+      const clientElapsedMs = Math.round(performance.now() - analysisStartedAt);
+      const reportWithClientTiming = { ...finalReport, clientElapsedMs };
+      setReport(reportWithClientTiming);
       setTimeline(finalReport.timeline);
     } catch (err) {
       if (activeAnalysisController.current === controller && !controller.signal.aborted) {
