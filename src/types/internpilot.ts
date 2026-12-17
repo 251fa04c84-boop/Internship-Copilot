@@ -275,6 +275,8 @@ export interface FullAnalysisReport {
   timeline: AgentTimelineEvent[];
   /** Actual end-to-end server pipeline duration, including parallel overlap. */
   totalDurationMs?: number;
+  /** Browser-measured request-to-final-report duration, including session setup and streaming. */
+  clientElapsedMs?: number;
   generatedAt: string;
   communicationTone?: CommunicationTone;
   /** True only for the local synthetic Judge Demo fixture; enables offline score-only recalculation. */
