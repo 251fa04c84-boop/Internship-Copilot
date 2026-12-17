@@ -77,12 +77,12 @@ export function getToneStyleInstruction(tone: CommunicationTone): string {
 }
 
 /**
- * Keep Pass-2 evidence bounded and trustworthy before the strict verifier gate.
- * Only exact, non-empty source lines from the original CV are eligible; malformed,
- * oversized, duplicate, and model-invented evidence entries are ignored rather than
- * truncating or weakening the deterministic verification rules.
+ * Bound model-provided Pass-2 evidence without hiding unsupported claims.
+ * The deterministic verifier must receive questionable evidence so it can
+ * rewrite or remove the associated claim; this helper only enforces shape,
+ * size, deduplication, and the schema's maximum item count.
  */
-export function selectExactCvEvidenceLines(originalCvText: string, ...candidateGroups: unknown[]): string[] {
+export function boundVerifierEvidenceLines(...candidateGroups: unknown[]): string[] {
   const selected = new Set<string>();
 
   for (const group of candidateGroups) {
@@ -90,7 +90,7 @@ export function selectExactCvEvidenceLines(originalCvText: string, ...candidateG
     for (const candidate of group) {
       if (typeof candidate !== 'string') continue;
       const line = candidate.trim();
-      if (!line || line.length > 4000 || !originalCvText.includes(line)) continue;
+      if (!line || line.length > 4000) continue;
       selected.add(line);
       if (selected.size >= 20) return Array.from(selected);
     }
@@ -637,9 +637,7 @@ Return only the 1–3 most relevant exact verbatim CV source lines for each item
           // for a revised bullet containing multiple independently supported claims.
           // Pass 2 still re-verifies every supplied line and binds each claim to its own
           // evidence, so retaining the full candidate set does not bypass the gate.
-          const candidateLines = selectExactCvEvidenceLines(
-            cvText,
-            criticBullet.claimedEvidenceLine ? [criticBullet.claimedEvidenceLine] : [],
+          const candidateLines = boundVerifierEvidenceLines(criticBullet.claimedEvidenceLine ? [criticBullet.claimedEvidenceLine] : [],
             modelBullet?.supportingCvLines,
             pass1Bullet?.supportingCvLines
           );
@@ -666,9 +664,7 @@ Return only the 1–3 most relevant exact verbatim CV source lines for each item
           originalLinkedinMessage: criticEvaluation.revisedCommunication.linkedinMessage,
           finalLinkedinMessage: criticEvaluation.revisedCommunication.linkedinMessage,
           status: rawObj.communication?.status || 'VERIFIED',
-          supportingCvLines: selectExactCvEvidenceLines(
-            cvText,
-            criticEvaluation.revisedCommunication.claimedEvidenceLines,
+          supportingCvLines: boundVerifierEvidenceLines(criticEvaluation.revisedCommunication.claimedEvidenceLines,
             rawObj.communication?.supportingCvLines,
             initialVerification.communication.supportingCvLines
           ),
