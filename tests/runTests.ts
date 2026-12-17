@@ -54,6 +54,7 @@ import {
   getConfiguredModelName,
   isRetryableGeminiError,
   runInternPilotPipeline,
+  selectExactCvEvidenceLines,
   waitForRetryDelay,
 } from '../server/agents/orchestrator.ts';
 import {
@@ -644,6 +645,20 @@ async function runAllTests() {
   console.log('==============================================================================');
   console.log('INTERNPILOT AI — DETERMINISTIC & ADVERSARIAL ENGINEERING HARDENING TEST SUITE');
   console.log('==============================================================================\n');
+
+  await test('Pass-2 verifier evidence is exact, deduplicated, string-only, and capped at 20 CV lines', () => {
+    const sourceLines = Array.from({ length: 25 }, (_, index) => `Verified source line ${index + 1}`);
+    const selected = selectExactCvEvidenceLines(
+      sourceLines.join('\\n'),
+      sourceLines,
+      [sourceLines[0], 42, 'Invented evidence line', 'x'.repeat(4001)]
+    );
+    assert.equal(selected.length, 20, 'Evidence must never exceed the verifier schema limit');
+    assert.equal(selected[0], sourceLines[0]);
+    assert.equal(selected[19], sourceLines[19]);
+    assert.equal(new Set(selected).size, selected.length, 'Duplicate evidence must be removed');
+    assert.ok(selected.every((line) => sourceLines.includes(line)), 'Only exact original CV lines may survive');
+  });
 
   const makeValidCriticPayload = () => ({
     relevanceScoreBefore: 70,
