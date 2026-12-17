@@ -17,7 +17,7 @@ const ALLOWED_KEYS: Record<string, readonly string[]> = {
 };
 const FORBIDDEN_KEYS = /^(claim_?text|cv_?text|resume_?text|job_?description_?text|raw_?(input|output|response)|.*email|.*phone|.*address|full_?name|candidate_?name|source_?text|annotation_?notes)$/i;
 const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
-const PHONE = /(?:\+?\d[\d .()\-]{7,}\d)/;
+const PHONE = /(?:\+?\d[\d .()\-]{7,}\d)/;\nconst SAFE_TOKEN = /^[a-z][a-z0-9_-]{0,63}$/;
 
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -73,7 +73,7 @@ export function validateHumanReviewAggregate(report: unknown): ValidationResult 
   if (!isRecord(dataset)) errors.push('dataset object is required.');
   else {
     rejectUnknownKeys(dataset, 'dataset', '$.dataset', errors);
-    if (typeof dataset.version !== 'string' || !dataset.version.trim()) errors.push('dataset.version is required.');
+    if (typeof dataset.version !== 'string' || !SAFE_TOKEN.test(dataset.version)) errors.push('dataset.version must be a short lowercase identifier (max 64 characters).');
     if (dataset.frozen !== true) errors.push('dataset.frozen must be true before scoring.');
     if (!finiteCount(dataset.caseCount) || dataset.caseCount < 1) errors.push('dataset.caseCount must be a positive integer.');
     if (!finiteCount(dataset.claimCount) || dataset.claimCount < 1) errors.push('dataset.claimCount must be a positive integer.');
@@ -131,7 +131,7 @@ export function validateHumanReviewAggregate(report: unknown): ValidationResult 
     rejectUnknownKeys(report.metadata, 'metadata', '$.metadata', errors);
     if (typeof report.metadata.commitSha !== 'string' || !/^[a-f0-9]{7,40}$/i.test(report.metadata.commitSha)) errors.push('metadata.commitSha must be a Git commit SHA.');
     if (typeof report.metadata.evaluationDate !== 'string' || !Number.isFinite(Date.parse(report.metadata.evaluationDate))) errors.push('metadata.evaluationDate must be a valid date.');
-    if (!Array.isArray(report.metadata.systemsCompared) || report.metadata.systemsCompared.length < 2 || !report.metadata.systemsCompared.every(item => typeof item === 'string' && item.trim().length > 0)) errors.push('metadata.systemsCompared must identify at least two compared conditions using non-empty strings.');
+    if (!Array.isArray(report.metadata.systemsCompared) || report.metadata.systemsCompared.length < 2 || !report.metadata.systemsCompared.every(item => typeof item === 'string' && SAFE_TOKEN.test(item))) errors.push('metadata.systemsCompared must identify at least two compared conditions using non-empty strings.');
   }
 
   if (!finiteCount(report.exportLeakageCount)) errors.push('exportLeakageCount must be a non-negative integer.');
@@ -141,7 +141,7 @@ export function validateHumanReviewAggregate(report: unknown): ValidationResult 
   else {
     report.categorySlices.forEach((slice, index) => {
       const path = '$.categorySlices[' + index + ']';
-      if (!isRecord(slice) || typeof slice.category !== 'string' || !slice.category.trim()) errors.push(path + ' requires a category name.');
+      if (!isRecord(slice) || typeof slice.category !== 'string' || !SAFE_TOKEN.test(slice.category)) errors.push(path + ' requires a short lowercase category identifier (max 64 characters).');
       else {
         rejectUnknownKeys(slice, 'categorySlice', path, errors);
         if (!finiteCount(slice.claimCount) || slice.claimCount < 1) errors.push(path + '.claimCount must be a positive integer.');
