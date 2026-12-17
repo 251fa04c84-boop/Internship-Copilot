@@ -42,7 +42,7 @@ The example values illustrate the schema only; they are not measured results. Co
 ## Privacy and integrity checks
 
 - Reject raw claim/CV/JD fields and obvious email/phone values.
-- Require a frozen dataset, at least two independent blinded reviewers, and an adjudication count no greater than disagreements.
+- Require a frozen dataset, at least two independent blinded reviewers, and every recorded disagreement must be adjudicated before scoring (adjudicatedDisagreementCount must equal disagreementCount).
 - Recompute unsafe-claim catch rate, supported-claim retention, precision, recall, and F1 from integer confusion counts.
 - Require category slices, commit/date/system metadata, and zero export leakage.
 - Never place private annotation worksheets, consent records, raw CV/JD content, or re-identification keys in the repository.
