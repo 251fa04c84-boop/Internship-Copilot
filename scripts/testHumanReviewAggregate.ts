@@ -15,10 +15,10 @@ function rejected(name: string, mutate: (report: Record<string, any>) => void, e
 }
 
 rejected('metric tampering', report => { report.metrics.f1 = 0.99; }, /metrics\.f1/);
-rejected('raw CV field', report => { report.cv_text = 'synthetic candidate text'; }, /cv_text/);
+rejected('raw CV field', report => { report.cv_text = 'synthetic candidate text'; }, /cv_text/);\nrejected('unknown root field carrying raw CV', report => { report.candidateProfile = { biography: 'Synthetic candidate CV content' }; }, /Unknown field rejected by strict schema: \\$\\.candidateProfile/);\nrejected('unknown nested metadata field carrying disguised PII', report => { (report.metadata as Record<string, unknown>).reviewContext = { privateMemo: 'Contact candidate at reviewer@example.com' }; }, /Unknown field rejected by strict schema: \\$\\.metadata\\.reviewContext/);\nrejected('unexpected nested object in compared systems', report => { (report.metadata as Record<string, unknown>).systemsCompared = ['InternPilot', { label: 'candidate@example.com' }]; }, /systemsCompared must identify/);\nrejected('unknown category slice field', report => { report.categorySlices[0].reviewerNotes = 'synthetic raw annotation'; }, /Unknown field rejected by strict schema: categorySlices\\[0\\]\\.reviewerNotes/);
 rejected('contact information', report => { report.metadata.coordinator = 'reviewer@example.com'; }, /contact information/);
 rejected('unfrozen dataset', report => { report.dataset.frozen = false; }, /dataset\.frozen/);
 rejected('label/confusion mismatch', report => { report.confusion.TP = 9; }, /TP \+ FN/);
 rejected('export leakage', report => { report.exportLeakageCount = 1; }, /Export leakage/);
 
-console.log('Human-review aggregate validator tests passed: 1 valid fixture + 6 rejected adversarial cases.');
+console.log('Human-review aggregate validator tests passed: 1 valid fixture + 10 rejected adversarial cases.');
