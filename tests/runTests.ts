@@ -649,7 +649,7 @@ async function runAllTests() {
   await test('Pass-2 verifier evidence is exact, deduplicated, string-only, and capped at 20 CV lines', () => {
     const sourceLines = Array.from({ length: 25 }, (_, index) => `Verified source line ${index + 1}`);
     const selected = selectExactCvEvidenceLines(
-      sourceLines.join('\\n'),
+      sourceLines.join('\n'),
       sourceLines,
       [sourceLines[0], 42, 'Invented evidence line', 'x'.repeat(4001)]
     );
