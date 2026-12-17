@@ -229,6 +229,8 @@ export default function App() {
     activeAnalysisController.current?.abort();
     const controller = new AbortController();
     activeAnalysisController.current = controller;
+    // Measures this run from before session lookup through receipt of the final streamed report.
+    const analysisStartedAt = performance.now();
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     setReport(null);
     setIsRunning(true);
@@ -301,7 +303,9 @@ export default function App() {
         }
       });
       if (activeAnalysisController.current !== controller) return;
-      setReport(finalReport);
+      const clientElapsedMs = Math.round(performance.now() - analysisStartedAt);
+      const reportWithClientTiming = { ...finalReport, clientElapsedMs };
+      setReport(reportWithClientTiming);
       setTimeline(finalReport.timeline);
     } catch (err) {
       if (activeAnalysisController.current === controller && !controller.signal.aborted) {

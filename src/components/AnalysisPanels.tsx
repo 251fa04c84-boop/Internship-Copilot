@@ -32,6 +32,23 @@ export const ResultsSummary: React.FC<{ report: FullAnalysisReport }> = ({ repor
   const email = report.finalVerification.communication;
   return (
     <section aria-label="Results summary" className="grid gap-4 rounded-2xl border border-blue-200 bg-white p-5 shadow-sm dark:border-blue-900 dark:bg-slate-900">
+      {!report.isDeterministicDemo && typeof report.clientElapsedMs === 'number' && (
+        <div role="status" aria-label="Analysis timing" className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold">Complete analysis time</span>
+            <span className="font-mono tabular-nums">{(report.clientElapsedMs / 1000).toFixed(1)}s / 60s</span>
+          </div>
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+            {typeof report.totalDurationMs === 'number'
+              ? `Server pipeline: ${(report.totalDurationMs / 1000).toFixed(1)}s. `
+              : ''}
+            {report.clientElapsedMs <= 60_000
+              ? 'Within the 60-second target for this run.'
+              : 'Over the 60-second target for this run.'}
+            {' '}All agent roles and verification steps remain included.
+          </p>
+        </div>
+      )}
       {pendingRequirementCount > 0 && (
         <div role="status" aria-live="polite" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
           <p className="font-semibold">Provisional fit score — job requirements still need your review.</p>
