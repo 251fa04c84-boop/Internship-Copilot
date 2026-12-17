@@ -88,7 +88,7 @@ export function validateHumanReviewAggregate(report: unknown): ValidationResult 
     if (!finiteCount(reviewers.independentReviewerCount) || reviewers.independentReviewerCount < 2) errors.push('At least two independent reviewers are required.');
     if (!finiteCount(reviewers.adjudicatedDisagreementCount)) errors.push('reviewers.adjudicatedDisagreementCount must be a non-negative integer.');
     if (!finiteCount(reviewers.disagreementCount)) errors.push('reviewers.disagreementCount must be a non-negative integer.');
-    else if (finiteCount(reviewers.adjudicatedDisagreementCount) && reviewers.adjudicatedDisagreementCount > reviewers.disagreementCount) errors.push('Adjudicated disagreement count cannot exceed total disagreement count.');
+    else if (finiteCount(reviewers.adjudicatedDisagreementCount) && reviewers.adjudicatedDisagreementCount !== reviewers.disagreementCount) errors.push('All reviewer disagreements must be adjudicated before aggregate scoring.');
   }
 
   const labels = isRecord(report.labelCounts) ? report.labelCounts : null;
