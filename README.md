@@ -1,6 +1,6 @@
 # InternPilot AI — Evidence-First Multi-Agent Internship Application Copilot
 
-**What it is:** InternPilot AI is an 8-agent internship application co-pilot that calculates an explainable `0–100` fit score using a deterministic code-side rubric over extracted job requirements and candidate evidence, tailors resume bullets, drafts outreach in three selectable tones (`Professional`, `Technical`, `Friendly`), and exports an evidence-checked `.docx` or `.txt` dossier for candidate review.
+**What it is:** InternPilot AI uses 8 distinct agents across 9 execution steps (the independent verifier runs twice) in an internship application co-pilot that calculates an explainable `0–100` fit score using a deterministic code-side rubric over extracted job requirements and candidate evidence, tailors resume bullets, drafts outreach in three selectable tones (`Professional`, `Technical`, `Friendly`), and exports an evidence-checked `.docx` or `.txt` dossier for candidate review.
 **Live Deployment URL:** [https://internship-copilot-sz6x.onrender.com](https://internship-copilot-sz6x.onrender.com)
 **Release note:** The live Render service currently tracks `main`; the open draft PR changes described here are not live until the dependent PRs are reviewed, approved, and merged.
 **How to test in 60 seconds:** Open the app → choose **Try with a sample CV** to inspect a clearly labelled prepared sample result, or add your own CV and job description and run an analysis. Sample output is a fixture, not a live Gemini response. PDF text extraction runs in your browser; scanned/image-only PDFs need pasted text or separate OCR.
@@ -23,7 +23,7 @@
 
 ---
 
-## 2. Eight-Agent Verification Architecture
+## 2. Eight-Agent, Nine-Execution-Step Verification Architecture
 
 ```
                          +-----------------------------+
@@ -143,6 +143,7 @@ npm run dev
 - **[Security & Privacy Architecture (`docs/SECURITY.md`)](docs/SECURITY.md):** Detailed specification of browser-local PDF parsing, RFC 6454 serialized `Origin` validation, `TRUST_PROXY_HOPS` rate-limiting behavior, RFC 9110 `Content-Type` enforcement, and API key redaction.
 - **[Competitive Engineering Matrix (`docs/COMPETITIVE_ENGINEERING_MATRIX.md`)](docs/COMPETITIVE_ENGINEERING_MATRIX.md):** Historical engineering benchmark; not an exhaustive or current claim about competitor capabilities.
 - **[Competitive Reassessment (`docs/COMPETITIVE_REASSESSMENT_2026-12-14.md`)](docs/COMPETITIVE_REASSESSMENT_2026-12-14.md):** Evidence-based review of current differentiators, benchmark competitors, judging criteria, release blockers, and next priorities.
+- **[Competitive Reassessment (`docs/COMPETITIVE_REASSESSMENT_2026-12-17.md`)](docs/COMPETITIVE_REASSESSMENT_2026-12-17.md):** Updated public capability benchmark, release-state assessment, defensible positioning, and prioritized upgrades.
 - **[First-Prize Execution Decisions](docs/FIRST_PRIZE_EXECUTION_DECISIONS_2026-12-14.md):** Locked positioning, release gates, judge-demo priorities, and feature-freeze decisions.
 - **[Internship Eligibility Triage Specification](docs/INTERNSHIP_ELIGIBILITY_TRIAGE_SPEC.md):** Specification and current draft-branch implementation notes for separating hard gates, preferred qualifications, and unknowns without automatically rejecting candidates. PR #9 is stacked on draft PRs #8 and #6; it is not in production.
 - **[Competitive Strategy & Evidence Roadmap (`docs/COMPETITIVE_STRATEGY_2026-12-06.md`)](docs/COMPETITIVE_STRATEGY_2026-12-06.md):** Dated public competitor review, product positioning, three proposed improvements, and judge-demo strategy.
