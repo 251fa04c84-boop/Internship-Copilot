@@ -85,7 +85,7 @@ export function getToneStyleInstruction(tone: CommunicationTone): string {
 export function selectExactCvEvidenceLines(originalCvText: string, ...candidateGroups: unknown[]): string[] {
   const sourceLines = new Set(
     originalCvText
-      .split(/\\r?\\n/)
+      .split(/\r?\n/)
       .map((line) => line.trim())
       .filter((line) => line.length > 0 && line.length <= 4000)
   );
