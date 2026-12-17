@@ -117,7 +117,8 @@ export function validateHumanReviewAggregate(report: unknown): ValidationResult 
 
   const metrics = isRecord(report.metrics) ? report.metrics : null;
   if (!metrics) errors.push('metrics object is required.');
-  if (metrics) rejectUnknownKeys(metrics, 'metrics', '$.metrics', errors);\n  if (metrics && confusion && ['TP','FN','FP','TN'].every(key => finiteCount(confusion[key]))) {
+  if (metrics) rejectUnknownKeys(metrics, 'metrics', '$.metrics', errors);\n  if (metrics) rejectUnknownKeys(metrics, 'metrics', '$.metrics', errors);
+  if (metrics && confusion && ['TP','FN','FP','TN'].every(key => finiteCount(confusion[key]))) {
     const tp = Number(confusion.TP), fn = Number(confusion.FN), fp = Number(confusion.FP), tn = Number(confusion.TN);
     const precision = ratio(tp, tp + fp);
     const recall = ratio(tp, tp + fn);
@@ -136,6 +137,7 @@ export function validateHumanReviewAggregate(report: unknown): ValidationResult 
 
   if (!isRecord(report.metadata)) errors.push('metadata object is required.');
   else {
+    rejectUnknownKeys(report.metadata, 'metadata', '$.metadata', errors);
     if (typeof report.metadata.commitSha !== 'string' || !/^[a-f0-9]{7,40}$/i.test(report.metadata.commitSha)) errors.push('metadata.commitSha must be a Git commit SHA.');
     if (typeof report.metadata.evaluationDate !== 'string' || !Number.isFinite(Date.parse(report.metadata.evaluationDate))) errors.push('metadata.evaluationDate must be a valid date.');
     if (!Array.isArray(report.metadata.systemsCompared) || report.metadata.systemsCompared.length < 2 || !report.metadata.systemsCompared.every(item => typeof item === 'string' && item.trim().length > 0)) errors.push('metadata.systemsCompared must identify at least two compared conditions using non-empty strings.');
@@ -254,7 +256,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   else {
     if (typeof report.metadata.commitSha !== 'string' || !/^[a-f0-9]{7,40}$/i.test(report.metadata.commitSha)) errors.push('metadata.commitSha must be a Git commit SHA.');
     if (typeof report.metadata.evaluationDate !== 'string' || !Number.isFinite(Date.parse(report.metadata.evaluationDate))) errors.push('metadata.evaluationDate must be a valid date.');
-    if (!Array.isArray(report.metadata.systemsCompared) || report.metadata.systemsCompared.length < 2) errors.push('metadata.systemsCompared must identify at least two compared conditions.');
+    if (!Array.isArray(report.metadata.systemsCompared) || report.metadata.systemsCompared.length < 2 || !report.metadata.systemsCompared.every(item => typeof item === 'string' && item.trim().length > 0)) errors.push('metadata.systemsCompared must identify at least two compared conditions.');
   }
 
   if (!finiteCount(report.exportLeakageCount)) errors.push('exportLeakageCount must be a non-negative integer.');
@@ -266,8 +268,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     report.categorySlices.forEach((slice, index) => {
       if (!isRecord(slice) || typeof slice.category !== 'string' || !slice.category.trim()) {
         errors.push(`categorySlices[${index}] requires a category name.`);
-      } else if (!finiteCount(slice.claimCount) || slice.claimCount < 1) {
-        errors.push(`categorySlices[${index}].claimCount must be a positive integer.`);
+      } else {
+        rejectUnknownKeys(slice, 'categorySlice', `categorySlices[${index}]`, errors);
+        if (!finiteCount(slice.claimCount) || slice.claimCount < 1) errors.push(`categorySlices[${index}].claimCount must be a positive integer.`);
       }
     });
   }
