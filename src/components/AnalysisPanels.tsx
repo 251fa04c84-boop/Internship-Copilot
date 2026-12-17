@@ -22,11 +22,24 @@ export const AgentTimelinePanel: React.FC<{ timeline: AgentTimelineEvent[]; isRu
 );
 
 export const ResultsSummary: React.FC<{ report: FullAnalysisReport }> = ({ report }) => {
+  const requirements = report.jobRequirementLedger?.requirements ?? [];
+  const pendingRequirementCount = requirements.filter((item) => item.reviewStatus === 'PENDING').length;
+  const scoringReadyCount = requirements.filter((item) =>
+    item.sourceStatus === 'VERIFIED' && item.category !== 'INFERRED' && item.reviewStatus === 'ACCEPTED'
+  ).length;
   const topGaps = report.fitScore.missingSkills.slice(0, 3);
   const bullets = report.finalVerification.bullets.filter((bullet) => bullet.status !== 'REMOVED').slice(0, 3);
   const email = report.finalVerification.communication;
   return (
     <section aria-label="Results summary" className="grid gap-4 rounded-2xl border border-blue-200 bg-white p-5 shadow-sm dark:border-blue-900 dark:bg-slate-900">
+      {pendingRequirementCount > 0 && (
+        <div role="status" aria-live="polite" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+          <p className="font-semibold">Provisional fit score — job requirements still need your review.</p>
+          <p className="mt-1 text-xs leading-relaxed">
+            {pendingRequirementCount} of {requirements.length} extracted requirements are pending review; {scoringReadyCount} source-verified requirements are currently approved for skill scoring. Only source-verified requirements you accept affect the required/preferred skill portions of this score. Review the job requirements below and run the analysis again to recalculate it. This score is not a hiring probability.
+          </p>
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
         <div className="flex min-w-28 flex-col justify-center rounded-xl bg-blue-50 p-4 text-center dark:bg-blue-950/50">
           <span className="text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">Fit score</span>
