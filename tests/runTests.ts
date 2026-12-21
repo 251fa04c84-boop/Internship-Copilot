@@ -2324,6 +2324,8 @@ async function runAllTests() {
   await test('7.3a Provider error classification uses status-code boundaries and case-insensitive messages', () => {
     assert.equal(sanitizeErrorMessage('upstream HTTP 403 denied').code, 'AUTH_ERROR');
     assert.equal(sanitizeErrorMessage('upstream HTTP 429 quota').code, 'QUOTA_EXCEEDED');
+    assert.equal(sanitizeErrorMessage('upstream HTTP 503 unavailable').code, 'PROVIDER_UNAVAILABLE');
+    assert.equal(sanitizeErrorMessage('upstream HTTP 503 unavailable').status, 503);
     assert.equal(sanitizeErrorMessage('upstream HTTP 404 model not found').code, 'MODEL_UNAVAILABLE');
     assert.equal(sanitizeErrorMessage('Provider diagnostic contains build 1403 and quota 14290').code, 'ANALYSIS_ERROR');
     assert.equal(sanitizeErrorMessage('Provider diagnostic contains code 4290 only').code, 'ANALYSIS_ERROR');
@@ -6480,6 +6482,65 @@ async function runAllTests() {
         'Project A receives the existing bounded retry before cross-project failover');
       assert.equal(seenKeys.filter((key) => key === 'synthetic-project-b-key').length, 1,
         'Project B is attempted once after project A quota exhaustion');
+      assert.equal(seenKeys.length, 3);
+    } finally {
+      for (const [name, value] of previous) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
+  await test('Gemini project failover retries transient 503 outage on project A then succeeds on project B (offline)', async () => {
+    const envNames = [
+      'GEMINI_API_KEY_1', 'GEMINI_PROJECT_ID_1',
+      'GEMINI_API_KEY_2', 'GEMINI_PROJECT_ID_2',
+      'GEMINI_API_KEY_3', 'GEMINI_PROJECT_ID_3',
+      'GEMINI_API_KEY_4', 'GEMINI_PROJECT_ID_4',
+      'GEMINI_API_KEY',
+    ];
+    const previous = new Map(envNames.map((name) => [name, process.env[name]]));
+    const seenKeys: string[] = [];
+    try {
+      process.env.GEMINI_API_KEY_1 = 'synthetic-project-a-key';
+      process.env.GEMINI_PROJECT_ID_1 = 'synthetic-project-a';
+      process.env.GEMINI_API_KEY_2 = 'synthetic-project-b-key';
+      process.env.GEMINI_PROJECT_ID_2 = 'synthetic-project-b';
+      delete process.env.GEMINI_API_KEY_3;
+      delete process.env.GEMINI_PROJECT_ID_3;
+      delete process.env.GEMINI_API_KEY_4;
+      delete process.env.GEMINI_PROJECT_ID_4;
+      delete process.env.GEMINI_API_KEY;
+
+      const mockFetch: typeof fetch = async (input, init) => {
+        const request = input instanceof Request ? input : new Request(input, init);
+        const key = request.headers.get('x-goog-api-key') ?? '';
+        seenKeys.push(key);
+        if (key === 'synthetic-project-a-key') {
+          return new Response(JSON.stringify({
+            error: { code: 503, message: 'Synthetic provider unavailable', status: 'UNAVAILABLE' },
+          }), { status: 503, headers: { 'content-type': 'application/json' } });
+        }
+        return new Response(JSON.stringify({
+          candidates: [{ content: { role: 'model', parts: [{ text: '{"ok":true}' }] }, finishReason: 'STOP' }],
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      };
+
+      const generator = createGeminiStructuredGenerator(undefined, 'gemini-test-model', mockFetch);
+      const result = await generator.generateJson<{ ok: boolean }>({
+        agentId: 'cv_extractor',
+        agentName: 'Project Failover Contract Test',
+        systemInstruction: 'Return JSON only.',
+        prompt: 'Synthetic failover contract prompt.',
+        schema: { type: Type.OBJECT, properties: { ok: { type: Type.BOOLEAN } }, required: ['ok'] },
+        validator: (raw) => raw as { ok: boolean },
+      });
+
+      assert.deepEqual(result, { ok: true });
+      assert.equal(seenKeys.filter((key) => key === 'synthetic-project-a-key').length, 2,
+        'Project A receives the existing bounded retry before cross-project failover');
+      assert.equal(seenKeys.filter((key) => key === 'synthetic-project-b-key').length, 1,
+        'Project B is attempted once after project A provider outage');
       assert.equal(seenKeys.length, 3);
     } finally {
       for (const [name, value] of previous) {
