@@ -59,6 +59,7 @@ import {
   boundVerifierEvidenceLines,
   waitForRetryDelay,
 } from '../server/agents/orchestrator.ts';
+import { getSafeProviderFailureMetadata } from '../server/diagnostics.ts';
 import {
   buildConfiguredTrustedOrigins,
   createApp as createServerApp,
@@ -647,6 +648,18 @@ async function runAllTests() {
   console.log('==============================================================================');
   console.log('INTERNPILOT AI — DETERMINISTIC & ADVERSARIAL ENGINEERING HARDENING TEST SUITE');
   console.log('==============================================================================\n');
+
+  await test('Provider diagnostics expose only allowlisted categories and safe HTTP status metadata', () => {
+    const quota = getSafeProviderFailureMetadata({ status: 429, message: 'RESOURCE_EXHAUSTED secret=never-log-this CV fragment' });
+    assert.deepEqual(quota, { category: 'quota_exhausted', status: 429 });
+    const permission = getSafeProviderFailureMetadata({ code: 'PERMISSION_DENIED', status: 403, message: 'private provider response' });
+    assert.deepEqual(permission, { category: 'authentication', status: 403 });
+    const malformed = getSafeProviderFailureMetadata(new Error('malformed JSON response'));
+    assert.deepEqual(malformed, { category: 'invalid_response' });
+    const unknown = getSafeProviderFailureMetadata(new Error('customer CV and secret API key content'));
+    assert.deepEqual(unknown, { category: 'unknown' });
+    assert.ok(!JSON.stringify([quota, permission, malformed, unknown]).includes('never-log-this'));
+  });
 
   await test('Pass-2 verifier evidence is bounded, relevance-ranked, deduplicated, and string-only', () => {
     const sourceLines = Array.from({ length: 20 }, (_, index) => `Unrelated project evidence entry ${index + 1}`);
