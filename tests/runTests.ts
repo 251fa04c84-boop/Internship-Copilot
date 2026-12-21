@@ -649,6 +649,17 @@ async function runAllTests() {
   console.log('INTERNPILOT AI — DETERMINISTIC & ADVERSARIAL ENGINEERING HARDENING TEST SUITE');
   console.log('==============================================================================\n');
 
+  await test('Default Gemini model uses the current stable Helium model ID', () => {
+    const savedModel = process.env.GEMINI_MODEL;
+    delete process.env.GEMINI_MODEL;
+    try {
+      assert.equal(getConfiguredModelName(), 'gemini-helium');
+    } finally {
+      if (savedModel === undefined) delete process.env.GEMINI_MODEL;
+      else process.env.GEMINI_MODEL = savedModel;
+    }
+  });
+
   await test('Provider diagnostics expose only allowlisted categories and safe HTTP status metadata', () => {
     const quota = getSafeProviderFailureMetadata({ status: 429, message: 'RESOURCE_EXHAUSTED secret=never-log-this CV fragment' });
     assert.deepEqual(quota, { category: 'quota_exhausted', status: 429 });
