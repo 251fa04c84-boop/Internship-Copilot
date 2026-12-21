@@ -57,6 +57,38 @@ try {
   await page.goto(baseURL, { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: /Tailor your internship application to the role/i }).waitFor();
 
+  // Unauthenticated users must receive a clear sign-in prompt without fake
+  // RUNNING agent states or a request to the analysis endpoint.
+  const guestPage = await browser.newPage({ viewport: { width: 360, height: 900 } });
+  let guestAnalysisRequests = 0;
+  guestPage.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/analyze/stream')) guestAnalysisRequests += 1;
+  });
+  await guestPage.goto(baseURL, { waitUntil: 'domcontentloaded' });
+  await guestPage.getByRole('button', { name: 'Analyze my CV' }).click();
+  await guestPage.locator('#cv-textarea').fill('Alex Rao\\nB.Tech Computer Science student\\nSkills: Java, SQL, Git\\nBuilt a Java attendance tracker using SQL joins.');
+  await guestPage.locator('#jd-textarea').fill('Software Engineering Intern. Required: Java, SQL, Git. Responsibilities include software development, testing, and code review.');
+  await guestPage.getByRole('button', { name: 'Analyze my fit' }).click();
+  const guestConsent = guestPage.getByRole('dialog', { name: 'Before you send your data' });
+  await guestConsent.getByRole('button', { name: 'Continue and send for analysis' }).click();
+  await guestPage.getByRole('heading', { name: 'Sign in to run your analysis' }).waitFor();
+  await guestPage.getByRole('button', { name: 'Analyze my fit' }).waitFor({ state: 'visible' });
+  if (await guestPage.getByRole('button', { name: 'Analyze my fit' }).isDisabled()) {
+    throw new Error('The analysis action should be available again after the sign-in prompt.');
+  }
+  if (guestAnalysisRequests !== 0) {
+    throw new Error('Unauthenticated analysis must not send CV/JD data to the analysis endpoint.');
+  }
+  if (await guestPage.getByText('Agent A', { exact: true }).count() !== 0 ||
+      await guestPage.getByText('Agent B', { exact: true }).count() !== 0) {
+    throw new Error('Unauthenticated analysis must not display agents as running.');
+  }
+  if (!(await guestPage.locator('#cv-textarea').inputValue()).includes('Alex Rao') ||
+      !(await guestPage.locator('#jd-textarea').inputValue()).includes('Software Engineering Intern')) {
+    throw new Error('Authentication prompt must preserve the entered CV and job description.');
+  }
+  await guestPage.close();
+
   for (const width of [320, 360, 375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.waitForTimeout(100);
