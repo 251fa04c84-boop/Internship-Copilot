@@ -87,6 +87,7 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
   const [pendingAnalysisDecisions, setPendingAnalysisDecisions] = useState<Record<string, RequirementReviewStatus> | null>(null);
   const consentDialogRef = useRef<HTMLElement | null>(null);
   const consentTriggerRef = useRef<HTMLElement | null>(null);
+  const isAuthenticationError = Boolean(error && /please sign in|sign-in is not configured|session is invalid|authentication is required/i.test(error));
 
   // Require a fresh, explicit confirmation before each real CV/JD transfer.
   const requestAnalysis = (decisions?: Record<string, RequirementReviewStatus>) => {
@@ -672,9 +673,13 @@ export const AnalyzeView: React.FC<AnalyzeViewProps> = ({
             <ShieldAlert className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
               <h3 className="text-sm font-semibold text-red-900 dark:text-red-200">
-                Analysis Pipeline Interrupted
+                {isAuthenticationError ? 'Sign in to run your analysis' : 'Analysis Pipeline Interrupted'}
               </h3>
-              <p className="text-xs text-red-800 dark:text-red-300 leading-relaxed">{error}</p>
+              <p className="text-xs text-red-800 dark:text-red-300 leading-relaxed">
+                {isAuthenticationError
+                  ? 'Use the email sign-in control at the top of the page, then return here and retry. Your CV and job description remain in this session.'
+                  : error}
+              </p>
             </div>
           </div>
           <button

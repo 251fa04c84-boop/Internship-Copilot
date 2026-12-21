@@ -196,7 +196,9 @@ export function isRetryableGeminiError(error: unknown): boolean {
 
 async function withBoundedRetry<T>(
   fn: () => Promise<T>,
-  maxAttempts = 2,
+  // Three total attempts = at most two retries, matching Google's bounded
+  // retry guidance for transient 5xx provider failures.
+  maxAttempts = 3,
   abortSignal?: AbortSignal
 ): Promise<T> {
   let lastError: unknown;
@@ -211,11 +213,19 @@ async function withBoundedRetry<T>(
         throw new Error('Request cancelled by client.');
       }
       lastError = err;
+      // HTTP 429 is a project-level quota signal. Retrying another key from
+      // the same Google Cloud project cannot create capacity and only burns time.
+      // Fail fast so the caller can surface the safe retry-later response.
+      if (isGeminiQuotaExhaustionError(err)) {
+        throw err;
+      }
       const isRetryable = isRetryableGeminiError(err);
       if (!isRetryable || attempt === maxAttempts) {
         throw err;
       }
-      const delayMs = 450 * attempt + Math.floor(Math.random() * 250);
+      // Exponential backoff starts at 1s, then 2s, with jitter to
+      // avoid synchronized retries during provider-wide capacity incidents.
+      const delayMs = 1000 * (2 ** (attempt - 1)) + Math.floor(Math.random() * 500);
       await waitForRetryDelay(delayMs, abortSignal);
     }
   }
@@ -328,7 +338,7 @@ export function createGeminiStructuredGenerator(
       abortSignal?: AbortSignal;
     }): Promise<T> {
       const resolvedModel = getConfiguredModelName(modelOverride);
-      let lastQuotaError: unknown;
+      let lastRetryableError: unknown;
       for (let index = 0; index < clients.length; index++) {
         const client = clients[index];
         try {
@@ -348,18 +358,21 @@ export function createGeminiStructuredGenerator(
               const parsed = parseAndValidateJson<unknown>(response.text, agentName);
               return validator(parsed);
             },
-            2,
+            3,
             abortSignal
           );
         } catch (error) {
-          if (!isGeminiQuotaExhaustionError(error) || index === clients.length - 1) {
+          // Retryable provider outages (429/500/502/503/504) can affect one
+          // Google project independently. After the bounded retry on this pool,
+          // continue to the next separately identified project instead of
+          // stopping after quota exhaustion alone.
+          if (!isRetryableGeminiError(error) || index === clients.length - 1) {
             throw error;
           }
-          lastQuotaError = error;
-          // Fail over only to a separately identified Google Cloud project.
+          lastRetryableError = error;
         }
       }
-      throw lastQuotaError ?? new Error('No eligible Gemini credential pool is available.');
+      throw lastRetryableError ?? new Error('No eligible Gemini credential pool is available.');
     },
   };
 }

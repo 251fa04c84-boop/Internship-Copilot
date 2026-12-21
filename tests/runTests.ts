@@ -2324,6 +2324,8 @@ async function runAllTests() {
   await test('7.3a Provider error classification uses status-code boundaries and case-insensitive messages', () => {
     assert.equal(sanitizeErrorMessage('upstream HTTP 403 denied').code, 'AUTH_ERROR');
     assert.equal(sanitizeErrorMessage('upstream HTTP 429 quota').code, 'QUOTA_EXCEEDED');
+    assert.equal(sanitizeErrorMessage('upstream HTTP 503 unavailable').code, 'PROVIDER_UNAVAILABLE');
+    assert.equal(sanitizeErrorMessage('upstream HTTP 503 unavailable').status, 503);
     assert.equal(sanitizeErrorMessage('upstream HTTP 404 model not found').code, 'MODEL_UNAVAILABLE');
     assert.equal(sanitizeErrorMessage('Provider diagnostic contains build 1403 and quota 14290').code, 'ANALYSIS_ERROR');
     assert.equal(sanitizeErrorMessage('Provider diagnostic contains code 4290 only').code, 'ANALYSIS_ERROR');
@@ -2453,6 +2455,52 @@ async function runAllTests() {
     assert.equal(isRetryableGeminiError(new Error('HTTP 504 Gateway Timeout')), true);
     assert.equal(isRetryableGeminiError(new Error('HTTP 400 invalid argument')), false);
     assert.equal(isRetryableGeminiError(new Error('invalid API key')), false);
+  });
+
+  await test('7.3d Gemini structured generator performs the configured third attempt after two transient 503 responses', async () => {
+    let attempts = 0;
+    const fetchImpl: typeof fetch = async () => {
+      attempts += 1;
+      if (attempts < 3) {
+        return new Response(JSON.stringify({
+          error: { code: 503, message: 'synthetic temporary outage', status: 'UNAVAILABLE' },
+        }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({
+        candidates: [{
+          content: { role: 'model', parts: [{ text: '{"ok":true}' }] },
+          finishReason: 'STOP',
+        }],
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    };
+    const generator = createGeminiStructuredGenerator(
+      'synthetic-test-key',
+      'gemini-2.5-flash',
+      fetchImpl
+    );
+    const result = await generator.generateJson<{ ok: boolean }>({
+      agentId: 'job_analyst',
+      agentName: 'Retry Regression',
+      systemInstruction: 'Return the requested JSON.',
+      prompt: 'Return {"ok":true}.',
+      schema: {
+        type: Type.OBJECT,
+        properties: { ok: { type: Type.BOOLEAN } },
+        required: ['ok'],
+      },
+      validator: (raw) => {
+        assert.deepEqual(raw, { ok: true });
+        return raw as { ok: boolean };
+      },
+    });
+    assert.deepEqual(result, { ok: true });
+    assert.equal(attempts, 3, 'Two transient 503s must be followed by one successful third attempt');
   });
 
   await test('7.3a Retry backoff is cancelled immediately and removes its abort listener', async () => {
@@ -6430,6 +6478,22 @@ async function runAllTests() {
     assert.ok(!JSON.stringify(requestBody).includes('synthetic-test-key-not-a-real-credential'));
   });
 
+  await test('Gemini credential resolver collapses four keys from one project into one quota pool (offline)', async () => {
+    const pools = resolveGeminiCredentialPools({
+      GEMINI_API_KEY_1: 'synthetic-key-1',
+      GEMINI_API_KEY_2: 'synthetic-key-2',
+      GEMINI_API_KEY_3: 'synthetic-key-3',
+      GEMINI_API_KEY_4: 'synthetic-key-4',
+      GEMINI_PROJECT_ID_1: 'synthetic-single-project',
+      GEMINI_PROJECT_ID_2: 'synthetic-single-project',
+      GEMINI_PROJECT_ID_3: 'synthetic-single-project',
+      GEMINI_PROJECT_ID_4: 'synthetic-single-project',
+    });
+    assert.equal(pools.length, 1, 'Four API keys from one project must produce exactly one quota pool');
+    assert.equal(pools[0].projectId, 'synthetic-single-project');
+    assert.equal(pools[0].slot, 'key_1', 'The first configured key is the deterministic project representative');
+  });
+
   await test('Gemini project failover retries quota on project A then succeeds on project B (offline)', async () => {
     const envNames = [
       'GEMINI_API_KEY_1', 'GEMINI_PROJECT_ID_1',
@@ -6476,11 +6540,70 @@ async function runAllTests() {
       });
 
       assert.deepEqual(result, { ok: true });
-      assert.equal(seenKeys.filter((key) => key === 'synthetic-project-a-key').length, 2,
-        'Project A receives the existing bounded retry before cross-project failover');
+      assert.equal(seenKeys.filter((key) => key === 'synthetic-project-a-key').length, 1,
+        'A project-level quota response is not retried against the same project');
       assert.equal(seenKeys.filter((key) => key === 'synthetic-project-b-key').length, 1,
         'Project B is attempted once after project A quota exhaustion');
-      assert.equal(seenKeys.length, 3);
+      assert.equal(seenKeys.length, 2, 'One request to project A and one request to distinct project B');
+    } finally {
+      for (const [name, value] of previous) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
+  await test('Gemini project failover retries transient 503 outage on project A then succeeds on project B (offline)', async () => {
+    const envNames = [
+      'GEMINI_API_KEY_1', 'GEMINI_PROJECT_ID_1',
+      'GEMINI_API_KEY_2', 'GEMINI_PROJECT_ID_2',
+      'GEMINI_API_KEY_3', 'GEMINI_PROJECT_ID_3',
+      'GEMINI_API_KEY_4', 'GEMINI_PROJECT_ID_4',
+      'GEMINI_API_KEY',
+    ];
+    const previous = new Map(envNames.map((name) => [name, process.env[name]]));
+    const seenKeys: string[] = [];
+    try {
+      process.env.GEMINI_API_KEY_1 = 'synthetic-project-a-key';
+      process.env.GEMINI_PROJECT_ID_1 = 'synthetic-project-a';
+      process.env.GEMINI_API_KEY_2 = 'synthetic-project-b-key';
+      process.env.GEMINI_PROJECT_ID_2 = 'synthetic-project-b';
+      delete process.env.GEMINI_API_KEY_3;
+      delete process.env.GEMINI_PROJECT_ID_3;
+      delete process.env.GEMINI_API_KEY_4;
+      delete process.env.GEMINI_PROJECT_ID_4;
+      delete process.env.GEMINI_API_KEY;
+
+      const mockFetch: typeof fetch = async (input, init) => {
+        const request = input instanceof Request ? input : new Request(input, init);
+        const key = request.headers.get('x-goog-api-key') ?? '';
+        seenKeys.push(key);
+        if (key === 'synthetic-project-a-key') {
+          return new Response(JSON.stringify({
+            error: { code: 503, message: 'Synthetic provider unavailable', status: 'UNAVAILABLE' },
+          }), { status: 503, headers: { 'content-type': 'application/json' } });
+        }
+        return new Response(JSON.stringify({
+          candidates: [{ content: { role: 'model', parts: [{ text: '{"ok":true}' }] }, finishReason: 'STOP' }],
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      };
+
+      const generator = createGeminiStructuredGenerator(undefined, 'gemini-test-model', mockFetch);
+      const result = await generator.generateJson<{ ok: boolean }>({
+        agentId: 'cv_extractor',
+        agentName: 'Project Failover Contract Test',
+        systemInstruction: 'Return JSON only.',
+        prompt: 'Synthetic failover contract prompt.',
+        schema: { type: Type.OBJECT, properties: { ok: { type: Type.BOOLEAN } }, required: ['ok'] },
+        validator: (raw) => raw as { ok: boolean },
+      });
+
+      assert.deepEqual(result, { ok: true });
+      assert.equal(seenKeys.filter((key) => key === 'synthetic-project-a-key').length, 3,
+        'Project A receives three total bounded attempts before cross-project failover');
+      assert.equal(seenKeys.filter((key) => key === 'synthetic-project-b-key').length, 1,
+        'Project B is attempted once after project A provider outage');
+      assert.equal(seenKeys.length, 4);
     } finally {
       for (const [name, value] of previous) {
         if (value === undefined) delete process.env[name];
