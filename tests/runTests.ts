@@ -652,13 +652,19 @@ async function runAllTests() {
   await test('Provider diagnostics expose only allowlisted categories and safe HTTP status metadata', () => {
     const quota = getSafeProviderFailureMetadata({ status: 429, message: 'RESOURCE_EXHAUSTED secret=never-log-this CV fragment' });
     assert.deepEqual(quota, { category: 'quota_exhausted', status: 429 });
+    const quotaStringStatus = getSafeProviderFailureMetadata({ status: '429', message: 'provider quota reached' });
+    assert.deepEqual(quotaStringStatus, { category: 'quota_exhausted', status: 429 });
+    const quotaMessage = getSafeProviderFailureMetadata(new Error('HTTP 429 rate limit'));
+    assert.deepEqual(quotaMessage, { category: 'quota_exhausted' });
     const permission = getSafeProviderFailureMetadata({ code: 'PERMISSION_DENIED', status: 403, message: 'private provider response' });
     assert.deepEqual(permission, { category: 'authentication', status: 403 });
+    const missingModel = getSafeProviderFailureMetadata({ code: 'NOT_FOUND', statusCode: 404, message: 'model not found' });
+    assert.deepEqual(missingModel, { category: 'model_unavailable', status: 404 });
     const malformed = getSafeProviderFailureMetadata(new Error('malformed JSON response'));
     assert.deepEqual(malformed, { category: 'invalid_response' });
     const unknown = getSafeProviderFailureMetadata(new Error('customer CV and secret API key content'));
     assert.deepEqual(unknown, { category: 'unknown' });
-    assert.ok(!JSON.stringify([quota, permission, malformed, unknown]).includes('never-log-this'));
+    assert.ok(!JSON.stringify([quota, quotaStringStatus, quotaMessage, permission, missingModel, malformed, unknown]).includes('never-log-this'));
   });
 
   await test('Pass-2 verifier evidence is bounded, relevance-ranked, deduplicated, and string-only', () => {
