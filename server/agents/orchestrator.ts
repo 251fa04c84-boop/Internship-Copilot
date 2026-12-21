@@ -358,7 +358,7 @@ export function createGeminiStructuredGenerator(
               const parsed = parseAndValidateJson<unknown>(response.text, agentName);
               return validator(parsed);
             },
-            2,
+            3,
             abortSignal
           );
         } catch (error) {
