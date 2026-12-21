@@ -171,7 +171,7 @@ Only capabilities that are deterministically tested and verified in this reposit
 | `.DOCX` and `.TXT` exports excluding `REMOVED` bullets | **VERIFIED** | `src/utils/exportDocx.ts` & `src/utils/exportTxt.ts` tested against `REMOVED` claims in `tests/runTests.ts` |
 | Outreach tone selector (`Professional` / `Technical` / `Friendly`) | **VERIFIED** | `server/agents/orchestrator.ts` & `src/utils/judgeDemoProof.ts` tested for distinct wording and sentence-level CV verification in `tests/runTests.ts` |
 | `TRUST_PROXY_HOPS` rate limiting & `MODEL_UNAVAILABLE` handling | **VERIFIED** | `server.ts` tested with spoofed `X-Forwarded-For` (`hops=0` vs `hops=1`) and `GEMINI_MODEL` in `tests/runTests.ts` |
-| Live Gemini API E2E inference | **REQUIRES `GEMINI_API_KEY`** | Automatically runs in `tests/runTests.ts` when `GEMINI_API_KEY` is present in the environment; otherwise skipped honestly |
+| Live Gemini API E2E inference | **OPT-IN** | Runs only when `RUN_LIVE_GEMINI_TEST=true` and either `GEMINI_API_KEY` or a complete numbered `GEMINI_API_KEY_1..4` / `GEMINI_PROJECT_ID_1..4` pool is configured. Uses synthetic CV/JD fixtures and the same environment-based credential resolver as the server; otherwise skipped honestly. |
 
 ---
 
