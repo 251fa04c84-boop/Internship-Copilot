@@ -2270,6 +2270,12 @@ async function runAllTests() {
       GEMINI_API_KEY_2: 'key-two',
     });
     assert.equal(unassigned.length, 1, 'Unmapped keys must share one conservative quota pool');
+    const mixedMapping = resolveGeminiCredentialPools({
+      GEMINI_API_KEY_1: 'key-one',
+      GEMINI_PROJECT_ID_1: 'project-a',
+      GEMINI_API_KEY_2: 'key-two',
+    });
+    assert.equal(mixedMapping.length, 1, 'An unknown project mapping disables all cross-key failover');
 
     const legacy = resolveGeminiCredentialPools({ GEMINI_API_KEY: 'legacy-key' });
     assert.equal(legacy.length, 1);

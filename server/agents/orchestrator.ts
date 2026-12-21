@@ -258,6 +258,12 @@ export function resolveGeminiCredentialPools(
     }
   }
 
+  // If even one configured key lacks a project ID, its quota relationship
+  // to every other key is unknown. Disable cross-key failover conservatively.
+  if (configured.some((credential) => credential.projectId === 'unassigned')) {
+    return configured.slice(0, 1);
+  }
+
   // First valid credential wins for a project. Never cycle multiple keys
   // belonging to the same project as if they had separate quota.
   const unique = new Map<string, GeminiCredentialPool>();
