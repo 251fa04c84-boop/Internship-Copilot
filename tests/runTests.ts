@@ -6496,12 +6496,13 @@ async function runAllTests() {
     }
   });
 
-  // Optional Live Gemini Test (only runs when RUN_LIVE_GEMINI_TEST=true and live key exists)
+  // Optional Live Gemini Test (opt-in; supports legacy or numbered project-aware credentials)
   let skipped = 0;
-  const rawApiKey = (process.env.GEMINI_API_KEY || '').trim();
-  if (process.env.RUN_LIVE_GEMINI_TEST === 'true' && rawApiKey && rawApiKey !== 'MY_GEMINI_API_KEY') {
+  const hasLiveGeminiCredentials = resolveGeminiCredentialPools().length > 0;
+  if (process.env.RUN_LIVE_GEMINI_TEST === 'true' && hasLiveGeminiCredentials) {
     await test('Optional Live Gemini API End-to-End 8-Agent Integration', async () => {
-      const liveGen = createGeminiStructuredGenerator(rawApiKey);
+      // Use the same environment-based credential resolver as the production server.
+      const liveGen = createGeminiStructuredGenerator();
       // Bound the opt-in provider test so a stalled network/provider cannot hang the whole suite.
       const liveAbort = AbortSignal.timeout(120_000);
       const liveReport = await runInternPilotPipeline({
@@ -6537,7 +6538,7 @@ async function runAllTests() {
   } else {
     skipped += 1;
     console.log(
-      'ℹ️  OPTIONAL LIVE GEMINI TEST SKIPPED (1 skipped: deterministic suite runs offline by default; set RUN_LIVE_GEMINI_TEST=true with a live GEMINI_API_KEY to run).'
+      'ℹ️  OPTIONAL LIVE GEMINI TEST SKIPPED (1 skipped: deterministic suite runs offline by default; set RUN_LIVE_GEMINI_TEST=true and configure GEMINI_API_KEY or a complete numbered Gemini credential pool to run).'
     );
   }
 
