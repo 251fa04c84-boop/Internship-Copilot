@@ -111,7 +111,9 @@
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GEMINI_API_KEY` | *(Required for live LLM calls)* | Server-side Google Gemini API key (`@google/genai`). Never exposed to the browser. |
+| `GEMINI_API_KEY` | *(Legacy single-key fallback)* | Server-side Google Gemini API key (`@google/genai`). Never exposed to the browser. |
+| `GEMINI_API_KEY_1` … `GEMINI_API_KEY_4` | *(Optional; use numbered slots instead of the legacy key)* | Up to four server-side credentials. Never commit or expose these values. |
+| `GEMINI_PROJECT_ID_1` … `GEMINI_PROJECT_ID_4` | *(Required for each numbered key to participate in cross-project failover)* | Non-secret Google Cloud project IDs corresponding by slot number. Keys in the same project share project quota and are deduplicated. If any configured numbered key has no project ID, cross-key failover is conservatively disabled.
 | `GEMINI_MODEL` | `gemini-4-hydrogen` | Configurable Gemini model name. Shown in `GET /api/health`. If the configured model is not found (`404` / `NOT_FOUND`), the server returns HTTP `503` with error code `MODEL_UNAVAILABLE`. |
 | `TRUST_PROXY_HOPS` | `0` | Number of reverse-proxy hops to trust for rate limiting. Default `0` ignores `X-Forwarded-For` and uses `req.socket.remoteAddress`. Set a non-zero value only after verifying the complete proxy chain for the deployed service; do not assume Render is exactly one hop. |
 | `APP_URL` | *(Optional in dev)* | Canonical serialized origin of the deployed application (e.g., `https://internship-copilot-sz6x.onrender.com`). |
