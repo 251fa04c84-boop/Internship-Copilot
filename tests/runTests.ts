@@ -6498,7 +6498,7 @@ async function runAllTests() {
         'A project-level quota response is not retried against the same project');
       assert.equal(seenKeys.filter((key) => key === 'synthetic-project-b-key').length, 1,
         'Project B is attempted once after project A quota exhaustion');
-      assert.equal(seenKeys.length, 3);
+      assert.equal(seenKeys.length, 2, 'One request to project A and one request to distinct project B');
     } finally {
       for (const [name, value] of previous) {
         if (value === undefined) delete process.env[name];
