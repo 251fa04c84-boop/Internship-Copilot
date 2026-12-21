@@ -2457,6 +2457,52 @@ async function runAllTests() {
     assert.equal(isRetryableGeminiError(new Error('invalid API key')), false);
   });
 
+  await test('7.3d Gemini structured generator performs the configured third attempt after two transient 503 responses', async () => {
+    let attempts = 0;
+    const fetchImpl: typeof fetch = async () => {
+      attempts += 1;
+      if (attempts < 3) {
+        return new Response(JSON.stringify({
+          error: { code: 503, message: 'synthetic temporary outage', status: 'UNAVAILABLE' },
+        }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({
+        candidates: [{
+          content: { role: 'model', parts: [{ text: '{"ok":true}' }] },
+          finishReason: 'STOP',
+        }],
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    };
+    const generator = createGeminiStructuredGenerator(
+      'synthetic-test-key',
+      'gemini-2.5-flash',
+      fetchImpl
+    );
+    const result = await generator.generateJson<{ ok: boolean }>({
+      agentId: 'job_analyst',
+      agentName: 'Retry Regression',
+      systemInstruction: 'Return the requested JSON.',
+      prompt: 'Return {"ok":true}.',
+      schema: {
+        type: Type.OBJECT,
+        properties: { ok: { type: Type.BOOLEAN } },
+        required: ['ok'],
+      },
+      validator: (raw) => {
+        assert.deepEqual(raw, { ok: true });
+        return raw as { ok: boolean };
+      },
+    });
+    assert.deepEqual(result, { ok: true });
+    assert.equal(attempts, 3, 'Two transient 503s must be followed by one successful third attempt');
+  });
+
   await test('7.3a Retry backoff is cancelled immediately and removes its abort listener', async () => {
     const controller = new AbortController();
     const startedAt = Date.now();
