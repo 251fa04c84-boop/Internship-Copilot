@@ -50,6 +50,8 @@ import {
 import {
   type StructuredLLMGenerator,
   createGeminiStructuredGenerator,
+  resolveGeminiCredentialPools,
+  isGeminiQuotaExhaustionError,
   buildJobAnalystPrompt,
   getConfiguredModelName,
   isRetryableGeminiError,
@@ -2249,6 +2251,38 @@ async function runAllTests() {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  await test('7.3a Gemini credential pools deduplicate keys by project and fail closed without project mapping', () => {
+    const sameProject = resolveGeminiCredentialPools({
+      GEMINI_API_KEY_1: 'key-one',
+      GEMINI_PROJECT_ID_1: 'project-a',
+      GEMINI_API_KEY_2: 'key-two',
+      GEMINI_PROJECT_ID_2: 'project-a',
+      GEMINI_API_KEY_3: 'key-three',
+      GEMINI_PROJECT_ID_3: 'project-b',
+    });
+    assert.deepEqual(sameProject.map((pool) => pool.projectId), ['project-a', 'project-b']);
+    assert.equal(sameProject[0].apiKey, 'key-one', 'First credential for a project is retained');
+
+    const unassigned = resolveGeminiCredentialPools({
+      GEMINI_API_KEY_1: 'key-one',
+      GEMINI_API_KEY_2: 'key-two',
+    });
+    assert.equal(unassigned.length, 1, 'Unmapped keys must share one conservative quota pool');
+
+    const legacy = resolveGeminiCredentialPools({ GEMINI_API_KEY: 'legacy-key' });
+    assert.equal(legacy.length, 1);
+    assert.equal(legacy[0].slot, 'legacy');
+    assert.deepEqual(resolveGeminiCredentialPools({ GEMINI_API_KEY_1: 'MY_GEMINI_API_KEY' }), []);
+  });
+
+  await test('7.3a Gemini quota failover classifier recognizes 429 and RESOURCE_EXHAUSTED only', () => {
+    assert.equal(isGeminiQuotaExhaustionError({ status: 429 }), true);
+    assert.equal(isGeminiQuotaExhaustionError({ response: { status: '429' } }), true);
+    assert.equal(isGeminiQuotaExhaustionError(new Error('RESOURCE_EXHAUSTED')), true);
+    assert.equal(isGeminiQuotaExhaustionError(new Error('HTTP 503 unavailable')), false);
+    assert.equal(isGeminiQuotaExhaustionError(new Error('invalid API key')), false);
   });
 
   await test('7.3a Provider error classification uses status-code boundaries and case-insensitive messages', () => {

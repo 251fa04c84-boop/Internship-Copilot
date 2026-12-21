@@ -222,27 +222,87 @@ async function withBoundedRetry<T>(
   throw lastError;
 }
 
+export interface GeminiCredentialPool {
+  /** Stable, non-secret Google Cloud project identifier. */
+  projectId: string;
+  /** Credential slot label; never contains or exposes the API key. */
+  slot: string;
+  apiKey: string;
+}
+
+/**
+ * Resolve numbered Gemini credentials into independent project quota pools.
+ * Credentials without an explicit project ID are conservatively grouped into
+ * one "unassigned" pool; multiple keys must never be assumed to multiply quota.
+ * The legacy GEMINI_API_KEY remains supported as a single-key fallback.
+ */
+export function resolveGeminiCredentialPools(
+  env: Record<string, string | undefined> = process.env
+): GeminiCredentialPool[] {
+  const configured: GeminiCredentialPool[] = [];
+  for (let index = 1; index <= 4; index++) {
+    const apiKey = (env[`GEMINI_API_KEY_${index}`] ?? '').trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') continue;
+    const projectId = (env[`GEMINI_PROJECT_ID_${index}`] ?? '').trim();
+    configured.push({
+      apiKey,
+      projectId: projectId || 'unassigned',
+      slot: `key_${index}`,
+    });
+  }
+
+  if (configured.length === 0) {
+    const legacy = (env.GEMINI_API_KEY ?? '').trim();
+    if (legacy && legacy !== 'MY_GEMINI_API_KEY') {
+      configured.push({ apiKey: legacy, projectId: 'legacy', slot: 'legacy' });
+    }
+  }
+
+  // First valid credential wins for a project. Never cycle multiple keys
+  // belonging to the same project as if they had separate quota.
+  const unique = new Map<string, GeminiCredentialPool>();
+  for (const credential of configured) {
+    if (!unique.has(credential.projectId)) unique.set(credential.projectId, credential);
+  }
+  return [...unique.values()];
+}
+
+export function isGeminiQuotaExhaustionError(error: unknown): boolean {
+  const record = typeof error === 'object' && error !== null
+    ? error as { status?: unknown; statusCode?: unknown; code?: unknown; message?: unknown; response?: { status?: unknown } | null }
+    : undefined;
+  const status = [record?.status, record?.statusCode, record?.response?.status]
+    .some((value) => value === 429 || value === '429');
+  const message = [record?.code, record?.message, typeof error === 'string' ? error : '']
+    .filter((value): value is string => typeof value === 'string')
+    .join(' ');
+  return status || /RESOURCE_EXHAUSTED|\b429\b/i.test(message);
+}
+
 export function createGeminiStructuredGenerator(
   apiKey?: string,
   modelOverride?: string,
   fetchImpl?: typeof fetch
 ): StructuredLLMGenerator {
-  const resolvedKey = (apiKey ?? process.env.GEMINI_API_KEY ?? '').trim();
-  if (!resolvedKey || resolvedKey === 'MY_GEMINI_API_KEY') {
+  const pools = apiKey?.trim()
+    ? [{ apiKey: apiKey.trim(), projectId: 'explicit', slot: 'explicit' }]
+    : resolveGeminiCredentialPools();
+  if (pools.length === 0) {
     throw new Error(
-      'GEMINI_API_KEY is not configured. Please check or select your API key in the Settings > Secrets panel.'
+      'GEMINI_API_KEY is not configured. Set GEMINI_API_KEY or GEMINI_API_KEY_1..4 in the staging Secrets panel.'
     );
   }
 
-  const ai = new GoogleGenAI({
-    apiKey: resolvedKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
+  const clients = pools.map((pool) => ({
+    ...pool,
+    ai: new GoogleGenAI({
+      apiKey: pool.apiKey,
+      httpOptions: {
+        headers: { 'User-Agent': 'aistudio-build' },
+        ...(fetchImpl ? { fetch: fetchImpl } : {}),
       },
-      ...(fetchImpl ? { fetch: fetchImpl } : {}),
-    },
-  });
+    }),
+  }));
 
   return {
     async generateJson<T>({
@@ -262,27 +322,38 @@ export function createGeminiStructuredGenerator(
       abortSignal?: AbortSignal;
     }): Promise<T> {
       const resolvedModel = getConfiguredModelName(modelOverride);
-      return withBoundedRetry(
-        async () => {
-          const response = await ai.models.generateContent({
-            model: resolvedModel,
-            contents: prompt,
-            config: {
-              systemInstruction,
-              responseMimeType: 'application/json',
-              responseSchema: schema,
-              abortSignal,
-              thinkingConfig: {
-                thinkingLevel: ThinkingLevel.LOW,
-              },
+      let lastQuotaError: unknown;
+      for (let index = 0; index < clients.length; index++) {
+        const client = clients[index];
+        try {
+          return await withBoundedRetry(
+            async () => {
+              const response = await client.ai.models.generateContent({
+                model: resolvedModel,
+                contents: prompt,
+                config: {
+                  systemInstruction,
+                  responseMimeType: 'application/json',
+                  responseSchema: schema,
+                  abortSignal,
+                  thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                },
+              });
+              const parsed = parseAndValidateJson<unknown>(response.text, agentName);
+              return validator(parsed);
             },
-          });
-          const parsed = parseAndValidateJson<unknown>(response.text, agentName);
-          return validator(parsed);
-        },
-        2,
-        abortSignal
-      );
+            2,
+            abortSignal
+          );
+        } catch (error) {
+          if (!isGeminiQuotaExhaustionError(error) || index === clients.length - 1) {
+            throw error;
+          }
+          lastQuotaError = error;
+          // Fail over only to a separately identified Google Cloud project.
+        }
+      }
+      throw lastQuotaError ?? new Error('No eligible Gemini credential pool is available.');
     },
   };
 }
