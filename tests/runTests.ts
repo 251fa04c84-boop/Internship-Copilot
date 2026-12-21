@@ -6432,6 +6432,22 @@ async function runAllTests() {
     assert.ok(!JSON.stringify(requestBody).includes('synthetic-test-key-not-a-real-credential'));
   });
 
+  await test('Gemini credential resolver collapses four keys from one project into one quota pool (offline)', async () => {
+    const pools = resolveGeminiCredentialPools({
+      GEMINI_API_KEY_1: 'synthetic-key-1',
+      GEMINI_API_KEY_2: 'synthetic-key-2',
+      GEMINI_API_KEY_3: 'synthetic-key-3',
+      GEMINI_API_KEY_4: 'synthetic-key-4',
+      GEMINI_PROJECT_ID_1: 'synthetic-single-project',
+      GEMINI_PROJECT_ID_2: 'synthetic-single-project',
+      GEMINI_PROJECT_ID_3: 'synthetic-single-project',
+      GEMINI_PROJECT_ID_4: 'synthetic-single-project',
+    });
+    assert.equal(pools.length, 1, 'Four API keys from one project must produce exactly one quota pool');
+    assert.equal(pools[0].projectId, 'synthetic-single-project');
+    assert.equal(pools[0].slot, 'key_1', 'The first configured key is the deterministic project representative');
+  });
+
   await test('Gemini project failover retries quota on project A then succeeds on project B (offline)', async () => {
     const envNames = [
       'GEMINI_API_KEY_1', 'GEMINI_PROJECT_ID_1',
@@ -6478,8 +6494,8 @@ async function runAllTests() {
       });
 
       assert.deepEqual(result, { ok: true });
-      assert.equal(seenKeys.filter((key) => key === 'synthetic-project-a-key').length, 2,
-        'Project A receives the existing bounded retry before cross-project failover');
+      assert.equal(seenKeys.filter((key) => key === 'synthetic-project-a-key').length, 1,
+        'A project-level quota response is not retried against the same project');
       assert.equal(seenKeys.filter((key) => key === 'synthetic-project-b-key').length, 1,
         'Project B is attempted once after project A quota exhaustion');
       assert.equal(seenKeys.length, 3);
