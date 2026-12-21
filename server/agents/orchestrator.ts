@@ -196,7 +196,9 @@ export function isRetryableGeminiError(error: unknown): boolean {
 
 async function withBoundedRetry<T>(
   fn: () => Promise<T>,
-  maxAttempts = 2,
+  // Three total attempts = at most two retries, matching Google's bounded
+  // retry guidance for transient 5xx provider failures.
+  maxAttempts = 3,
   abortSignal?: AbortSignal
 ): Promise<T> {
   let lastError: unknown;
@@ -221,7 +223,9 @@ async function withBoundedRetry<T>(
       if (!isRetryable || attempt === maxAttempts) {
         throw err;
       }
-      const delayMs = 450 * attempt + Math.floor(Math.random() * 250);
+      // Exponential backoff starts at 1s, then 2s, with jitter to
+      // avoid synchronized retries during provider-wide capacity incidents.
+      const delayMs = 1000 * (2 ** (attempt - 1)) + Math.floor(Math.random() * 500);
       await waitForRetryDelay(delayMs, abortSignal);
     }
   }
