@@ -4,11 +4,14 @@ import { createClient } from '@supabase/supabase-js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import type { AgentId } from './src/types/internpilot.ts';
+import { getSafeProviderFailureMetadata } from './server/diagnostics.ts';
 import { validateAnalysisInputs } from './src/utils/validation.ts';
 import {
   type StructuredLLMGenerator,
   createGeminiStructuredGenerator,
   runInternPilotPipeline,
+  resolveGeminiCredentialPools,
   getConfiguredModelName,
   normalizeCommunicationTone,
 } from './server/agents/orchestrator.ts';
@@ -588,8 +591,7 @@ export function createApp(options: AppConfigOptions = {}) {
 
   // Health & Environment status endpoint (never leaks key values)
   app.get('/api/health', (_req: Request, res: Response) => {
-    const rawKey = (process.env.GEMINI_API_KEY || '').trim();
-    const configured = Boolean(rawKey && rawKey !== 'MY_GEMINI_API_KEY');
+    const configured = resolveGeminiCredentialPools().length > 0;
     res.json({
       status: 'ok',
       geminiConfigured: configured,
@@ -695,6 +697,8 @@ export function createApp(options: AppConfigOptions = {}) {
         res.write(JSON.stringify(payload) + '\n');
       }
     };
+    const analysisStartedAt = Date.now();
+    let failedAgentId: AgentId | undefined;
 
     try {
       const report = await runInternPilotPipeline({
@@ -705,6 +709,7 @@ export function createApp(options: AppConfigOptions = {}) {
         requirementDecisions: requirementDecisions && typeof requirementDecisions === 'object' && !Array.isArray(requirementDecisions) ? requirementDecisions : {},
         abortSignal: abortController.signal,
         onTimelineUpdate: (stepEvent, fullTimeline) => {
+          if (stepEvent.status === 'failed') failedAgentId = stepEvent.agentId;
           writeEvent({
             type: 'timeline',
             step: stepEvent,
@@ -724,6 +729,15 @@ export function createApp(options: AppConfigOptions = {}) {
       if (abortController.signal.aborted || res.writableEnded) {
         return;
       }
+      const diagnostic = getSafeProviderFailureMetadata(err);
+      console.error(JSON.stringify({
+        event: 'analysis_failure',
+        route: 'stream',
+        agentId: failedAgentId ?? 'unknown',
+        category: diagnostic.category,
+        providerStatus: diagnostic.status ?? null,
+        durationMs: Date.now() - analysisStartedAt,
+      }));
       const sanitized = sanitizeErrorMessage(String((err as Error)?.message || err));
       writeEvent({
         type: 'error',
@@ -801,6 +815,8 @@ export function createApp(options: AppConfigOptions = {}) {
       }
     });
 
+    const analysisStartedAt = Date.now();
+    let failedAgentId: AgentId | undefined;
     try {
       const generator = options.customGeneratorFactory
         ? options.customGeneratorFactory()
@@ -811,6 +827,9 @@ export function createApp(options: AppConfigOptions = {}) {
         generator,
         tone: normalizeCommunicationTone(tone),
         requirementDecisions: requirementDecisions && typeof requirementDecisions === 'object' && !Array.isArray(requirementDecisions) ? requirementDecisions : {},
+        onTimelineUpdate: (stepEvent) => {
+          if (stepEvent.status === 'failed') failedAgentId = stepEvent.agentId;
+        },
         abortSignal: abortController.signal,
       });
       if (!res.writableEnded) {
@@ -820,6 +839,15 @@ export function createApp(options: AppConfigOptions = {}) {
       // A disconnected client aborts the request without necessarily setting writableEnded.
       // Do not attempt to write a JSON error to a destroyed response socket.
       if (abortController.signal.aborted || res.writableEnded || res.destroyed) return;
+      const diagnostic = getSafeProviderFailureMetadata(err);
+      console.error(JSON.stringify({
+        event: 'analysis_failure',
+        route: 'json',
+        agentId: failedAgentId ?? 'unknown',
+        category: diagnostic.category,
+        providerStatus: diagnostic.status ?? null,
+        durationMs: Date.now() - analysisStartedAt,
+      }));
       const sanitized = sanitizeErrorMessage(String((err as Error)?.message || err));
       res.status(sanitized.status).json({
         error: sanitized.userMessage,

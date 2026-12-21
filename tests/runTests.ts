@@ -59,6 +59,7 @@ import {
   boundVerifierEvidenceLines,
   waitForRetryDelay,
 } from '../server/agents/orchestrator.ts';
+import { getSafeProviderFailureMetadata } from '../server/diagnostics.ts';
 import {
   buildConfiguredTrustedOrigins,
   createApp as createServerApp,
@@ -647,6 +648,35 @@ async function runAllTests() {
   console.log('==============================================================================');
   console.log('INTERNPILOT AI — DETERMINISTIC & ADVERSARIAL ENGINEERING HARDENING TEST SUITE');
   console.log('==============================================================================\n');
+
+  await test('Default Gemini model uses the current stable Helium model ID', () => {
+    const savedModel = process.env.GEMINI_MODEL;
+    delete process.env.GEMINI_MODEL;
+    try {
+      assert.equal(getConfiguredModelName(), 'gemini-helium');
+    } finally {
+      if (savedModel === undefined) delete process.env.GEMINI_MODEL;
+      else process.env.GEMINI_MODEL = savedModel;
+    }
+  });
+
+  await test('Provider diagnostics expose only allowlisted categories and safe HTTP status metadata', () => {
+    const quota = getSafeProviderFailureMetadata({ status: 429, message: 'RESOURCE_EXHAUSTED secret=never-log-this CV fragment' });
+    assert.deepEqual(quota, { category: 'quota_exhausted', status: 429 });
+    const quotaStringStatus = getSafeProviderFailureMetadata({ status: '429', message: 'provider quota reached' });
+    assert.deepEqual(quotaStringStatus, { category: 'quota_exhausted', status: 429 });
+    const quotaMessage = getSafeProviderFailureMetadata(new Error('HTTP 429 rate limit'));
+    assert.deepEqual(quotaMessage, { category: 'quota_exhausted' });
+    const permission = getSafeProviderFailureMetadata({ code: 'PERMISSION_DENIED', status: 403, message: 'private provider response' });
+    assert.deepEqual(permission, { category: 'authentication', status: 403 });
+    const missingModel = getSafeProviderFailureMetadata({ code: 'NOT_FOUND', statusCode: 404, message: 'model not found' });
+    assert.deepEqual(missingModel, { category: 'model_unavailable', status: 404 });
+    const malformed = getSafeProviderFailureMetadata(new Error('malformed JSON response'));
+    assert.deepEqual(malformed, { category: 'invalid_response' });
+    const unknown = getSafeProviderFailureMetadata(new Error('customer CV and secret API key content'));
+    assert.deepEqual(unknown, { category: 'unknown' });
+    assert.ok(!JSON.stringify([quota, quotaStringStatus, quotaMessage, permission, missingModel, malformed, unknown]).includes('never-log-this'));
+  });
 
   await test('Pass-2 verifier evidence is bounded, relevance-ranked, deduplicated, and string-only', () => {
     const sourceLines = Array.from({ length: 20 }, (_, index) => `Unrelated project evidence entry ${index + 1}`);
@@ -2474,7 +2504,11 @@ async function runAllTests() {
 
   await test('7.6 Production API rejects non-JSON bodies and untrusted or absent origins, and sets baseline security headers', async () => {
     const savedKey = process.env.GEMINI_API_KEY;
-    process.env.GEMINI_API_KEY = 'HEALTH_TEST_SECRET_VALUE';
+    const savedNumberedKey = process.env.GEMINI_API_KEY_1;
+    const savedProjectId = process.env.GEMINI_PROJECT_ID_1;
+    process.env.GEMINI_API_KEY = 'MY_GEMINI_API_KEY';
+    process.env.GEMINI_API_KEY_1 = 'HEALTH_TEST_SECRET_VALUE';
+    process.env.GEMINI_PROJECT_ID_1 = 'health-test-project';
     const app = createApp({
       productionMode: true,
       trustedOrigins: ['https://trusted.example'],
@@ -2519,10 +2553,17 @@ async function runAllTests() {
       assert.equal(health.headers['x-powered-by'], undefined);
       assert.equal(health.headers['referrer-policy'], 'strict-origin-when-cross-origin');
       assert.equal(health.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
+      assert.ok(health.body.includes('"geminiConfigured":true'), 'Health must recognize numbered credentials even when the legacy key is a placeholder');
       assert.ok(!health.body.includes('HEALTH_TEST_SECRET_VALUE'));
+      assert.ok(!health.body.includes('health-test-project'));
       assert.ok(!health.body.includes('GEMINI_API_KEY'));
     } finally {
-      process.env.GEMINI_API_KEY = savedKey;
+      if (savedKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = savedKey;
+      if (savedNumberedKey === undefined) delete process.env.GEMINI_API_KEY_1;
+      else process.env.GEMINI_API_KEY_1 = savedNumberedKey;
+      if (savedProjectId === undefined) delete process.env.GEMINI_PROJECT_ID_1;
+      else process.env.GEMINI_PROJECT_ID_1 = savedProjectId;
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
