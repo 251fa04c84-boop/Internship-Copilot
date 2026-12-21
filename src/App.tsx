@@ -232,20 +232,12 @@ export default function App() {
     // Measures this run from before session lookup through receipt of the final streamed report.
     const analysisStartedAt = performance.now();
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+    let receivedTimelineUpdate = false;
     setReport(null);
     setIsRunning(true);
     setIsServerWaking(false);
     setAnalysisError(null);
     setSavedSuccessMessage(null);
-    setTimeline(
-      DEFAULT_TIMELINE.map((s, idx) => ({
-        ...s,
-        status: idx < 2 ? 'running' : 'pending',
-        summary: idx < 2 ? 'Starting structured extraction...' : undefined,
-        durationMs: undefined,
-      }))
-    );
-
     // If the first response takes > 5 seconds (Render free plan waking from sleep),
     // surface a clear "Waking the server, this can take up to 60 s" notice.
     const wakingTimeout = setTimeout(() => {
@@ -260,6 +252,16 @@ export default function App() {
       if (sessionError || !sessionData.session?.access_token) {
         throw new Error('Please sign in with your email before running an analysis.');
       }
+      // Do not show agents as running until authentication succeeds and a real
+      // analysis request is about to be sent.
+      setTimeline(
+        DEFAULT_TIMELINE.map((s, idx) => ({
+          ...s,
+          status: idx < 2 ? 'running' : 'pending',
+          summary: idx < 2 ? 'Starting structured extraction...' : undefined,
+          durationMs: undefined,
+        }))
+      );
       const response = await fetch('/api/analyze/stream', {
         method: 'POST',
         signal: controller.signal,
@@ -299,6 +301,7 @@ export default function App() {
       const finalReport = await consumeAnalysisStream(reader, (nextTimeline) => {
         // A superseded stream must never overwrite the active run's timeline.
         if (activeAnalysisController.current === controller) {
+          receivedTimelineUpdate = true;
           setTimeline(nextTimeline);
         }
       });
@@ -310,6 +313,9 @@ export default function App() {
     } catch (err) {
       if (activeAnalysisController.current === controller && !controller.signal.aborted) {
         const message = (err as Error).message || 'Network or Gemini execution error occurred.';
+        // If the request failed before the server emitted a timeline event,
+        // restore pending stages instead of leaving a false RUNNING state.
+        if (!receivedTimelineUpdate) setTimeline(DEFAULT_TIMELINE);
         setAnalysisError(message);
       }
       try {
