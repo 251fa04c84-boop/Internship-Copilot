@@ -50,6 +50,8 @@ import {
 import {
   type StructuredLLMGenerator,
   createGeminiStructuredGenerator,
+  resolveGeminiCredentialPools,
+  isGeminiQuotaExhaustionError,
   buildJobAnalystPrompt,
   getConfiguredModelName,
   isRetryableGeminiError,
@@ -2249,6 +2251,44 @@ async function runAllTests() {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  await test('7.3a Gemini credential pools deduplicate keys by project and fail closed without project mapping', () => {
+    const sameProject = resolveGeminiCredentialPools({
+      GEMINI_API_KEY_1: 'key-one',
+      GEMINI_PROJECT_ID_1: 'project-a',
+      GEMINI_API_KEY_2: 'key-two',
+      GEMINI_PROJECT_ID_2: 'project-a',
+      GEMINI_API_KEY_3: 'key-three',
+      GEMINI_PROJECT_ID_3: 'project-b',
+    });
+    assert.deepEqual(sameProject.map((pool) => pool.projectId), ['project-a', 'project-b']);
+    assert.equal(sameProject[0].apiKey, 'key-one', 'First credential for a project is retained');
+
+    const unassigned = resolveGeminiCredentialPools({
+      GEMINI_API_KEY_1: 'key-one',
+      GEMINI_API_KEY_2: 'key-two',
+    });
+    assert.equal(unassigned.length, 1, 'Unmapped keys must share one conservative quota pool');
+    const mixedMapping = resolveGeminiCredentialPools({
+      GEMINI_API_KEY_1: 'key-one',
+      GEMINI_PROJECT_ID_1: 'project-a',
+      GEMINI_API_KEY_2: 'key-two',
+    });
+    assert.equal(mixedMapping.length, 1, 'An unknown project mapping disables all cross-key failover');
+
+    const legacy = resolveGeminiCredentialPools({ GEMINI_API_KEY: 'legacy-key' });
+    assert.equal(legacy.length, 1);
+    assert.equal(legacy[0].slot, 'legacy');
+    assert.deepEqual(resolveGeminiCredentialPools({ GEMINI_API_KEY_1: 'MY_GEMINI_API_KEY' }), []);
+  });
+
+  await test('7.3a Gemini quota failover classifier recognizes 429 and RESOURCE_EXHAUSTED only', () => {
+    assert.equal(isGeminiQuotaExhaustionError({ status: 429 }), true);
+    assert.equal(isGeminiQuotaExhaustionError({ response: { status: '429' } }), true);
+    assert.equal(isGeminiQuotaExhaustionError(new Error('RESOURCE_EXHAUSTED')), true);
+    assert.equal(isGeminiQuotaExhaustionError(new Error('HTTP 503 unavailable')), false);
+    assert.equal(isGeminiQuotaExhaustionError(new Error('invalid API key')), false);
   });
 
   await test('7.3a Provider error classification uses status-code boundaries and case-insensitive messages', () => {
@@ -6349,12 +6389,120 @@ async function runAllTests() {
     assert.ok(!JSON.stringify(requestBody).includes('synthetic-test-key-not-a-real-credential'));
   });
 
-  // Optional Live Gemini Test (only runs when RUN_LIVE_GEMINI_TEST=true and live key exists)
+  await test('Gemini project failover retries quota on project A then succeeds on project B (offline)', async () => {
+    const envNames = [
+      'GEMINI_API_KEY_1', 'GEMINI_PROJECT_ID_1',
+      'GEMINI_API_KEY_2', 'GEMINI_PROJECT_ID_2',
+      'GEMINI_API_KEY_3', 'GEMINI_PROJECT_ID_3',
+      'GEMINI_API_KEY_4', 'GEMINI_PROJECT_ID_4',
+      'GEMINI_API_KEY',
+    ];
+    const previous = new Map(envNames.map((name) => [name, process.env[name]]));
+    const seenKeys: string[] = [];
+    try {
+      process.env.GEMINI_API_KEY_1 = 'synthetic-project-a-key';
+      process.env.GEMINI_PROJECT_ID_1 = 'synthetic-project-a';
+      process.env.GEMINI_API_KEY_2 = 'synthetic-project-b-key';
+      process.env.GEMINI_PROJECT_ID_2 = 'synthetic-project-b';
+      delete process.env.GEMINI_API_KEY_3;
+      delete process.env.GEMINI_PROJECT_ID_3;
+      delete process.env.GEMINI_API_KEY_4;
+      delete process.env.GEMINI_PROJECT_ID_4;
+      delete process.env.GEMINI_API_KEY;
+
+      const mockFetch: typeof fetch = async (input, init) => {
+        const request = input instanceof Request ? input : new Request(input, init);
+        const key = request.headers.get('x-goog-api-key') ?? '';
+        seenKeys.push(key);
+        if (key === 'synthetic-project-a-key') {
+          return new Response(JSON.stringify({
+            error: { code: 429, message: 'Synthetic quota exhausted', status: 'RESOURCE_EXHAUSTED' },
+          }), { status: 429, headers: { 'content-type': 'application/json' } });
+        }
+        return new Response(JSON.stringify({
+          candidates: [{ content: { role: 'model', parts: [{ text: '{"ok":true}' }] }, finishReason: 'STOP' }],
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      };
+
+      const generator = createGeminiStructuredGenerator(undefined, 'gemini-test-model', mockFetch);
+      const result = await generator.generateJson<{ ok: boolean }>({
+        agentId: 'cv_extractor',
+        agentName: 'Project Failover Contract Test',
+        systemInstruction: 'Return JSON only.',
+        prompt: 'Synthetic failover contract prompt.',
+        schema: { type: Type.OBJECT, properties: { ok: { type: Type.BOOLEAN } }, required: ['ok'] },
+        validator: (raw) => raw as { ok: boolean },
+      });
+
+      assert.deepEqual(result, { ok: true });
+      assert.equal(seenKeys.filter((key) => key === 'synthetic-project-a-key').length, 2,
+        'Project A receives the existing bounded retry before cross-project failover');
+      assert.equal(seenKeys.filter((key) => key === 'synthetic-project-b-key').length, 1,
+        'Project B is attempted once after project A quota exhaustion');
+      assert.equal(seenKeys.length, 3);
+    } finally {
+      for (const [name, value] of previous) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
+  await test('Gemini project failover does not route invalid-key/permission errors to another project (offline)', async () => {
+    const envNames = [
+      'GEMINI_API_KEY_1', 'GEMINI_PROJECT_ID_1',
+      'GEMINI_API_KEY_2', 'GEMINI_PROJECT_ID_2',
+      'GEMINI_API_KEY_3', 'GEMINI_PROJECT_ID_3',
+      'GEMINI_API_KEY_4', 'GEMINI_PROJECT_ID_4',
+      'GEMINI_API_KEY',
+    ];
+    const previous = new Map(envNames.map((name) => [name, process.env[name]]));
+    const seenKeys: string[] = [];
+    try {
+      process.env.GEMINI_API_KEY_1 = 'synthetic-invalid-key';
+      process.env.GEMINI_PROJECT_ID_1 = 'synthetic-project-a';
+      process.env.GEMINI_API_KEY_2 = 'synthetic-project-b-key';
+      process.env.GEMINI_PROJECT_ID_2 = 'synthetic-project-b';
+      delete process.env.GEMINI_API_KEY_3;
+      delete process.env.GEMINI_PROJECT_ID_3;
+      delete process.env.GEMINI_API_KEY_4;
+      delete process.env.GEMINI_PROJECT_ID_4;
+      delete process.env.GEMINI_API_KEY;
+
+      const mockFetch: typeof fetch = async (input, init) => {
+        const request = input instanceof Request ? input : new Request(input, init);
+        seenKeys.push(request.headers.get('x-goog-api-key') ?? '');
+        return new Response(JSON.stringify({
+          error: { code: 403, message: 'Synthetic API key permission denied', status: 'PERMISSION_DENIED' },
+        }), { status: 403, headers: { 'content-type': 'application/json' } });
+      };
+
+      const generator = createGeminiStructuredGenerator(undefined, 'gemini-test-model', mockFetch);
+      await assert.rejects(generator.generateJson<{ ok: boolean }>({
+        agentId: 'cv_extractor',
+        agentName: 'Project Failover Permission Test',
+        systemInstruction: 'Return JSON only.',
+        prompt: 'Synthetic permission contract prompt.',
+        schema: { type: Type.OBJECT, properties: { ok: { type: Type.BOOLEAN } }, required: ['ok'] },
+        validator: (raw) => raw as { ok: boolean },
+      }));
+      assert.deepEqual(seenKeys, ['synthetic-invalid-key'],
+        'A permanent permission error must fail immediately without trying project B');
+    } finally {
+      for (const [name, value] of previous) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
+  // Optional Live Gemini Test (opt-in; supports legacy or numbered project-aware credentials)
   let skipped = 0;
-  const rawApiKey = (process.env.GEMINI_API_KEY || '').trim();
-  if (process.env.RUN_LIVE_GEMINI_TEST === 'true' && rawApiKey && rawApiKey !== 'MY_GEMINI_API_KEY') {
+  const hasLiveGeminiCredentials = resolveGeminiCredentialPools().length > 0;
+  if (process.env.RUN_LIVE_GEMINI_TEST === 'true' && hasLiveGeminiCredentials) {
     await test('Optional Live Gemini API End-to-End 8-Agent Integration', async () => {
-      const liveGen = createGeminiStructuredGenerator(rawApiKey);
+      // Use the same environment-based credential resolver as the production server.
+      const liveGen = createGeminiStructuredGenerator();
       // Bound the opt-in provider test so a stalled network/provider cannot hang the whole suite.
       const liveAbort = AbortSignal.timeout(120_000);
       const liveReport = await runInternPilotPipeline({
@@ -6390,7 +6538,7 @@ async function runAllTests() {
   } else {
     skipped += 1;
     console.log(
-      'ℹ️  OPTIONAL LIVE GEMINI TEST SKIPPED (1 skipped: deterministic suite runs offline by default; set RUN_LIVE_GEMINI_TEST=true with a live GEMINI_API_KEY to run).'
+      'ℹ️  OPTIONAL LIVE GEMINI TEST SKIPPED (1 skipped: deterministic suite runs offline by default; set RUN_LIVE_GEMINI_TEST=true and configure GEMINI_API_KEY or a complete numbered Gemini credential pool to run).'
     );
   }
 
