@@ -31,7 +31,7 @@ export function getSafeProviderFailureMetadata(error: unknown): SafeProviderFail
   const statusCandidate = [record?.status, record?.statusCode, record?.response?.status]
     .find((value) =>
       (typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599)
-      || (typeof value === 'string' && /^\\d{3}$/.test(value.trim())
+      || (typeof value === 'string' && /^\d{3}$/.test(value.trim())
         && Number(value.trim()) >= 100 && Number(value.trim()) <= 599)
     );
   const status = statusCandidate === undefined ? undefined : Number(statusCandidate);
@@ -43,9 +43,9 @@ export function getSafeProviderFailureMetadata(error: unknown): SafeProviderFail
 
   let category: ProviderFailureCategory = 'unknown';
   if (/cancelled by client|request cancelled/i.test(signal)) category = 'cancelled';
-  else if (status === 429 || /RESOURCE_EXHAUSTED|\\b429\\b/i.test(signal)) category = 'quota_exhausted';
-  else if (status === 403 || /PERMISSION_DENIED|API_KEY_INVALID|\\b403\\b/i.test(signal)) category = 'authentication';
-  else if (status === 404 || /NOT_FOUND|model.{0,20}not found|\\b404\\b/i.test(signal)) category = 'model_unavailable';
+  else if (status === 429 || /RESOURCE_EXHAUSTED|\b429\b/i.test(signal)) category = 'quota_exhausted';
+  else if (status === 403 || /PERMISSION_DENIED|API_KEY_INVALID|\b403\b/i.test(signal)) category = 'authentication';
+  else if (status === 404 || /NOT_FOUND|model.{0,20}not found|\b404\b/i.test(signal)) category = 'model_unavailable';
   else if (status === 408 || status === 504 || /timed out|deadline exceeded/i.test(signal)) category = 'timeout';
   else if ((status !== undefined && status >= 500) || /UNAVAILABLE|service unavailable/i.test(signal)) category = 'provider_unavailable';
   else if (/malformed JSON|invalid JSON|parse error|schema validation/i.test(signal)) category = 'invalid_response';
