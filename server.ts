@@ -89,6 +89,13 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
       status: 429,
     };
   }
+  if (/\b(?:500|502|503|504)\b|UNAVAILABLE|SERVICE_UNAVAILABLE/i.test(scrubbed)) {
+    return {
+      userMessage: 'The AI service is temporarily unavailable. Your entries have not been changed; please retry in a moment.',
+      code: 'PROVIDER_UNAVAILABLE',
+      status: 503,
+    };
+  }
   if (/timed out/i.test(scrubbed)) {
     return {
       userMessage: 'Analysis request timed out. Please retry.',
