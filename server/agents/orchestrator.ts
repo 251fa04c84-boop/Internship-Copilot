@@ -35,7 +35,7 @@ import {
 import { buildEligibilityTriage } from '../../src/utils/eligibilityTriage.ts';
 import { applyRequirementReviewsToJobAnalysis, buildJobRequirementLedger, reconcileBulletTargetsToApprovedRequirements, reconcileImprovementRecommendationsToApprovedGaps, requirementDecisionKey, sanitizeRequirementDecisions, type RequirementReviewStatus } from '../../src/utils/jobRequirementLedger.ts';
 
-export const DEFAULT_MODEL_NAME = 'gemini-4-hydrogen';
+export const DEFAULT_MODEL_NAME = 'gemini-helium';
 export const MODEL_NAME = DEFAULT_MODEL_NAME;
 
 /** Keep untrusted job-description text in a clearly delimited data-only prompt section. */
