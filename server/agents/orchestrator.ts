@@ -211,6 +211,12 @@ async function withBoundedRetry<T>(
         throw new Error('Request cancelled by client.');
       }
       lastError = err;
+      // HTTP 429 is a project-level quota signal. Retrying another key from
+      // the same Google Cloud project cannot create capacity and only burns time.
+      // Fail fast so the caller can surface the safe retry-later response.
+      if (isGeminiQuotaExhaustionError(err)) {
+        throw err;
+      }
       const isRetryable = isRetryableGeminiError(err);
       if (!isRetryable || attempt === maxAttempts) {
         throw err;
