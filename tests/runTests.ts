@@ -6599,11 +6599,11 @@ async function runAllTests() {
       });
 
       assert.deepEqual(result, { ok: true });
-      assert.equal(seenKeys.filter((key) => key === 'synthetic-project-a-key').length, 2,
-        'Project A receives the existing bounded retry before cross-project failover');
+      assert.equal(seenKeys.filter((key) => key === 'synthetic-project-a-key').length, 3,
+        'Project A receives three total bounded attempts before cross-project failover');
       assert.equal(seenKeys.filter((key) => key === 'synthetic-project-b-key').length, 1,
         'Project B is attempted once after project A provider outage');
-      assert.equal(seenKeys.length, 3);
+      assert.equal(seenKeys.length, 4);
     } finally {
       for (const [name, value] of previous) {
         if (value === undefined) delete process.env[name];
