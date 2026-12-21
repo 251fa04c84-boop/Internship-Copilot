@@ -84,7 +84,7 @@ export function sanitizeErrorMessage(rawMessage: string): { userMessage: string;
   if (/RESOURCE_EXHAUSTED|\b429\b/i.test(scrubbed)) {
     return {
       userMessage:
-        'Gemini temporarily rejected this request with a rate-limit or quota response (429). Wait before retrying, then check the selected project's usage and model limits in Google AI Studio: https://aistudio.google.com/rate-limit. Multiple API keys from the same project share its limits.',
+        "Gemini temporarily rejected this request with a rate-limit or quota response (429). Wait before retrying, then check the selected project's usage and model limits in Google AI Studio: https://aistudio.google.com/rate-limit. Multiple API keys from the same project share its limits.",
       code: 'QUOTA_EXCEEDED',
       status: 429,
     };
