@@ -72,6 +72,10 @@ try {
   const guestConsent = guestPage.getByRole('dialog', { name: 'Before you send your data' });
   await guestConsent.getByRole('button', { name: 'Continue and send for analysis' }).click();
   await guestPage.getByRole('heading', { name: 'Sign in to run your analysis' }).waitFor();
+  await guestPage.getByRole('button', { name: 'Analyze my fit' }).waitFor({ state: 'visible' });
+  if (await guestPage.getByRole('button', { name: 'Analyze my fit' }).isDisabled()) {
+    throw new Error('The analysis action should be available again after the sign-in prompt.');
+  }
   if (guestAnalysisRequests !== 0) {
     throw new Error('Unauthenticated analysis must not send CV/JD data to the analysis endpoint.');
   }
