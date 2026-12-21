@@ -2493,7 +2493,11 @@ async function runAllTests() {
 
   await test('7.6 Production API rejects non-JSON bodies and untrusted or absent origins, and sets baseline security headers', async () => {
     const savedKey = process.env.GEMINI_API_KEY;
-    process.env.GEMINI_API_KEY = 'HEALTH_TEST_SECRET_VALUE';
+    const savedNumberedKey = process.env.GEMINI_API_KEY_1;
+    const savedProjectId = process.env.GEMINI_PROJECT_ID_1;
+    process.env.GEMINI_API_KEY = 'MY_GEMINI_API_KEY';
+    process.env.GEMINI_API_KEY_1 = 'HEALTH_TEST_SECRET_VALUE';
+    process.env.GEMINI_PROJECT_ID_1 = 'health-test-project';
     const app = createApp({
       productionMode: true,
       trustedOrigins: ['https://trusted.example'],
@@ -2538,10 +2542,17 @@ async function runAllTests() {
       assert.equal(health.headers['x-powered-by'], undefined);
       assert.equal(health.headers['referrer-policy'], 'strict-origin-when-cross-origin');
       assert.equal(health.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
+      assert.ok(health.body.includes('"geminiConfigured":true'), 'Health must recognize numbered credentials even when the legacy key is a placeholder');
       assert.ok(!health.body.includes('HEALTH_TEST_SECRET_VALUE'));
+      assert.ok(!health.body.includes('health-test-project'));
       assert.ok(!health.body.includes('GEMINI_API_KEY'));
     } finally {
-      process.env.GEMINI_API_KEY = savedKey;
+      if (savedKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = savedKey;
+      if (savedNumberedKey === undefined) delete process.env.GEMINI_API_KEY_1;
+      else process.env.GEMINI_API_KEY_1 = savedNumberedKey;
+      if (savedProjectId === undefined) delete process.env.GEMINI_PROJECT_ID_1;
+      else process.env.GEMINI_PROJECT_ID_1 = savedProjectId;
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
