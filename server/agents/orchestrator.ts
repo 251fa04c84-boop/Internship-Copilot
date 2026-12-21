@@ -328,7 +328,7 @@ export function createGeminiStructuredGenerator(
       abortSignal?: AbortSignal;
     }): Promise<T> {
       const resolvedModel = getConfiguredModelName(modelOverride);
-      let lastQuotaError: unknown;
+      let lastRetryableError: unknown;
       for (let index = 0; index < clients.length; index++) {
         const client = clients[index];
         try {
@@ -352,14 +352,17 @@ export function createGeminiStructuredGenerator(
             abortSignal
           );
         } catch (error) {
-          if (!isGeminiQuotaExhaustionError(error) || index === clients.length - 1) {
+          // Retryable provider outages (429/500/502/503/504) can affect one
+          // Google project independently. After the bounded retry on this pool,
+          // continue to the next separately identified project instead of
+          // stopping after quota exhaustion alone.
+          if (!isRetryableGeminiError(error) || index === clients.length - 1) {
             throw error;
           }
-          lastQuotaError = error;
-          // Fail over only to a separately identified Google Cloud project.
+          lastRetryableError = error;
         }
       }
-      throw lastQuotaError ?? new Error('No eligible Gemini credential pool is available.');
+      throw lastRetryableError ?? new Error('No eligible Gemini credential pool is available.');
     },
   };
 }
